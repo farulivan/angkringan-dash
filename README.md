@@ -48,6 +48,24 @@ pnpm preview       # serve dist/ locally
 
 The build uses relative paths, so `dist/` plays from any folder or static host. For itch.io, zip the contents of `dist/` (with `index.html` at the top of the zip) and upload it as an HTML5 game with a 16:9 viewport.
 
+## Hosting
+
+`wrangler.jsonc` puts the game at https://angkringan.farulivan.com as a Cloudflare Worker that serves only files, the ones in `dist/`. `public/_headers` sets the caching: the game's code in `bundle/` has names made from its contents, so browsers keep it for a year, while `index.html` and the art, sound and fonts in `assets/` are checked for a newer copy on every visit.
+
+Cloudflare builds and deploys every merge to `main` by itself. The build is set up once in the dashboard, under the Worker's **Settings → Build**:
+
+| Setting         | Value                                                            |
+| --------------- | ---------------------------------------------------------------- |
+| Git branch      | `main`                                                           |
+| Build command   | `corepack pnpm install --frozen-lockfile && corepack pnpm build` |
+| Deploy command  | `./node_modules/.bin/wrangler deploy`                            |
+| Preview command | `./node_modules/.bin/wrangler preview`                           |
+| Build variable  | `SKIP_DEPENDENCY_INSTALL` = `1`                                  |
+
+Cloudflare's builder comes with an older pnpm than the one `package.json` pins, so the variable turns its own install off and the build command fetches the pinned pnpm through Corepack. With **Enable Preview Builds** on, every pull request also gets a public address of its own on `workers.dev`.
+
+To serve a build locally the way Cloudflare will, headers included: `pnpm build && pnpm exec wrangler dev`.
+
 ## Project structure
 
 ```

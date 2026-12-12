@@ -5,6 +5,9 @@ export default defineConfig({
   base: './',
   build: {
     target: 'es2022',
+    // Hashed code goes in a folder of its own, apart from `public/assets` (art, sound, fonts,
+    // which keep their names). A host can then cache `bundle/` forever and `assets/` briefly.
+    assetsDir: 'bundle',
     // Phaser alone is ~1.2 MB minified; that's expected for this project.
     chunkSizeWarningLimit: 2000,
     rolldownOptions: {

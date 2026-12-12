@@ -3,6 +3,12 @@ permissions:
   # them, and instructions that arrive with a dependency update shouldn't reach an agent unreviewed.
   phaser:
     skills: false
+  # No install scripts run. esbuild and workerd (both under wrangler) ask to, but each ships its prebuilt
+  # binary as an optional package, so neither needs its script.
+  esbuild:
+    build: false
+  workerd:
+    build: false
 
 # Refuse a new release of a package that was published with less proof of where it came from than the
 # releases before it: say, from someone's laptop with a stolen token, where earlier ones came from the
