@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#2c2140" />
+    <meta name="description" content="Angkringan Dash: run Sareh Dahar, a cozy angkringan (a Javanese night food stall). Seat animal guests, keep the moods sunny and earn your stars over 15 nights. Play in English or Bahasa Indonesia." />
+    <meta property="og:title" content="Angkringan Dash" />
+    <meta property="og:description" content="A cozy time-management game at a Javanese angkringan, in English or Bahasa Indonesia." />
+    <title>Angkringan Dash</title>
+    <link rel="icon" type="image/svg+xml" href="assets/art/ui/logo.svg" />
+    <style>
+      /* The loading and rotate messages show before the game's code, so their font is declared here. */
+      @font-face {
+        font-family: 'Barlow';
+        src: url('assets/fonts/Barlow-SemiBold.ttf') format('truetype');
+        font-weight: 600;
+        font-display: swap;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: radial-gradient(ellipse at center, #3e3152 0%, #1d1530 100%);
+        overflow: hidden;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+      }
+      #game {
+        width: 100%;
+        height: 100%;
+      }
+      #loading,
+      #rotate {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        align-content: center;
+        gap: 18px;
+        color: #fff8ee;
+        font: 600 26px Barlow, 'Segoe UI', sans-serif;
+        text-align: center;
+      }
+      /* A glowing piece of charcoal, breathing while the game loads. */
+      .coal {
+        width: 54px;
+        height: 40px;
+        border-radius: 45% 55% 50% 50%;
+        background: radial-gradient(circle at 42% 40%, #fff2c4, #ffb05a 40%, #e0643a 75%, #6b3a3a);
+        box-shadow: 0 0 40px 12px rgba(255, 150, 70, 0.45);
+        animation: glow 1.6s ease-in-out infinite alternate;
+      }
+      @keyframes glow {
+        from { filter: brightness(0.85); transform: scale(0.96); }
+        to { filter: brightness(1.15); transform: scale(1.04); }
+      }
+      #rotate {
+        display: none;
+        background: #2c2140;
+        z-index: 10;
+        padding: 24px;
+      }
+      @media (orientation: portrait) and (max-width: 900px) {
+        #rotate {
+          display: grid;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="loading"><div class="coal"></div><span id="loading-text">Lighting the charcoal…</span></div>
+    <div id="rotate"><div class="coal"></div><span id="rotate-text">Turn your phone sideways to play</span></div>
+    <div id="game"></div>
+    <noscript><p style="color:#fff8ee;font:20px Barlow,sans-serif;text-align:center;margin-top:40vh">Angkringan Dash needs JavaScript to run.<br />Angkringan Dash membutuhkan JavaScript untuk berjalan.</p></noscript>
+    <script>
+      // The loading and rotate messages show before the game's code, so they read the saved language here.
+      (function () {
+        var lang = '';
+        try {
+          lang = JSON.parse(localStorage.getItem('angkringandash:settings') || '{}').lang || '';
+        } catch (e) {}
+        if (!lang) lang = (navigator.language || '').toLowerCase().indexOf('id') === 0 ? 'id' : 'en';
+        if (lang !== 'id') return;
+        document.documentElement.lang = 'id';
+        document.getElementById('loading-text').textContent = 'Menyalakan arang…';
+        document.getElementById('rotate-text').textContent = 'Putar ponselmu ke posisi mendatar untuk bermain';
+      })();
+    </script>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

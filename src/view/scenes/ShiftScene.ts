@@ -1,0 +1,1986 @@
+import Phaser from 'phaser';
+import * as THREE from 'three';
+import { ShiftSim, FIXED_DT, type Group, type GroupState, type SimEvent, type Target } from '../../sim/shift';
+import type { Run } from '../../sim/run';
+import { DISHES, NIGHTS, TRAITS, TUNING, nightDef, type DishId, type Mood, type Trait } from '../../sim/content';
+import {
+  AISLE_X,
+  AISLE_Y,
+  ENTRANCE,
+  KITCHEN_SPOT,
+  QUEUE_SPOTS,
+  STALL_AT,
+  TABLE_DEFS,
+  TUB_SPOT,
+  WASH_AT,
+  clusterOffsets,
+  seats,
+  tableSpot,
+  type Seat,
+  type Vec,
+} from '../../sim/layout';
+import { HEIGHT, World3D, groundAt, type Actor, type TableHandle } from '../../view3d/world';
+import { rayPick, snapPick } from '../../view3d/picking';
+import { GROUP_UI, colliders, hitKey, inHud, pickRules, type HitTarget, type PickState } from '../../view3d/plan';
+import { addFireworks, addRain } from '../weather';
+import { DEPTH, H, W, label, PAL, TXT, FX, title, FLOAT } from '../theme';
+import { Bubble, badge, button, card, chip, dimmer, fitImage, frame, goTo, iconWell, pinKey, pinOrigin, tipCard, type Badge, type Chip } from '../ui';
+import { sfx } from '../audio';
+import { music } from '../music';
+import { Hud, HintBanner } from '../hud';
+import { newNightLog, showReport, type NightLog, type ReportAction } from '../report';
+import { Fx } from '../fx';
+import { Reviews } from '../review';
+import { openSettings } from '../overlays';
+import { settings } from '../settings';
+import { clearRun, markSeen, recordRun, saveRun } from '../save';
+import { headTexture } from '../../view3d/portraits';
+import { bindLang, num, t, t as tr } from '../i18n';
+
+interface GroupView {
+  id: number;
+  members: Actor[];
+  ui: Phaser.GameObjects.Container;
+  hearts: Phaser.GameObjects.Image[];
+  heartsRow: Phaser.GameObjects.Container;
+  moodIcon: Phaser.GameObjects.Image;
+  traitIcon: Phaser.GameObjects.Image | null;
+  influenceIcon: Phaser.GameObjects.Image;
+  bubble: Phaser.GameObjects.Container;
+  bubbleBg: Phaser.GameObjects.Image;
+  bubbleIcon: Phaser.GameObjects.Image;
+  ring: Phaser.GameObjects.Graphics;
+  state: GroupState | 'new';
+  mood: Mood;
+  queueIndex: number;
+  placement: 'entering' | 'queue' | 'table' | 'drag' | 'leaving';
+  /** The table they sat at, kept after the sim lets go of it so they can walk out from there. */
+  tableId: number | null;
+  /** Where the UI is drawn, smoothed toward its anchor, in game pixels. */
+  uiAt: Vec;
+  uiShown: boolean;
+  fidget: number;
+  /** Last values drawn, so hearts and the prompt ring only redraw when they change. */
+  drawnPatience: number;
+  drawnRing: number;
+}
+
+interface TableView {
+  id: number;
+  open: boolean;
+  handle: TableHandle;
+  /** The plate on the table while the guests eat. */
+  meal: THREE.Object3D | null;
+  mealFor: number | null;
+  /** Leftovers, from the moment the guests finish until the table is cleared. */
+  mess: THREE.Object3D | null;
+  note: Phaser.GameObjects.Text | null;
+  check: Phaser.GameObjects.Image;
+}
+
+interface PassPlate {
+  dishId: number;
+  groupId: number;
+  dish: DishId;
+  obj: THREE.Object3D;
+  slot: number;
+  tag: Phaser.GameObjects.Container;
+}
+
+interface Held {
+  obj: THREE.Object3D;
+  kind: 'dish' | 'dirty';
+  groupId: number;
+  tableId: number;
+  landed: boolean;
+}
+
+interface Flight {
+  obj: THREE.Object3D;
+  from: THREE.Vector3;
+  to: (out: THREE.Vector3) => THREE.Vector3;
+  t: number;
+  dur: number;
+  /** Height of the arc at its middle, in metres. */
+  arc: number;
+  done?: () => void;
+}
+
+const sameHit = (a: HitTarget | null, b: HitTarget | null) => (a === null || b === null ? a === b : hitKey(a) === hitKey(b));
+
+/** Walking speeds, in cm/s. */
+const WALK = { arrive: 170, shuffle: 150, leave: 150, storm: 240 };
+/** Guests in line look toward the dining area, turned a little toward the camera. */
+const QUEUE_FACE = Math.PI / 2 - 0.35;
+/** Carried guests look at the camera. */
+const CARRIED_FACE = Math.PI / 4;
+/** Off screen past the front corner, where guests head when they leave. */
+const EXIT: Vec[] = [{ x: 960, y: 1000 }, { x: 1110, y: 1140 }];
+/** Floor colours for the rings round tables and guests. */
+const MINT = FX.floorMint;
+const HONEY = FX.floorHoney;
+
+const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+
+export class ShiftScene extends Phaser.Scene {
+  private run!: Run;
+  private sim!: ShiftSim;
+  private world!: World3D;
+  private acc = 0;
+  private started = false;
+  private paused = false;
+  private ended = false;
+
+  private groupViews = new Map<number, GroupView>();
+  private tableViews: TableView[] = [];
+  private passPlates = new Map<number, PassPlate>();
+  private held = new Map<string, Held>();
+  private tray: THREE.Group | null = null;
+  private flights: Flight[] = [];
+  private ticketViews: Phaser.GameObjects.Container[] = [];
+  private markers = new Map<number, Badge>();
+  private ticketBadge!: Chip;
+  private ticketCount = -1;
+  private heroRest = -Math.PI / 2;
+  private hud!: Hud;
+  private hints!: HintBanner;
+  private fx!: Fx;
+  private reviews!: Reviews;
+  private washBubbles!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private overlay?: Phaser.GameObjects.Container;
+  private arrow!: Phaser.GameObjects.Container;
+  private arrowLabel!: Bubble;
+
+  private drag: { groupId: number; startX: number; startY: number; moved: boolean } | null = null;
+  /** What the pointer went down on; a click acts on release, if it's still on the same thing. */
+  private press: HitTarget | null = null;
+  private selected: number | null = null;
+  private hover: HitTarget | null = null;
+  private outlined = '';
+  private cursor = 'default';
+  private preview!: Bubble;
+  private tasksQueued = 0;
+  private idleFor = 0;
+  private musicTimer = 0;
+  private coaching = false;
+  private seenTraits = new Set<Trait>();
+  private offBlur?: () => void;
+  /** What the night report needs: coins over time, storm-offs, dishes sold. */
+  private log: NightLog = newNightLog();
+  private readonly tmp = new THREE.Vector3();
+
+  constructor() {
+    super('Shift');
+  }
+
+  init(data: { run: Run }) {
+    this.run = data.run;
+    this.acc = 0;
+    this.started = false;
+    this.paused = false;
+    this.ended = false;
+    this.groupViews = new Map();
+    this.tableViews = [];
+    this.passPlates = new Map();
+    this.held = new Map();
+    this.tray = null;
+    this.flights = [];
+    this.ticketViews = [];
+    this.markers = new Map();
+    this.drag = null;
+    this.press = null;
+    this.selected = null;
+    this.hover = null;
+    this.outlined = '';
+    this.overlay = undefined;
+    this.tasksQueued = 0;
+    this.idleFor = 0;
+    this.seenTraits = new Set();
+    this.log = newNightLog();
+    this.ticketCount = -1;
+  }
+
+  create() {
+    this.run.ensureModifier();
+    saveRun(this.run);
+    this.sim = new ShiftSim(this.run.shiftConfig());
+    this.cameras.main.fadeIn(350, 18, 10, 30);
+    this.input.enabled = true;
+    this.input.mouse?.disableContextMenu();
+    // The tutorial always coaches, whatever the hints setting: it's the point of the night.
+    this.coaching = this.run.isTutorial;
+
+    const mod = this.run.modifier;
+    this.world = new World3D(this.game, {
+      name: t().brand.stall,
+      open: this.sim.cfg.tables,
+      rain: !!mod.rain,
+      moon: mod.id === 'moon',
+      flicker: mod.id === 'dampCharcoal',
+    });
+    this.world.onFrame = (dt) => this.updateFlights(dt);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.world.dispose());
+
+    this.buildTables();
+    this.buildHero();
+    this.buildAmbience();
+    if (mod.rain) addRain(this);
+    if (mod.fireworks) addFireworks(this);
+
+    this.fx = new Fx(this);
+    this.reviews = new Reviews(this);
+    this.hud = new Hud(this, this.run, this.sim, () => this.togglePause());
+    this.hints = new HintBanner(this);
+    this.buildPreview();
+    this.buildArrow();
+    this.events.on('hud-star', (n: number, x: number, y: number) => {
+      sfx(this, 'cheer', { rate: 0.9 + n * 0.12, volume: 0.6 });
+      this.fx.burst(x, y + 10, 18);
+      if (n === 1) this.fx.floatText(W / 2, 330, t().float.goalReached, FLOAT.mint, 46);
+    });
+
+    this.input.on('pointerdown', this.onPointerDown, this);
+    this.input.on('pointermove', this.onPointerMove, this);
+    this.input.on('pointerup', this.onPointerUp, this);
+    this.input.on('gameout', () => this.onPointerLeave());
+    this.input.keyboard?.on('keydown-ESC', () => (this.selected !== null ? this.clearSelection() : this.togglePause()));
+    this.input.keyboard?.on('keydown-P', () => this.togglePause());
+
+    // Pause when the player tabs away or clicks outside the game.
+    const onBlur = () => {
+      if (this.started && !this.paused && !this.ended) this.togglePause();
+    };
+    this.game.events.on(Phaser.Core.Events.BLUR, onBlur);
+    this.game.events.on(Phaser.Core.Events.HIDDEN, onBlur);
+    this.offBlur = () => {
+      this.game.events.off(Phaser.Core.Events.BLUR, onBlur);
+      this.game.events.off(Phaser.Core.Events.HIDDEN, onBlur);
+    };
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.offBlur?.());
+    if (import.meta.env.DEV) {
+      const w = window as unknown as { pickAt?: (x: number, y: number) => HitTarget | null };
+      w.pickAt = (x, y) => this.pick(x, y);
+    }
+
+    const m = music(this);
+    m?.start();
+    m?.setIntensity(0.2);
+
+    this.showIntro();
+  }
+
+  /** A floor point at a height, on screen. */
+  private sp(x: number, y: number, h = 0): Vec {
+    return this.world.project(x, y, h);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Building the stall
+  // ---------------------------------------------------------------------------
+
+  private buildTables() {
+    const night = this.run.night;
+    for (const def of TABLE_DEFS) {
+      const handle = this.world.tables[def.id];
+      const open = handle.open;
+      let note: Phaser.GameObjects.Text | null = null;
+      // The tutorial leaves closed tables unlabelled: the benches stacked on top say enough.
+      if (!open && !this.run.isTutorial) {
+        const p = this.sp(def.x, def.y, 122);
+        note = label(this, p.x, p.y, '', 20, { color: FLOAT.paper, weight: '600', stroke: TXT.ink, strokeW: 5 }).setDepth(DEPTH.groupUi - 10).setAlpha(0.92);
+        const opensAt = NIGHTS.findIndex((n, i) => i > 0 && n.tables.includes(def.id));
+        const n = note;
+        bindLang(n, () => n.setText(opensAt > night ? t().world.opensNight(opensAt) : t().world.closed));
+      }
+      const c = this.sp(def.x - 10, def.y - 10, 120);
+      const check = this.add.image(c.x, c.y, 'ui_check').setDepth(DEPTH.groupUi - 5).setVisible(false).setTint(PAL.mintDeep);
+      fitImage(check, 46);
+      check.setData('base', check.scale);
+      this.tableViews.push({ id: def.id, open, handle, meal: null, mealFor: null, mess: null, note, check });
+    }
+  }
+
+  private buildHero() {
+    const h = this.sim.hero;
+    this.world.hero.place(h.x, h.y);
+    this.world.hero.rest = this.heroRest;
+    this.world.hero.face = this.heroRest;
+    // Order slips in hand: a paper chip over Rabbit's head with how many.
+    this.ticketBadge = chip(this, 0, 0, '0', { icon: 'ticket', tone: 'paper', outline: true, size: 22, weight: '700' }).setDepth(DEPTH.groupUi + 5).setVisible(false);
+  }
+
+  /** Steam off the kettles, smoke off the grill, bubbles at the wash station and fireflies. */
+  private buildAmbience() {
+    for (const p of this.world.steamFrom) {
+      const at = this.world.iso.projectWorld(p.clone().add(new THREE.Vector3(0, 0.06, 0)));
+      this.add
+        .particles(at.x, at.y, 'puff', {
+          x: { min: -6, max: 6 },
+          speedY: { min: -46, max: -26 },
+          speedX: { min: -8, max: 10 },
+          lifespan: 1700,
+          scale: { start: 0.22, end: 0.75 },
+          alpha: { start: 0.55, end: 0 },
+          frequency: 260,
+        })
+        .setDepth(DEPTH.groupUi - 20);
+    }
+    for (const p of this.world.smokeFrom) {
+      const at = this.world.iso.projectWorld(p);
+      this.add
+        .particles(at.x, at.y, 'puff', {
+          x: { min: -10, max: 10 },
+          speedY: { min: -30, max: -18 },
+          speedX: { min: -6, max: 8 },
+          lifespan: 1200,
+          scale: { start: 0.25, end: 0.7 },
+          alpha: { start: 0.55, end: 0 },
+          tint: FX.smoke,
+          frequency: 200,
+        })
+        .setDepth(DEPTH.groupUi - 20);
+    }
+    const basin = this.sp(WASH_AT.x + 10, WASH_AT.y, 70);
+    this.washBubbles = this.add
+      .particles(basin.x, basin.y, 'puff', {
+        x: { min: -40, max: 40 },
+        speedY: { min: -90, max: -30 },
+        speedX: { min: -30, max: 30 },
+        lifespan: 900,
+        scale: { start: 0.18, end: 0.42 },
+        alpha: { start: 0.85, end: 0 },
+        tint: FX.washBubbles,
+        emitting: false,
+      })
+      .setDepth(DEPTH.fx);
+    this.add
+      .particles(0, 0, 'spark', {
+        x: { min: 0, max: W },
+        y: { min: 140, max: H },
+        lifespan: { min: 4000, max: 7000 },
+        speedY: { min: -18, max: -6 },
+        speedX: { min: -8, max: 8 },
+        scale: { start: 0.4, end: 0 },
+        alpha: { start: 0.7, end: 0 },
+        tint: FX.fireflies,
+        frequency: 360,
+        blendMode: Phaser.BlendModes.ADD,
+      })
+      .setDepth(DEPTH.fx - 10);
+  }
+
+  private buildPreview() {
+    this.preview = new Bubble(this, { size: 23 });
+    this.preview.container.setDepth(DEPTH.fx + 10).setVisible(false);
+  }
+
+  private buildArrow() {
+    this.arrow = this.add.container(0, 0).setDepth(DEPTH.coach).setVisible(false);
+    const img = fitImage(this.add.image(0, -40, 'arrow'), 70);
+    this.arrowLabel = new Bubble(this, { size: 24 });
+    this.arrowLabel.container.setY(-84);
+    this.arrow.add([img, this.arrowLabel.container]);
+    this.tweens.add({ targets: img, y: -54, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Overlays
+  // ---------------------------------------------------------------------------
+
+  private showIntro() {
+    const run = this.run;
+    const cfg = this.sim.cfg;
+    const def = nightDef(run.night);
+    const prev = run.night > 0 ? nightDef(run.night - 1) : null;
+    const newDishes = def.menu.filter((d) => !prev || !prev.menu.includes(d));
+    const newTraits = (Object.keys(def.traits) as Trait[]).filter((tr) => !prev || !(tr in prev.traits));
+    const first = run.isTutorial;
+    const FW = 1120;
+    const inner = 960;
+
+    // Content first, laid out from y = 0, so the frame can be sized round it.
+    const body = this.add.container(0, 0);
+    let y = 0;
+    const ev = t().event[run.modifier.id];
+    const lead = first
+      ? tipCard(this, W / 2, 0, 'arrow', t().intro.tutorialDesc, { width: inner, size: 24, mark: false })
+      : tipCard(this, W / 2, 0, run.modifier.icon, ev.desc, { width: inner, size: 24, heading: ev.name, mark: false });
+    lead.y = y + lead.cardH / 2;
+    body.add(lead);
+    y += lead.cardH + 30;
+
+    // The star goals, each in a well: its stars over its coins.
+    body.add(label(this, W / 2 - inner / 2, y, t().intro.goals, 22, { color: TXT.soft, align: 'left' }));
+    body.add(label(this, W / 2 + inner / 2, y, t().intro.summary(cfg.groups, cfg.tables.length), 20, { color: TXT.faint, weight: '500', align: 'right' }));
+    y += 26;
+    const goalW = (inner - 2 * 20) / 3;
+    cfg.stars.forEach((goal, i) => {
+      const x = W / 2 + (i - 1) * (goalW + 20);
+      body.add(card(this, x, y + 44, goalW, 88, 'well'));
+      for (let k = 0; k <= i; k++) body.add(fitImage(this.add.image(x + (k - i / 2) * 26, y + 24, 'star'), 24));
+      const coins = title(this, 0, y + 62, num(goal), 30, { align: 'left' });
+      const coin = fitImage(this.add.image(0, y + 62, 'coin'), 28);
+      const rowW = 28 + 10 + coins.width;
+      coin.x = x - rowW / 2 + 14;
+      coins.x = coin.x + 14 + 10;
+      body.add([coin, coins]);
+    });
+    y += 88 + 34;
+
+    // Tonight's menu, each dish in a well; new ones carry a mint tag.
+    body.add(label(this, W / 2 - inner / 2, y, t().intro.menu, 22, { color: TXT.soft, align: 'left' }));
+    y += 26;
+    const d = 84;
+    const stepX = Math.min(124, inner / def.menu.length);
+    def.menu.forEach((id, i) => {
+      const x = W / 2 + (i - (def.menu.length - 1) / 2) * stepX;
+      body.add(iconWell(this, x, y + d / 2 + 4, DISHES[id].icon, d, { fill: 0.82 }));
+      body.add(label(this, x, y + d + 26, t().dish[id], 20, { color: TXT.soft, weight: '600', wrap: stepX - 8 }));
+      if (newDishes.includes(id) && run.night > 0) body.add(chip(this, x + 30, y + 6, t().intro.newTag, { tone: 'mint', size: 20, weight: '700' }));
+    });
+    y += d + 56;
+
+    // New kinds of guests, as tips.
+    for (const id of newTraits) {
+      const tr = t().trait[id];
+      const tip = tipCard(this, W / 2, 0, TRAITS[id].icon, tr.desc, { width: inner, size: 22, heading: t().intro.newGuests(tr.name) });
+      y += 8;
+      tip.y = y + tip.cardH / 2;
+      body.add(tip);
+      y += tip.cardH + 10;
+    }
+    if (first) {
+      const tip = tipCard(this, W / 2, 0, 'ui_guests', t().intro.firstNight, { width: inner, size: 22 });
+      y += 8;
+      tip.y = y + tip.cardH / 2;
+      body.add(tip);
+      y += tip.cardH + 10;
+    }
+
+    const top0 = 128;
+    const h = top0 + y + 70;
+    const c = this.add.container(0, 0).setDepth(DEPTH.overlay);
+    c.add(dimmer(this, 0.5));
+    const heading = first ? t().intro.tutorial : run.mode === 'endless' ? t().intro.nightEndless(run.night) : t().intro.night(run.night);
+    const f = frame(this, W / 2, Math.min(H / 2 + 10, 40 + h / 2), FW, h, { title: heading, awning: true, garland: true });
+    c.add(f.container);
+    body.y = f.body + 40;
+    c.add(body);
+
+    const open = () => {
+      sfx(this, 'gong');
+      sfx(this, 'jingle_start');
+      this.tweens.add({ targets: c, alpha: 0, duration: 250, onComplete: () => c.destroy() });
+      this.overlay = undefined;
+      this.started = true;
+      this.hud.show();
+      music(this)?.setIntensity(0.3);
+      if (this.coaching) this.hints.show('welcome', () => t().hints.welcome, 6000, true);
+    };
+    if (first) {
+      c.add(button(this, W / 2 - 230, f.bottom, t().intro.startTutorial, open, { w: 420, icon: 'ui_play' }));
+      c.add(button(this, W / 2 + 230, f.bottom, t().intro.skipTutorial, () => this.leaveTutorial(), { w: 420, variant: 'secondary' }));
+    } else {
+      c.add(button(this, W / 2, f.bottom, t().intro.open, open, { w: 440, icon: 'ui_play' }));
+    }
+    c.setAlpha(0);
+    this.tweens.add({ targets: c, alpha: 1, duration: 300 });
+    this.overlay = c;
+    this.hud.hide(true);
+  }
+
+  private togglePause() {
+    if (!this.started || this.ended) return;
+    this.paused = !this.paused;
+    this.world.setPaused(this.paused);
+    if (this.paused) {
+      this.cancelDrag();
+      this.press = null;
+      music(this)?.setIntensity(0.1);
+      const c = this.add.container(0, 0).setDepth(DEPTH.overlay);
+      c.add(dimmer(this));
+      const f = frame(this, W / 2, H / 2, 620, 560, { title: () => t().pause.title });
+      c.add(f.container);
+      // Settings can switch the language under this card, so every line is a function.
+      const coins = this.sim.coins;
+      const status = chip(this, W / 2, f.body + 14, () => t().pause.status(this.run.isTutorial ? t().hud.tutorial : t().hud.night(this.run.night), num(coins)), { tone: 'honey', icon: 'coin', size: 22 });
+      c.add(status);
+      const y0 = f.body + 100;
+      c.add(button(this, W / 2, y0, () => t().pause.settings, () => openSettings(this), { w: 420, h: 72, variant: 'secondary', icon: 'ui_settings' }));
+      c.add(button(this, W / 2, y0 + 92, () => t().pause.restart, () => goTo(this, 'Shift', { run: this.run }), { w: 420, h: 72, variant: 'secondary', icon: 'ui_retry' }));
+      c.add(button(this, W / 2, y0 + 184, () => t().pause.quit, () => goTo(this, 'Title'), { w: 420, h: 72, variant: 'secondary', icon: 'ui_home' }));
+      c.add(label(this, W / 2, y0 + 262, () => t().pause.saved, 20, { color: TXT.faint, weight: '500', wrap: 520 }));
+      c.add(button(this, W / 2, f.bottom, () => t().pause.resume, () => this.togglePause(), { w: 420, icon: 'ui_play' }));
+      c.setAlpha(0);
+      this.tweens.add({ targets: c, alpha: 1, duration: 160 });
+      this.overlay = c;
+    } else {
+      this.overlay?.destroy();
+      this.overlay = undefined;
+      music(this)?.setIntensity(0.3);
+    }
+  }
+
+  private showResults() {
+    const r = this.sim.result();
+    const run = this.run;
+    run.record(r);
+    const tutorial = run.isTutorial;
+    // Save the outcome right away, so closing the tab here doesn't replay a won night
+    // or retry a lost endless one. A finished tutorial moves the run straight on to night 1.
+    let record = false;
+    if (tutorial) {
+      if (r.passed) {
+        markSeen('tutorial');
+        run.advance();
+        saveRun(run);
+      }
+    } else if (r.passed && !run.isLastNight) {
+      saveRun(run);
+    } else if (r.passed || run.mode === 'endless') {
+      clearRun();
+      record = recordRun(run, r.passed).best;
+    }
+    this.hints.hide();
+    this.hud.hide();
+    this.arrow.setVisible(false);
+    this.preview.container.setVisible(false);
+    this.world.outline([]);
+    music(this)?.setIntensity(0.15);
+    sfx(this, r.passed ? 'jingle_win' : 'jingle_lose');
+
+    const endless = run.mode === 'endless';
+    const s = t().results;
+    const heading = tutorial && r.passed ? s.tutorialDone : r.passed ? (r.stars === 3 ? s.perfect : s.complete) : endless ? s.quiet : s.short;
+    const actions: ReportAction[] = [];
+    if (tutorial) {
+      if (r.passed) {
+        actions.push({ text: s.startNight(run.night), icon: 'ui_play', onClick: () => goTo(this, 'Shift', { run }) });
+      } else {
+        actions.push({ text: s.tryAgain, icon: 'ui_retry', onClick: () => goTo(this, 'Shift', { run }) });
+        actions.push({ text: t().intro.skipTutorial, onClick: () => this.leaveTutorial() });
+      }
+    } else if (r.passed && !run.isLastNight) {
+      actions.push({ text: s.choosePerk, icon: 'ui_next', onClick: () => goTo(this, 'Upgrade', { run }) });
+    } else if (r.passed) {
+      actions.push({ text: s.finish, icon: 'ui_check', onClick: () => goTo(this, 'RunEnd', { run, won: true, record }) });
+    } else if (endless) {
+      actions.push({ text: s.seeRun, onClick: () => goTo(this, 'RunEnd', { run, won: false, record }) });
+    } else {
+      actions.push({ text: s.tryAgain, icon: 'ui_retry', onClick: () => goTo(this, 'Shift', { run }) });
+      actions.push({ text: s.endRun, onClick: () => this.finishRun(false) });
+    }
+    this.log.trace.push({ t: this.sim.t, coins: this.sim.coins });
+    this.overlay = showReport(this, {
+      run,
+      result: r,
+      log: this.log,
+      heading,
+      road: !tutorial,
+      thresholds: this.sim.cfg.stars,
+      actions,
+      fx: this.fx,
+    });
+    if (r.passed) {
+      for (let i = 0; i < 4; i++) {
+        this.time.delayedCall(i * 180, () => this.fx.burst(W / 2 + (Math.random() - 0.5) * 900, 150, 30));
+      }
+    }
+  }
+
+  /** Skip the rest of the tutorial and start night 1. */
+  private leaveTutorial() {
+    markSeen('tutorial');
+    this.run.advance();
+    saveRun(this.run);
+    goTo(this, 'Shift', { run: this.run });
+  }
+
+  private finishRun(won: boolean) {
+    clearRun();
+    const records = recordRun(this.run, won);
+    goTo(this, 'RunEnd', { run: this.run, won, record: records.best });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Loop
+  // ---------------------------------------------------------------------------
+
+  update(_time: number, deltaMs: number) {
+    const dt = Math.min(deltaMs / 1000, 0.1);
+    const live = this.started && !this.paused && !this.ended;
+    if (live) {
+      this.acc += dt;
+      while (this.acc >= FIXED_DT) {
+        this.sim.step(FIXED_DT);
+        this.acc -= FIXED_DT;
+      }
+      for (const e of this.sim.drainEvents()) this.onSimEvent(e);
+    }
+    this.syncGroups(dt);
+    this.syncTables(dt);
+    this.syncKitchen();
+    this.syncHero();
+    this.syncMarkers();
+    this.syncHover();
+    this.hud.update(this.sim, dt);
+    if (live) {
+      this.updateCoach(dt);
+      this.musicTimer -= dt;
+      if (this.musicTimer <= 0) {
+        this.musicTimer = 0.5;
+        let busy = 0;
+        for (const g of this.sim.groups.values()) if (g.state !== 'leaving') busy++;
+        music(this)?.setIntensity(Math.min(1, 0.28 + busy * 0.09));
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Sim events → feedback
+  // ---------------------------------------------------------------------------
+
+  /** The point over a table where its floating text and coins come from. */
+  private overTable(tableId: number, h = 210): Vec {
+    const d = TABLE_DEFS[tableId];
+    return this.sp(d.x - 20, d.y - 20, h);
+  }
+
+  private overHero(h = 175): Vec {
+    return this.sp(this.sim.hero.x, this.sim.hero.y, h);
+  }
+
+  private onSimEvent(e: SimEvent) {
+    switch (e.type) {
+      case 'groupArrived': {
+        sfx(this, 'pop', { rate: 0.9, volume: 0.6 });
+        const g = this.sim.groups.get(e.groupId);
+        if (!g) break;
+        if (this.run.night === 0) this.hints.show('arrive', () => t().hints.arrive);
+        if (g.mood === 'grumpy') this.hints.show('grumpy', () => t().hints.grumpy, 9000);
+        else if (g.mood === 'sunny' && g.trait === 'none') this.hints.show('sunny', () => t().hints.sunny, 8000);
+        if (g.trait !== 'none' && !this.seenTraits.has(g.trait)) {
+          const trait = g.trait;
+          this.seenTraits.add(trait);
+          this.hints.show(`trait-${trait}`, () => t().hints.trait(t().trait[trait].name, t().trait[trait].desc), 9000);
+        }
+        break;
+      }
+      case 'seated':
+        sfx(this, 'seat');
+        break;
+      case 'readyToOrder':
+        sfx(this, 'pop', { rate: 1.25, volume: 0.7 });
+        if (this.run.night === 0) this.hints.show('order', () => t().hints.order);
+        break;
+      case 'orderTaken':
+        sfx(this, 'order');
+        if (this.run.night === 0) this.hints.show('ticket', () => t().hints.ticket);
+        break;
+      case 'ticketsDropped': {
+        sfx(this, 'order', { rate: 0.85 });
+        const p = this.overHero(150);
+        this.fx.puff(p.x, p.y, 3, PAL.paper);
+        break;
+      }
+      case 'dishReady':
+        sfx(this, 'ding');
+        if (this.run.night === 0) this.hints.show('ready', () => t().hints.ready);
+        break;
+      case 'pickedUp':
+        sfx(this, 'pickup');
+        break;
+      case 'served': {
+        sfx(this, 'serve');
+        const v = this.groupViews.get(e.groupId);
+        if (v) this.fx.emote(v.uiAt.x, v.uiAt.y - 16, 'emote_hearts', 58);
+        break;
+      }
+      case 'readyToPay':
+        sfx(this, 'pop', { rate: 1.4, volume: 0.7 });
+        if (this.run.night === 0) this.hints.show('pay', () => t().hints.pay);
+        break;
+      case 'paid': {
+        sfx(this, 'coins');
+        this.log.trace.push({ t: this.sim.t, coins: this.sim.coins });
+        const payer = this.sim.groups.get(e.groupId);
+        if (payer) {
+          const sale = this.log.sales.get(payer.dish) ?? { count: 0, coins: 0 };
+          sale.count += payer.size;
+          sale.coins += e.amount;
+          this.log.sales.set(payer.dish, sale);
+        }
+        const p = this.overTable(e.tableId);
+        const total = e.amount + e.tip + e.streakBonus;
+        this.fx.flyCoins(p.x, p.y + 40, Math.min(9, 2 + Math.floor(total / 8)), { x: this.hud.coinIcon.x, y: this.hud.coinIcon.y }, () => this.hud.bump());
+        // The guests' review carries the coins; when one is already up, the coins float on their own.
+        const reviewed = payer ? this.reviews.paid(p.x, p.y + 40, payer.patience, payer.dish, total) : false;
+        if (!reviewed) {
+          this.fx.floatText(p.x, p.y, `+${num(total)}`, FLOAT.honey, 50);
+          if (e.tip > 0 || e.streakBonus > 0) this.fx.floatText(p.x, p.y + 48, tr().float.includes(e.tip, e.streakBonus), FLOAT.paper, 24, 120);
+        }
+        break;
+      }
+      case 'bussed':
+        sfx(this, 'clear');
+        if (this.run.night === 0) this.hints.show('bus', () => t().hints.bus);
+        break;
+      case 'washed':
+        sfx(this, 'wash');
+        this.washBubbles.explode(22);
+        break;
+      case 'stormedOff': {
+        sfx(this, 'storm');
+        this.log.storms.push(this.sim.t);
+        const v = this.groupViews.get(e.groupId);
+        if (v) {
+          this.fx.emote(v.uiAt.x, v.uiAt.y, 'emote_anger', 70);
+          if (this.reviews.busy) this.fx.floatText(v.uiAt.x, v.uiAt.y - 40, t().float.stormedOff, FLOAT.coral, 36);
+          else this.reviews.stormed(v.uiAt.x, v.uiAt.y - 30);
+        }
+        this.shake(200, 0.005);
+        this.hints.show('storm', () => t().hints.storm);
+        break;
+      }
+      case 'upset': {
+        const v = this.groupViews.get(e.groupId);
+        if (v) this.fx.emote(v.uiAt.x + 30, v.uiAt.y - 10, 'emote_angry', 48);
+        break;
+      }
+      case 'cheered': {
+        sfx(this, 'cheer');
+        this.log.trace.push({ t: this.sim.t, coins: this.sim.coins });
+        const p = this.overTable(e.tableId);
+        this.fx.burst(p.x, p.y, 26);
+        this.fx.floatText(p.x, p.y - 56, tr().float.cheeredUp(e.bonus), FLOAT.honey, 34);
+        const v = this.groupViews.get(e.groupId);
+        if (v) this.fx.emote(v.uiAt.x, v.uiAt.y - 10, 'emote_sparkle', 60);
+        this.hud.bump();
+        break;
+      }
+      case 'dishDiscarded': {
+        const pass = this.passPlates.get(e.dishId);
+        if (pass) {
+          const p = this.sp(...this.platePos(pass.slot));
+          this.fx.puff(p.x, p.y);
+          pass.tag.destroy();
+          this.world.drop(pass.obj);
+          this.passPlates.delete(e.dishId);
+        }
+        break;
+      }
+      case 'handsFull': {
+        sfx(this, 'error', { volume: 0.7 });
+        const p = this.overHero(200);
+        this.fx.floatText(p.x, p.y, t().float.handsFull, FLOAT.coral, 30);
+        this.hints.show('hands', () => t().hints.hands);
+        break;
+      }
+      case 'nothingToDo': {
+        const p = this.overHero(170);
+        this.fx.emote(p.x + 34, p.y, 'emote_dots', 44);
+        break;
+      }
+      case 'streak': {
+        const v = this.groupViews.get(e.groupId);
+        sfx(this, 'pickup', { rate: 1.1 + Math.min(e.streak, 10) * 0.05, volume: 0.5 });
+        if (v && e.streak >= 2) this.fx.floatText(v.uiAt.x + 90, v.uiAt.y + 10, t().float.prompt(num(this.sim.streakMult, 1)), FLOAT.honey, 24, 0, 50);
+        if (e.streak === 3) this.hints.show('streak', () => t().hints.streak, 8000);
+        break;
+      }
+      case 'streakLost':
+        if (e.streak >= 3) {
+          sfx(this, 'error', { volume: 0.4, rate: 0.8 });
+          this.fx.floatText(1600, 160, t().float.streakLost(e.streak), FLOAT.coral, 26, 0, 30);
+        }
+        break;
+      case 'taskDone':
+      case 'taskCancelled':
+        this.removeMarker(e.taskId);
+        break;
+      case 'shiftEnd':
+        this.ended = true;
+        this.cancelDrag();
+        this.time.delayedCall(900, () => this.showResults());
+        break;
+      default:
+        break;
+    }
+  }
+
+  private shake(ms: number, intensity: number) {
+    this.fx.shake(ms, intensity);
+    if (settings().shake) this.world.shake(ms, intensity);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Groups
+  // ---------------------------------------------------------------------------
+
+  private createGroupView(g: Group): GroupView {
+    const members = g.members.map((m, i) => {
+      const a = this.world.addGuest(m.animal, m.outfit, ENTRANCE.x - i * 46, ENTRANCE.y + (i % 2) * 30);
+      a.rest = QUEUE_FACE;
+      return a;
+    });
+    // A celebrity stands in a golden ring.
+    if (g.trait === 'star') members[0].setRing(FX.starRing);
+
+    const ui = this.add.container(0, 0).setDepth(DEPTH.groupUi);
+    const heartsRow = this.add.container(0, 0);
+    heartsRow.add(card(this, 0, -1, 150, 34, 'world', { r: 17 }));
+    const hearts: Phaser.GameObjects.Image[] = [];
+    for (let i = 0; i < TUNING.maxPatience; i++) {
+      const x = (i - (TUNING.maxPatience - 1) / 2) * 26;
+      heartsRow.add(this.add.image(x, -1, 'heartEmpty').setScale(0.56));
+      const full = this.add.image(x, -1, 'heart').setScale(0.56);
+      hearts.push(full);
+      heartsRow.add(full);
+    }
+    const moodIcon = this.add.image(-96, -2, 'mood_sunny').setVisible(false);
+    const traitIcon = g.trait !== 'none' ? fitImage(this.add.image(94, -2, TRAITS[g.trait].icon), 34) : null;
+    const influenceIcon = fitImage(this.add.image(traitIcon ? 128 : 94, -4, 'emote_anger'), 30).setVisible(false);
+    const bubble = this.add.container(GROUP_UI.bubble.x, GROUP_UI.bubble.y).setVisible(false);
+    const bubbleBg = this.add.image(0, 0, 'bubbleL').setScale(0.74);
+    const bubbleIcon = this.add.image(8, -6, 'menuIcon').setScale(0.8);
+    const ring = this.add.graphics();
+    bubble.add([ring, bubbleBg, bubbleIcon]);
+    ui.add([heartsRow, moodIcon, influenceIcon, bubble]);
+    if (traitIcon) ui.add(traitIcon);
+    ui.setAlpha(0);
+    const view: GroupView = {
+      id: g.id,
+      members,
+      ui,
+      hearts,
+      heartsRow,
+      moodIcon,
+      traitIcon,
+      influenceIcon,
+      bubble,
+      bubbleBg,
+      bubbleIcon,
+      ring,
+      state: 'new',
+      mood: g.mood,
+      queueIndex: -1,
+      placement: 'entering',
+      tableId: null,
+      uiAt: { x: -200, y: 0 },
+      uiShown: false,
+      fidget: 2 + Math.random() * 3,
+      drawnPatience: -1,
+      drawnRing: -1,
+    };
+    this.applyMood(view, g.mood);
+    return view;
+  }
+
+  private applyMood(v: GroupView, mood: Mood) {
+    v.mood = mood;
+    v.moodIcon.setVisible(mood !== 'plain');
+    this.tweens.killTweensOf(v.moodIcon);
+    v.moodIcon.setAngle(0).setY(-2);
+    if (mood === 'sunny') {
+      fitImage(v.moodIcon.setTexture('mood_sunny'), 38);
+      this.tweens.add({ targets: v.moodIcon, angle: 360, duration: 7000, repeat: -1 });
+    } else if (mood === 'grumpy') {
+      fitImage(v.moodIcon.setTexture('mood_grumpy'), 40);
+      this.tweens.add({ targets: v.moodIcon, y: { from: -2, to: -8 }, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
+  }
+
+  /** Where a waiting group's members stand. */
+  private queueSpots(g: Group, idx: number): Vec[] {
+    const spot = QUEUE_SPOTS[Math.max(0, Math.min(idx, QUEUE_SPOTS.length - 1))];
+    return clusterOffsets(g.size).map((o) => ({ x: spot.x + o.x, y: spot.y + o.y }));
+  }
+
+  /** The point the hearts float over: above a table's back corner, or over the middle of a group. */
+  private uiAnchor(v: GroupView): { x: number; y: number; h: number } {
+    if (v.placement === 'table' && v.tableId !== null) {
+      const d = TABLE_DEFS[v.tableId];
+      return { x: d.x - 35, y: d.y - 35, h: GROUP_UI.seated };
+    }
+    let x = 0;
+    let y = 0;
+    for (const m of v.members) {
+      x += m.x;
+      y += m.y;
+    }
+    x /= v.members.length;
+    y /= v.members.length;
+    const lift = v.members[0].lift;
+    return { x, y, h: groundAt(x, y) + lift + GROUP_UI.queue };
+  }
+
+  /** Into the seats, in a little hop each, from wherever they are now. */
+  private seatMembers(v: GroupView, tableId: number) {
+    const ss = seats(tableId);
+    v.members.forEach((m, i) => {
+      m.setRing(null);
+      m.lift = 0;
+      const s = ss[i];
+      const d = Math.hypot(s.x - m.x, s.y - m.y);
+      this.time.delayedCall(i * 70, () => m.hopTo(s, { dur: 0.3 + Math.min(0.5, d / 900), arc: 22 + Math.min(80, d * 0.12), seat: s }));
+    });
+  }
+
+  private syncGroups(dt: number) {
+    const now = this.time.now;
+    for (const g of this.sim.groups.values()) {
+      let v = this.groupViews.get(g.id);
+      if (!v) {
+        v = this.createGroupView(g);
+        this.groupViews.set(g.id, v);
+      }
+      if (v.placement === 'drag' && g.state !== 'queue') {
+        // They left the line mid-drag (stormed off). Let go of them.
+        if (this.drag?.groupId === g.id) this.drag = null;
+        v.members.forEach((m) => {
+          m.lift = 0;
+          m.setRing(null);
+        });
+        v.placement = 'queue';
+      }
+      if (v.placement === 'drag') {
+        // The pointer moves them.
+      } else if (g.state === 'queue') {
+        const idx = this.sim.queue.indexOf(g.id);
+        if (v.placement !== 'queue' || v.queueIndex !== idx) {
+          const speed = v.placement === 'entering' ? WALK.arrive : WALK.shuffle;
+          const spots = this.queueSpots(g, idx);
+          v.members.forEach((m, i) => {
+            m.lift = 0;
+            m.walk([{ x: m.x + 0.01, y: spots[i].y }, spots[i]], speed);
+            m.rest = QUEUE_FACE;
+          });
+          v.placement = 'queue';
+          v.queueIndex = idx;
+        }
+      } else if (g.state === 'leaving') {
+        if (v.placement !== 'leaving') this.startLeaving(g, v);
+      } else if (g.tableId !== null && v.placement !== 'table') {
+        v.tableId = g.tableId;
+        this.seatMembers(v, g.tableId);
+        v.placement = 'table';
+      }
+
+      if (v.mood !== g.mood) this.applyMood(v, g.mood);
+      if (v.state !== g.state) this.onGroupStateChange(g, v);
+      for (const m of v.members) m.char.eating = g.state === 'eating';
+
+      // The UI follows its anchor smoothly.
+      const a = this.uiAnchor(v);
+      const p = this.sp(a.x, a.y, a.h);
+      if (!v.uiShown) {
+        v.uiAt = { x: p.x, y: p.y };
+        if (p.x > 40) {
+          v.uiShown = true;
+          this.tweens.add({ targets: v.ui, alpha: 1, duration: 300 });
+        }
+      }
+      const k = v.placement === 'drag' ? 1 : Math.min(1, dt * 12);
+      v.uiAt.x += (p.x - v.uiAt.x) * k;
+      v.uiAt.y += (p.y - v.uiAt.y) * k;
+      v.ui.setPosition(v.uiAt.x, v.uiAt.y);
+
+      // Hearts (partial hearts are cropped).
+      if (Math.abs(g.patience - v.drawnPatience) > 0.01) {
+        v.drawnPatience = g.patience;
+        v.hearts.forEach((h, i) => {
+          const fill = Phaser.Math.Clamp(g.patience - i, 0, 1);
+          h.setVisible(fill > 0);
+          h.setCrop(0, 0, h.width * fill, h.height);
+        });
+      }
+      const draining = this.sim.isDraining(g);
+      const urgent = draining && g.patience < 1.6;
+      v.heartsRow.x = urgent ? Math.sin(now / 40) * 2.5 : 0;
+
+      // Neighbor influence badge.
+      if (g.influence > 0.05 && g.state !== 'leaving') {
+        fitImage(v.influenceIcon.setTexture('emote_angry'), 28).setVisible(true);
+      } else if (g.influence < -0.05 && g.state !== 'leaving') {
+        fitImage(v.influenceIcon.setTexture('emote_music'), 30).setVisible(true);
+      } else {
+        v.influenceIcon.setVisible(false);
+      }
+
+      // Prompt ring around the request bubble: honey while answering it still counts for the streak.
+      const prompt = this.sim.promptLeft(g);
+      const ringLeft = v.bubble.visible && prompt !== null && this.started ? Math.round(prompt * 120) / 120 : 0;
+      if (ringLeft !== v.drawnRing) {
+        v.drawnRing = ringLeft;
+        v.ring.clear();
+        if (ringLeft > 0) {
+          v.ring.lineStyle(7, PAL.honey, 1);
+          v.ring.beginPath();
+          v.ring.arc(8, -4, 44, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ringLeft, false);
+          v.ring.strokePath();
+        }
+      }
+      v.bubble.setAngle(urgent ? Math.sin(now / 70) * 8 : 0);
+
+      // Little life: fidgets, chatter, sweat when it's getting tense.
+      if (this.started && !this.paused && g.state !== 'leaving' && v.placement !== 'drag') {
+        v.fidget -= dt;
+        if (v.fidget <= 0) {
+          v.fidget = 3 + Math.random() * 4;
+          const m = v.members[Math.floor(Math.random() * v.members.length)];
+          const head = this.sp(m.x, m.y, m.z + 120);
+          if (urgent) this.fx.emote(head.x + 26, head.y, 'emote_sweat', 30);
+          else if (g.trait === 'chatty' && (g.state === 'browsing' || g.state === 'eating')) this.fx.emote(head.x + 30, head.y - 4, 'emote_dots', 32);
+          else if (g.trait === 'star') this.fx.emote(head.x + 30, head.y - 4, 'emote_sparkle', 34);
+        }
+      }
+    }
+
+    for (const [id, v] of this.groupViews) {
+      if (!this.sim.groups.has(id) && v.placement !== 'leaving') this.removeGroupView(v);
+    }
+  }
+
+  private removeGroupView(v: GroupView) {
+    v.ui.destroy();
+    for (const m of v.members) this.world.removeActor(m);
+    this.groupViews.delete(v.id);
+  }
+
+  private onGroupStateChange(g: Group, v: GroupView) {
+    v.state = g.state;
+    v.drawnRing = -1;
+    const show = (icon: string, scale: number, bg = true) => {
+      v.bubble.setVisible(true);
+      v.bubbleBg.setVisible(bg);
+      v.bubbleIcon.setTexture(icon).setScale(scale).setPosition(bg ? 8 : 0, bg ? -6 : 0);
+      this.tweens.add({ targets: v.bubble, scale: { from: 0.4, to: 1 }, duration: 280, ease: 'Back.easeOut' });
+    };
+    switch (g.state) {
+      case 'browsing':
+        show('emote_dots', 0.9, false);
+        break;
+      case 'ordering':
+        show('menuIcon', 0.82);
+        break;
+      case 'waitingFood':
+        show(DISHES[g.dish].icon, 0.44);
+        v.bubbleIcon.setAlpha(0.9);
+        break;
+      case 'paying':
+        v.bubbleIcon.setAlpha(1);
+        show('coin', 0.9);
+        break;
+      default:
+        v.bubble.setVisible(false);
+        v.bubbleIcon.setAlpha(1);
+    }
+  }
+
+  /**
+   * Out from the seats along the aisles and off past the front corner, one behind the other. A
+   * group that gives up waiting in line walks back the way it came.
+   */
+  private exitPath(s: Seat): Vec[] {
+    const rear = Math.abs(s.face) < 0.1;
+    const back = rear ? { x: s.x, y: s.y - 38 } : { x: s.x - 38, y: s.y };
+    const ax = rear
+      ? AISLE_X.reduce((best, x) => (Math.abs(x - back.x) < Math.abs(best - back.x) ? x : best), AISLE_X[0])
+      : [...AISLE_X].reverse().find((x) => x < back.x) ?? AISLE_X[0];
+    const front = AISLE_Y[AISLE_Y.length - 1];
+    return [back, { x: ax, y: back.y }, { x: ax, y: front }, { x: AISLE_X[AISLE_X.length - 1], y: front }, ...EXIT];
+  }
+
+  private startLeaving(g: Group, v: GroupView) {
+    if (this.drag?.groupId === g.id) this.drag = null;
+    if (this.selected === g.id) this.clearSelection();
+    const fromLine = v.placement !== 'table';
+    v.placement = 'leaving';
+    v.bubble.setVisible(false);
+    this.tweens.add({ targets: v.ui, alpha: 0, duration: 300 });
+    if (g.happyLeave) this.fx.emote(v.uiAt.x, v.uiAt.y, 'emote_happy', 56);
+    const speed = g.happyLeave ? WALK.leave : WALK.storm;
+    const ss = v.tableId !== null ? seats(v.tableId) : [];
+    let left = v.members.length;
+    v.members.forEach((m, i) => {
+      m.char.eating = false;
+      m.setRing(null);
+      m.lift = 0;
+      const path = fromLine || !ss[i] ? [{ x: m.x - 60, y: m.y }, { x: ENTRANCE.x - i * 40, y: ENTRANCE.y }] : this.exitPath(ss[i]);
+      this.time.delayedCall(i * 330, () =>
+        m.walk(path, speed, () => {
+          if (--left === 0) this.removeGroupView(v);
+        }),
+      );
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tables
+  // ---------------------------------------------------------------------------
+
+  private mealPoint(tableId: number): [number, number, number] {
+    const d = TABLE_DEFS[tableId];
+    return [d.x - 8, d.y - 8, HEIGHT.tableTop];
+  }
+
+  private syncTables(dt: number) {
+    const k = Math.min(1, dt * 6);
+    const placing = this.placing();
+    const now = this.time.now;
+    for (const tv of this.tableViews) {
+      const t = this.sim.tables[tv.id];
+      const g = this.sim.groupAtTable(tv.id);
+      const handle = tv.handle;
+
+      // Mood glow on the floor.
+      let auraAlpha = 0;
+      const aura = handle.aura.material as THREE.MeshBasicMaterial;
+      if (g && this.sim.isSeated(g)) {
+        if (g.mood === 'sunny') {
+          aura.color.set(FX.auraSunny);
+          aura.blending = THREE.AdditiveBlending;
+          auraAlpha = 0.55;
+        } else if (g.mood === 'grumpy') {
+          aura.color.set(FX.auraGrumpy);
+          aura.blending = THREE.NormalBlending;
+          auraAlpha = 0.45;
+        }
+      }
+      aura.opacity += (auraAlpha - aura.opacity) * k;
+      // A decal at zero opacity still costs a draw call.
+      handle.aura.visible = aura.opacity > 0.01;
+
+      // The plate stays while they eat; once they finish, it's leftovers until the table is cleared.
+      const eating = g && g.state === 'eating';
+      if (tv.meal && (!eating || tv.mealFor !== g?.id)) {
+        if (g && tv.mealFor === g.id && (g.state === 'paying' || g.state === 'leaving')) this.toMess(tv);
+        else if (!t.dirty) this.clearMeal(tv);
+        else this.toMess(tv);
+      }
+      if (t.dirty && !tv.mess && !this.isHeldDirty(tv.id)) this.toMess(tv);
+      if (!t.dirty && tv.mess && !g) {
+        this.world.drop(tv.mess);
+        tv.mess = null;
+      }
+
+      // Rings: tables that can take the group being placed glow mint, with a tick over them.
+      const ring = handle.ring.material as THREE.MeshBasicMaterial;
+      let ringAlpha = 0;
+      let ok = false;
+      if (placing !== null && t.open) {
+        if (this.sim.canSeat(placing, tv.id)) {
+          ok = true;
+          ring.color.set(MINT);
+          const over = this.hover?.kind === 'table' && this.hover.tableId === tv.id;
+          ringAlpha = over ? 1 : 0.6 + Math.sin(now / 180) * 0.2;
+        }
+      } else if (this.hover?.kind === 'table' && this.hover.tableId === tv.id && t.open) {
+        ring.color.set(HONEY);
+        ringAlpha = 0.55;
+      }
+      ring.opacity += (ringAlpha - ring.opacity) * Math.min(1, dt * 14);
+      handle.ring.visible = ring.opacity > 0.01;
+      tv.check.setVisible(ok);
+      if (ok) tv.check.setScale((tv.check.getData('base') as number) * (1 + Math.sin(now / 180) * 0.06));
+    }
+  }
+
+  private isHeldDirty(tableId: number) {
+    return this.held.has(`x${tableId}`);
+  }
+
+  private clearMeal(tv: TableView) {
+    if (tv.meal) this.world.drop(tv.meal);
+    tv.meal = null;
+    tv.mealFor = null;
+  }
+
+  /** Swap the plate on a table for its leftovers. */
+  private toMess(tv: TableView) {
+    this.clearMeal(tv);
+    if (tv.mess) return;
+    const [x, y, h] = this.mealPoint(tv.id);
+    tv.mess = this.world.dish('dirty');
+    tv.mess.position.set(x / 100, h / 100, y / 100);
+    tv.mess.rotation.y = 0.6;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Kitchen
+  // ---------------------------------------------------------------------------
+
+  /** A pass slot as a floor point and height. */
+  private platePos(slot: number): [number, number, number] {
+    const p = this.world.passPoint(slot);
+    return [p.x, p.y, p.h];
+  }
+
+  private syncKitchen() {
+    const sim = this.sim;
+    // Ready plates on the pass, each with a tag showing whose order it is.
+    for (const d of sim.ready) {
+      if (this.passPlates.has(d.id)) continue;
+      const used = new Set([...this.passPlates.values()].map((p) => p.slot));
+      let slot = 0;
+      while (used.has(slot)) slot++;
+      const obj = this.world.dish(d.dish);
+      const [x, y, h] = this.platePos(slot);
+      obj.position.set(x / 100, h / 100, y / 100);
+      obj.rotation.y = -0.3;
+      obj.scale.setScalar(0.01);
+      this.tweens.add({ targets: obj.scale, x: 1, y: 1, z: 1, duration: 260, ease: 'Back.easeOut' });
+      const tag = this.add.container(0, 0).setDepth(DEPTH.groupUi + 2);
+      const g = sim.groups.get(d.groupId);
+      tag.add(this.add.image(0, 0, pinKey(this)).setOrigin(0.5, pinOrigin));
+      if (g) tag.add(this.add.image(0, 2, headTexture(this, g.members[0].animal)).setScale(46 / 128));
+      tag.setScale(0);
+      this.tweens.add({ targets: tag, scale: 1, duration: 260, ease: 'Back.easeOut' });
+      this.passPlates.set(d.id, { dishId: d.id, groupId: d.groupId, dish: d.dish, obj, slot, tag });
+    }
+    // Tags sit in a row over the pass, spread so none hides another.
+    const tags = [...this.passPlates.values()].map((p) => ({ p, at: this.sp(...this.platePos(p.slot)) }));
+    tags.sort((a, b) => a.at.x - b.at.x);
+    const gap = coarse ? 74 : 62;
+    const mid = tags.reduce((s, t) => s + t.at.x, 0) / Math.max(1, tags.length);
+    const top = Math.min(...tags.map((t) => t.at.y)) - 62;
+    tags.forEach((t, i) => {
+      const x = mid + (i - (tags.length - 1) / 2) * gap;
+      const hovered = this.hover?.kind === 'dish' && this.hover.dishId === t.p.dishId;
+      t.p.tag.setPosition(x, top - (hovered ? 6 : 0));
+    });
+
+    // Order slips over the cart: cooking ones first, with progress, then the ones waiting.
+    const tickets = [
+      ...sim.cooking.map((c) => ({ dish: c.dish as DishId, progress: 1 - c.remaining / c.total })),
+      ...sim.kitchenWaiting.map((tk) => ({ dish: tk.dish as DishId, progress: -1 })),
+    ];
+    while (this.ticketViews.length < tickets.length) {
+      const c = this.add.container(0, 0).setDepth(DEPTH.groupUi - 8);
+      const paper = this.add.image(0, 28, 'ticket').setScale(0.66);
+      const icon = this.add.image(0, 26, 'dish_sate').setScale(0.24);
+      const barBg = this.add.rectangle(0, 50, 34, 6, PAL.lilac).setOrigin(0.5);
+      const bar = this.add.rectangle(-17, 50, 34, 6, PAL.mint).setOrigin(0, 0.5);
+      c.add([paper, icon, barBg, bar]);
+      c.setData({ icon, bar, barBg });
+      this.ticketViews.push(c);
+    }
+    const rail = this.sp(STALL_AT.x - 60, STALL_AT.y - 150, 250);
+    this.ticketViews.forEach((c, i) => {
+      const tk = tickets[i];
+      c.setVisible(!!tk);
+      if (!tk) return;
+      c.setPosition(rail.x - i * 48, rail.y + i * 6);
+      const icon = c.getData('icon') as Phaser.GameObjects.Image;
+      if (icon.texture.key !== DISHES[tk.dish].icon) icon.setTexture(DISHES[tk.dish].icon);
+      const bar = c.getData('bar') as Phaser.GameObjects.Rectangle;
+      const barBg = c.getData('barBg') as Phaser.GameObjects.Rectangle;
+      bar.setVisible(tk.progress >= 0);
+      barBg.setVisible(tk.progress >= 0);
+      bar.width = 34 * Math.max(0, tk.progress);
+      c.angle = tk.progress >= 0 ? Math.sin(this.time.now / 120 + i) * 3 : 0;
+    });
+    this.world.cooking = sim.cooking.length > 0;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Rabbit
+  // ---------------------------------------------------------------------------
+
+  private syncHero() {
+    const h = this.sim.hero;
+    const hero = this.world.hero;
+    hero.x = h.x;
+    hero.y = h.y;
+    hero.walking = h.moving;
+    hero.char.cadence = THREE.MathUtils.clamp(this.sim.stats.heroSpeed / 150, 1, 3.4);
+    // Turn to face what's being done: the cart and the sink are toward -x, a table toward -y.
+    if (!h.moving) {
+      const near = (p: Vec) => Math.hypot(p.x - h.x, p.y - h.y) < 4;
+      if (near(KITCHEN_SPOT) || near(TUB_SPOT)) this.heroRest = -Math.PI / 2;
+      else if (TABLE_DEFS.some((d) => near(tableSpot(d.id)))) this.heroRest = Math.PI;
+      hero.rest = this.heroRest;
+    }
+    this.syncHands();
+
+    const badge = this.sp(h.x, h.y, 165);
+    this.ticketBadge.setVisible(h.tickets.length > 0).setPosition(badge.x + 50, badge.y);
+    if (h.tickets.length !== this.ticketCount) {
+      this.ticketCount = h.tickets.length;
+      this.ticketBadge.setText(`${h.tickets.length}`);
+    }
+  }
+
+  private handKey(it: ShiftSim['hero']['hands'][number]): string {
+    return it.kind === 'dish' ? `d${it.dishId}` : `x${it.tableId}`;
+  }
+
+  /**
+   * Keep what Rabbit carries in step with the sim. A plate comes off the pass (or a table) into
+   * the hands; when it leaves the hands it goes onto the guests' table, or into the wash.
+   */
+  private syncHands() {
+    const hands = this.sim.hero.hands;
+    const want = new Set(hands.map((it) => this.handKey(it)));
+    let changed = false;
+    for (const it of hands) {
+      const key = this.handKey(it);
+      if (this.held.has(key)) continue;
+      let obj: THREE.Object3D;
+      if (it.kind === 'dish') {
+        const pass = this.passPlates.get(it.dishId);
+        if (pass) {
+          obj = pass.obj;
+          this.tweens.killTweensOf(obj.scale);
+          obj.scale.setScalar(1);
+          pass.tag.destroy();
+          this.passPlates.delete(it.dishId);
+        } else {
+          obj = this.world.dish(it.dish);
+        }
+      } else {
+        const tv = this.tableViews[it.tableId];
+        if (tv.mess) {
+          obj = tv.mess;
+          tv.mess = null;
+        } else {
+          obj = this.world.dish('dirty');
+          const [x, y, hh] = this.mealPoint(it.tableId);
+          obj.position.set(x / 100, hh / 100, y / 100);
+        }
+      }
+      const entry: Held = { obj, kind: it.kind, groupId: it.kind === 'dish' ? it.groupId : -1, tableId: it.tableId, landed: false };
+      this.held.set(key, entry);
+      this.world.hero.char.reach = 1;
+      this.fly(obj, (out) => this.world.hero.char.handsPoint(out), 0.24, 0.1, () => {
+        entry.landed = true;
+        this.world.hero.char.reach = 0;
+        this.holdLanded();
+      });
+    }
+    for (const [key, e] of this.held) {
+      if (want.has(key)) continue;
+      this.held.delete(key);
+      changed = true;
+      this.releaseHeld(e);
+    }
+    if (changed) this.holdLanded();
+  }
+
+  /** Something leaves the hands: onto a table, into the wash, or nowhere if the guests left. */
+  private releaseHeld(e: Held) {
+    const o = e.obj;
+    o.getWorldPosition(this.tmp);
+    this.world.scene.attach(o);
+    if (e.kind === 'dish') {
+      const g = this.sim.groups.get(e.groupId);
+      const tv = this.tableViews[e.tableId];
+      if (g && g.tableId === e.tableId && g.state === 'eating') {
+        const [x, y, h] = this.mealPoint(e.tableId);
+        const dest = new THREE.Vector3(x / 100, h / 100, y / 100);
+        this.clearMeal(tv);
+        tv.meal = o;
+        tv.mealFor = g.id;
+        this.fly(o, (out) => out.copy(dest), 0.28, 0.08);
+        return;
+      }
+      const p = this.world.iso.projectWorld(o.position);
+      this.fx.puff(p.x, p.y);
+      this.world.drop(o);
+      return;
+    }
+    const basin = new THREE.Vector3((WASH_AT.x + 10) / 100, 0.6, WASH_AT.y / 100);
+    this.fly(o, (out) => out.copy(basin), 0.3, 0.15, () => this.world.drop(o));
+  }
+
+  /** Put what's landed in the hands: one or two plates in the hands, more on a tray. */
+  private holdLanded() {
+    const items = [...this.held.values()].filter((e) => e.landed).map((e) => e.obj);
+    const char = this.world.hero.char;
+    if (items.length <= 2) {
+      if (this.tray) {
+        for (const o of items) if (o.parent === this.tray) this.world.scene.attach(o);
+        this.world.drop(this.tray);
+        this.tray = null;
+      }
+      char.hold(items);
+      return;
+    }
+    if (!this.tray) this.tray = this.world.tray();
+    char.hold([this.tray]);
+    const spots = [[-0.075, -0.06], [0.075, -0.06], [-0.075, 0.07], [0.075, 0.07]];
+    items.forEach((o, i) => {
+      this.tray!.add(o);
+      const [x, z] = spots[i % spots.length];
+      o.position.set(x, 0.018 + Math.floor(i / 4) * 0.03, z);
+      o.rotation.set(0, 0, 0);
+      o.scale.setScalar(0.62);
+    });
+  }
+
+  private fly(obj: THREE.Object3D, to: Flight['to'], dur: number, arc: number, done?: () => void) {
+    const from = obj.getWorldPosition(new THREE.Vector3());
+    if (obj.parent !== this.world.scene) this.world.scene.attach(obj);
+    obj.scale.setScalar(1);
+    this.flights = this.flights.filter((f) => f.obj !== obj);
+    this.flights.push({ obj, from, to, t: 0, dur, arc, done });
+  }
+
+  private updateFlights(dt: number) {
+    if (!this.flights.length) return;
+    const dest = new THREE.Vector3();
+    for (const f of [...this.flights]) {
+      f.t = Math.min(1, f.t + dt / f.dur);
+      const k = THREE.MathUtils.smoothstep(f.t, 0, 1);
+      f.to(dest);
+      f.obj.position.lerpVectors(f.from, dest, k);
+      f.obj.position.y += Math.sin(Math.PI * f.t) * f.arc;
+      if (f.t >= 1) {
+        this.flights.splice(this.flights.indexOf(f), 1);
+        f.done?.();
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Task markers
+  // ---------------------------------------------------------------------------
+
+  private markerSpot(target: Target): Vec {
+    switch (target.kind) {
+      case 'table':
+        return tableSpot(target.tableId);
+      case 'tub':
+        return TUB_SPOT;
+      default:
+        return KITCHEN_SPOT;
+    }
+  }
+
+  private addMarker(taskId: number) {
+    const c = badge(this, 0, 0, '1', { tone: 'coral', r: 25 }).setDepth(DEPTH.markers);
+    c.setScale(0);
+    this.tweens.add({ targets: c, scale: 1, duration: 220, ease: 'Back.easeOut' });
+    this.markers.set(taskId, c);
+  }
+
+  private removeMarker(taskId: number) {
+    const m = this.markers.get(taskId);
+    if (!m) return;
+    this.markers.delete(taskId);
+    this.tweens.add({ targets: m, scale: 0, alpha: 0, duration: 160, onComplete: () => m.destroy() });
+  }
+
+  private syncMarkers() {
+    const h = this.sim.hero;
+    const tasks = this.sim.pendingTasks();
+    const perSpot = new Map<string, number>();
+    tasks.forEach((task, i) => {
+      const m = this.markers.get(task.id);
+      if (!m) return;
+      const spot = this.markerSpot(task.target);
+      const key = `${spot.x},${spot.y}`;
+      const n = perSpot.get(key) ?? 0;
+      perSpot.set(key, n + 1);
+      const p = this.sp(spot.x, spot.y, 0);
+      m.setPosition(p.x + n * 54, p.y + 6);
+      m.setText(`${i + 1}`);
+      const current = i === 0 && h.task?.id === task.id;
+      m.setAlpha(current ? 0.55 + Math.sin(this.time.now / 120) * 0.25 : 1);
+      m.setData('current', current);
+      const hovered = this.hover?.kind === 'marker' && this.hover.taskId === task.id && !current;
+      (m.list[0] as Phaser.GameObjects.Image).setAlpha(hovered ? 0.6 : 1);
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Picking
+  // ---------------------------------------------------------------------------
+
+  private readonly rules = pickRules(coarse);
+
+  /** What can be clicked in the world right now, for the picking rules in `view3d/plan`. */
+  private pickState(): PickState {
+    const seated: { tableId: number; members: Actor[] }[] = [];
+    const queue: { groupId: number; spot: Vec; members: Actor[] }[] = [];
+    for (const v of this.groupViews.values()) {
+      if (v.placement === 'table' && v.tableId !== null) seated.push({ tableId: v.tableId, members: v.members });
+    }
+    this.sim.queue.forEach((gid, i) => {
+      const v = this.groupViews.get(gid);
+      if (v && v.placement === 'queue') queue.push({ groupId: gid, spot: QUEUE_SPOTS[i] ?? QUEUE_SPOTS[0], members: v.members });
+    });
+    return {
+      open: this.tableViews.filter((tv) => tv.open).map((tv) => tv.id),
+      seated,
+      queue,
+      plates: [...this.passPlates.values()].map((p) => ({ dishId: p.dishId, slot: p.slot })),
+    };
+  }
+
+  /** Phaser's own layer first: task markers, the order bubbles, the tags over ready plates. */
+  private uiPick(x: number, y: number): HitTarget | null {
+    const r = coarse ? 38 : 28;
+    for (const [taskId, m] of this.markers) {
+      if (!m.getData('current') && Math.hypot(x - m.x, y - m.y) < r) return { kind: 'marker', taskId };
+    }
+    for (const p of this.passPlates.values()) {
+      if (Math.hypot(x - p.tag.x, y - p.tag.y) < (coarse ? 36 : 28)) return { kind: 'dish', dishId: p.dishId };
+    }
+    for (const v of this.groupViews.values()) {
+      if (v.placement !== 'table' || v.tableId === null || !v.bubble.visible) continue;
+      const bx = v.ui.x + v.bubble.x + 6;
+      const by = v.ui.y + v.bubble.y - 4;
+      if (Math.hypot(x - bx, y - by) < 46) return { kind: 'table', tableId: v.tableId };
+    }
+    return null;
+  }
+
+  /** What a click at this game-frame pixel would act on. */
+  private pick(x: number, y: number): HitTarget | null {
+    // A press on a HUD card belongs to the HUD, never to whatever is drawn under it.
+    if (inHud(x, y)) return null;
+    const ui = this.uiPick(x, y);
+    if (ui) return ui;
+    const { parts, anchors } = colliders(this.pickState());
+    return rayPick(this.world.iso, x, y, parts, this.rules) ?? snapPick(this.world.iso, x, y, anchors, this.rules);
+  }
+
+  /** The table a carried group would land at: the one under the pointer, or the nearest that fits. */
+  private dropTable(x: number, y: number, groupId: number): number | null {
+    const { parts, anchors } = colliders(this.pickState(), { tablesOnly: true });
+    const direct = rayPick(this.world.iso, x, y, parts, this.rules);
+    if (direct?.kind === 'table') return direct.tableId;
+    const fits = anchors.filter((a) => a.target.kind === 'table' && this.sim.canSeat(groupId, a.target.tableId));
+    const near = snapPick(this.world.iso, x, y, fits, { ...this.rules, snapRadius: coarse ? 190 : 160, snapRatio: 1 });
+    return near?.kind === 'table' ? near.tableId : null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Input
+  // ---------------------------------------------------------------------------
+
+  private placing(): number | null {
+    return this.drag?.moved ? this.drag.groupId : this.selected;
+  }
+
+  private onPointerDown(p: Phaser.Input.Pointer) {
+    if (!this.started || this.paused || this.ended) return;
+    if (p.rightButtonDown()) {
+      this.clearSelection();
+      return;
+    }
+    const hit = this.pick(p.x, p.y);
+    if (hit?.kind === 'queueGroup') {
+      this.drag = { groupId: hit.groupId, startX: p.x, startY: p.y, moved: false };
+      return;
+    }
+    this.press = hit;
+    if (!hit && this.selected !== null) this.clearSelection();
+  }
+
+  private onPointerMove(p: Phaser.Input.Pointer) {
+    if (!this.drag) return;
+    const dx = p.x - this.drag.startX;
+    const dy = p.y - this.drag.startY;
+    if (!this.drag.moved && Math.hypot(dx, dy) > 12) {
+      this.drag.moved = true;
+      this.clearSelection();
+      const v = this.groupViews.get(this.drag.groupId);
+      if (v) {
+        v.placement = 'drag';
+        v.members.forEach((m) => {
+          m.halt();
+          m.setRing(MINT);
+        });
+      }
+    }
+    if (!this.drag.moved) return;
+    const g = this.sim.groups.get(this.drag.groupId);
+    const v = this.groupViews.get(this.drag.groupId);
+    if (!g || !v || g.state !== 'queue') {
+      this.drag = null;
+      return;
+    }
+    // Held by the middle of the body, lifted a little off the floor.
+    const floor = this.world.iso.unproject(p.x, p.y + 40, 60);
+    if (!floor) return;
+    const offs = clusterOffsets(g.size);
+    v.members.forEach((m, i) => {
+      m.place(m.x + (floor.x + offs[i].x - m.x) * 0.55, m.y + (floor.y + offs[i].y - m.y) * 0.55);
+      m.lift = 28;
+      m.rest = CARRIED_FACE;
+    });
+  }
+
+  private onPointerUp(p: Phaser.Input.Pointer) {
+    if (this.drag) {
+      const { groupId, moved } = this.drag;
+      this.drag = null;
+      const v = this.groupViews.get(groupId);
+      if (moved) {
+        const table = this.dropTable(p.x, p.y, groupId);
+        let seated = false;
+        if (table !== null) seated = this.trySeat(groupId, table);
+        if (!seated && v) this.returnToLine(v);
+      } else if (this.selected === groupId) {
+        this.clearSelection();
+      } else {
+        this.select(groupId);
+      }
+      return;
+    }
+    const press = this.press;
+    this.press = null;
+    if (!press || !this.started || this.paused || this.ended) return;
+    // A click lands on release, and only on what it started on: sliding off cancels it.
+    const hit = this.pick(p.x, p.y);
+    if (!sameHit(hit, press)) return;
+    if (hit?.kind === 'marker') {
+      if (this.sim.cancelTask(hit.taskId)) sfx(this, 'click', { rate: 0.8 });
+      return;
+    }
+    if (this.selected !== null) {
+      if (hit?.kind === 'table') this.trySeat(this.selected, hit.tableId);
+      else this.clearSelection();
+      return;
+    }
+    if (hit) this.queueTask(hit, p.x, p.y);
+  }
+
+  private onPointerLeave() {
+    this.press = null;
+    if (this.drag?.moved) {
+      const v = this.groupViews.get(this.drag.groupId);
+      if (v) this.returnToLine(v);
+    }
+    this.drag = null;
+  }
+
+  /** A carried group that wasn't seated is set back down in its place in line. */
+  private returnToLine(v: GroupView) {
+    const g = this.sim.groups.get(v.id);
+    v.placement = 'queue';
+    if (!g || g.state !== 'queue') return;
+    const idx = this.sim.queue.indexOf(g.id);
+    v.queueIndex = idx;
+    const spots = this.queueSpots(g, idx);
+    v.members.forEach((m, i) => {
+      m.setRing(null);
+      m.lift = 0;
+      m.rest = QUEUE_FACE;
+      m.hopTo(spots[i], { dur: 0.38, arc: 36 });
+    });
+  }
+
+  private cancelDrag() {
+    if (this.drag) this.onPointerLeave();
+  }
+
+  private select(groupId: number) {
+    this.clearSelection();
+    this.selected = groupId;
+    this.groupViews.get(groupId)?.members.forEach((m) => {
+      m.setRing(MINT);
+      if (!m.moving) m.hopTo({ x: m.x, y: m.y }, { dur: 0.26, arc: 14 });
+    });
+    sfx(this, 'click', { rate: 1.2 });
+  }
+
+  private clearSelection() {
+    if (this.selected !== null) this.groupViews.get(this.selected)?.members.forEach((m) => m.setRing(null));
+    this.selected = null;
+  }
+
+  private trySeat(groupId: number, tableId: number): boolean {
+    const ok = this.sim.seat(groupId, tableId);
+    if (!ok) {
+      sfx(this, 'error', { volume: 0.7 });
+      const g = this.sim.groups.get(groupId);
+      const tb = this.sim.tables[tableId];
+      const def = TABLE_DEFS[tableId];
+      let why = tr().float.tableBusy;
+      if (tb.dirty) why = tr().float.clearFirst;
+      else if (g && def.seats < g.size) why = tr().float.needsSeats(g.size);
+      const p = this.overTable(tableId, 170);
+      this.fx.floatText(p.x, p.y, why, FLOAT.coral, 30);
+    }
+    this.clearSelection();
+    return ok;
+  }
+
+  private queueTask(hit: HitTarget, px: number, py: number) {
+    let target: Target;
+    if (hit.kind === 'table') target = { kind: 'table', tableId: hit.tableId };
+    else if (hit.kind === 'dish') target = { kind: 'dish', dishId: hit.dishId };
+    else if (hit.kind === 'tub') target = { kind: 'tub' };
+    else if (hit.kind === 'kitchen') target = { kind: 'kitchen' };
+    else return;
+    const id = this.sim.enqueue(target);
+    if (id === null) {
+      sfx(this, 'error', { volume: 0.6 });
+      const p = this.overHero(200);
+      this.fx.floatText(p.x, p.y, t().float.tooManyTasks, FLOAT.coral, 28);
+      return;
+    }
+    sfx(this, 'click', { volume: 0.8 });
+    this.fx.ripple(px, py, FX.ripple);
+    this.addMarker(id);
+    this.tasksQueued++;
+    if (this.tasksQueued === 3 && this.run.night === 0) {
+      this.hints.show('chain', () => t().hints.chain);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Hover: outline what a click would act on, and say what it would do
+  // ---------------------------------------------------------------------------
+
+  private syncHover() {
+    const p = this.input.activePointer;
+    if (!this.started || this.paused || this.ended) {
+      this.hover = null;
+      this.setCursor('default');
+      this.setOutline(null);
+      this.preview.container.setVisible(false);
+      return;
+    }
+    const placing = this.placing();
+    if (this.drag?.moved) {
+      const tid = this.dropTable(p.x, p.y, this.drag.groupId);
+      this.hover = tid === null ? null : { kind: 'table', tableId: tid };
+    } else if (coarse && !p.isDown && !this.drag) {
+      // No hover on touch: the highlight shows while a finger is down.
+      this.hover = null;
+    } else {
+      this.hover = this.pick(p.x, p.y);
+    }
+    const h = this.hover;
+    this.setCursor(this.drag?.moved ? 'grabbing' : h ? (h.kind === 'queueGroup' ? 'grab' : 'pointer') : 'default');
+    this.setOutline(h && h.kind !== 'marker' ? h : null);
+
+    const tip = h ? this.tipFor(h, placing) : null;
+    if (!tip || !h) {
+      this.preview.container.setVisible(false);
+      return;
+    }
+    // The cart and the wash station are busy to look at, so their tip follows the pointer instead.
+    const at = h.kind === 'kitchen' || h.kind === 'tub' ? { x: p.x, y: p.y - 64 } : this.tipAnchor(h);
+    this.showPreview(tip.text, tip.tone, at.x, at.y);
+  }
+
+  /** What the tooltip says for a target: a verb for what a click does, or who the guests are. */
+  private tipFor(h: HitTarget, placing: number | null): { text: string; tone: 'good' | 'bad' | 'plain' } | null {
+    const sim = this.sim;
+    const v = t().verb;
+    if (placing !== null && h.kind === 'table') {
+      const g = sim.groups.get(placing);
+      const def = TABLE_DEFS[h.tableId];
+      const tb = sim.tables[h.tableId];
+      if (!g) return null;
+      if (!sim.canSeat(placing, h.tableId)) {
+        const why = tb.dirty ? t().float.clearFirst : def.seats < g.size ? t().float.needsSeats(g.size) : t().float.tableBusy;
+        return { text: why, tone: 'bad' };
+      }
+      const mood = this.moodPreview(g, h.tableId);
+      const seatsText = t().world.seatHere(def.seats);
+      return mood ? { text: `${seatsText} · ${mood.text}`, tone: mood.good ? 'good' : 'bad' } : { text: seatsText, tone: 'good' };
+    }
+    switch (h.kind) {
+      case 'table': {
+        const g = sim.groupAtTable(h.tableId);
+        const tb = sim.tables[h.tableId];
+        if (!g) return tb.dirty ? { text: v.clear, tone: 'plain' } : null;
+        const dish = t().dish[g.dish];
+        if (g.state === 'ordering') return { text: v.takeOrder, tone: 'plain' };
+        if (g.state === 'paying') return { text: v.bill, tone: 'plain' };
+        if (g.state === 'waitingFood') {
+          const has = sim.hero.hands.some((it) => it.kind === 'dish' && it.groupId === g.id);
+          return { text: has ? v.serve(dish) : v.waitingFor(dish), tone: 'plain' };
+        }
+        const info = this.groupInfo(g);
+        return info ? { text: info, tone: 'plain' } : null;
+      }
+      case 'queueGroup': {
+        const g = sim.groups.get(h.groupId);
+        if (!g) return null;
+        return { text: `${this.groupInfo(g) ?? ''}${this.groupInfo(g) ? ' · ' : ''}${v.drag}`, tone: 'plain' };
+      }
+      case 'kitchen': {
+        const free = sim.stats.capacity - sim.hero.hands.length;
+        const parts: string[] = [];
+        if (sim.hero.tickets.length) parts.push(v.handIn);
+        if (sim.ready.length && free > 0) parts.push(v.pickUp);
+        return parts.length ? { text: parts.join(' · '), tone: 'plain' } : null;
+      }
+      case 'dish': {
+        const d = sim.ready.find((r) => r.id === h.dishId);
+        return d ? { text: v.pickUpDish(t().dish[d.dish]), tone: 'plain' } : null;
+      }
+      case 'tub':
+        return sim.hero.hands.some((it) => it.kind === 'dirty') ? { text: v.wash, tone: 'plain' } : null;
+      default:
+        return null;
+    }
+  }
+
+  /** Where the tooltip goes: above the target, clear of its hearts and bubble. */
+  private tipAnchor(h: HitTarget): Vec {
+    switch (h.kind) {
+      case 'table': {
+        const v = [...this.groupViews.values()].find((g) => g.placement === 'table' && g.tableId === h.tableId);
+        if (v) return { x: v.uiAt.x + 40, y: v.uiAt.y - 62 };
+        const d = TABLE_DEFS[h.tableId];
+        return this.sp(d.x - 20, d.y - 20, 175);
+      }
+      case 'queueGroup': {
+        const v = this.groupViews.get(h.groupId);
+        return v ? { x: v.uiAt.x, y: v.uiAt.y - 52 } : { x: W / 2, y: H / 2 };
+      }
+      case 'dish': {
+        const p = this.passPlates.get(h.dishId);
+        return p ? { x: p.tag.x, y: p.tag.y - 58 } : this.sp(STALL_AT.x + 40, STALL_AT.y, 200);
+      }
+      case 'kitchen':
+        return this.sp(STALL_AT.x + 60, STALL_AT.y + 40, 215);
+      case 'tub':
+        return this.sp(WASH_AT.x + 20, WASH_AT.y + 20, 150);
+      default:
+        return { x: W / 2, y: H / 2 };
+    }
+  }
+
+  private setOutline(h: HitTarget | null) {
+    // A table's outline takes in whoever sits there, so it's redone when they change.
+    const seated = h?.kind === 'table' ? this.sim.tables[h.tableId].groupId : null;
+    const key = h ? `${hitKey(h)}:${seated ?? ''}:${this.groupViews.get(seated ?? -1)?.placement ?? ''}` : '';
+    if (key === this.outlined) return;
+    this.outlined = key;
+    const objs: THREE.Object3D[] = [];
+    if (h?.kind === 'table') {
+      objs.push(this.tableViews[h.tableId].handle.object);
+      const v = [...this.groupViews.values()].find((g) => g.placement === 'table' && g.tableId === h.tableId);
+      if (v) objs.push(...v.members.map((m) => m.root));
+    } else if (h?.kind === 'queueGroup') {
+      const v = this.groupViews.get(h.groupId);
+      if (v) objs.push(...v.members.map((m) => m.root));
+    } else if (h?.kind === 'dish') {
+      const p = this.passPlates.get(h.dishId);
+      if (p) objs.push(p.obj);
+    } else if (h?.kind === 'kitchen') {
+      objs.push(this.world.cook.root);
+      for (const p of this.passPlates.values()) objs.push(p.obj);
+    } else if (h?.kind === 'tub') {
+      objs.push(this.world.wash);
+    }
+    this.world.outline(objs);
+    this.world.highlight(h?.kind === 'kitchen' ? 'kitchen' : h?.kind === 'tub' ? 'tub' : null);
+  }
+
+  private setCursor(c: string) {
+    if (c === this.cursor) return;
+    this.cursor = c;
+    this.input.setDefaultCursor(c);
+  }
+
+  private showPreview(text: string, tone: 'good' | 'bad' | 'plain', x: number, y: number) {
+    const b = this.preview;
+    if (b.text.text !== text || b.container.getData('tone') !== tone) {
+      b.set(text, tone === 'plain' ? 'paper' : tone);
+      b.container.setData('tone', tone);
+    }
+    // Keep it on screen and clear of the HUD. The bubble's position is its tail's tip, 32 px under
+    // where the old pill's centre was.
+    const cx = Phaser.Math.Clamp(x, b.w / 2 + 12, W - b.w / 2 - 12);
+    const cy = Phaser.Math.Clamp(y + 32, 150 + b.h, H - 8);
+    b.container.setPosition(cx, cy).setVisible(true);
+  }
+
+  private groupInfo(g: Group): string | null {
+    const p = t().preview;
+    const parts: string[] = [];
+    if (g.trait !== 'none') parts.push(t().trait[g.trait].name);
+    if (g.mood === 'sunny' && g.trait !== 'star') parts.push(p.sunny);
+    if (g.mood === 'grumpy') parts.push(p.grumpy);
+    if (g.influence > 0.05) parts.push(p.stressed);
+    else if (g.influence < -0.05) parts.push(p.soothed);
+    if (g.state === 'queue') parts.unshift(p.party(g.size));
+    return parts.length ? parts.join(' · ') : null;
+  }
+
+  private moodPreview(g: Group, tableId: number): { text: string; good: boolean } | null {
+    const neighbors = this.sim.neighborsAtTable(tableId);
+    const sunny = neighbors.filter((n) => n.mood === 'sunny').length;
+    const grumpy = neighbors.filter((n) => n.mood === 'grumpy').length;
+    const p = t().preview;
+    if (g.mood === 'grumpy' && sunny) return { text: p.willCheer, good: true };
+    if (g.mood === 'grumpy' && neighbors.length) return { text: p.willStress, good: false };
+    if (g.mood === 'sunny' && grumpy) return { text: p.goodSpot, good: true };
+    if (grumpy) return { text: p.grumpyNear, good: false };
+    if (sunny) return { text: p.sunnyNear, good: true };
+    return null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tutorial coach: on the very first night, point at the next useful thing when idle.
+  // ---------------------------------------------------------------------------
+
+  private updateCoach(dt: number) {
+    if (!this.coaching) return;
+    const busy = this.sim.pendingTasks().length > 0 || this.drag !== null;
+    this.idleFor = busy ? 0 : this.idleFor + dt;
+    const step = this.idleFor > (this.run.isTutorial ? 0.35 : 1.1) ? this.coachTarget() : null;
+    if (!step) {
+      if (this.arrow.visible) this.arrow.setVisible(false);
+      return;
+    }
+    if (!this.arrow.visible) {
+      this.arrow.setVisible(true).setAlpha(0);
+      this.tweens.add({ targets: this.arrow, alpha: 1, duration: 200 });
+    }
+    this.arrow.setPosition(step.x, Math.max(step.y, 210));
+    const label_ = this.arrowLabel;
+    if (label_.text.text !== step.text) label_.set(step.text);
+    // Keep the label on screen.
+    const half = label_.w / 2;
+    label_.container.x = Math.max(0, half - step.x + 20) - Math.max(0, step.x + half - W + 20);
+  }
+
+  private coachTarget(): { x: number; y: number; text: string } | null {
+    const sim = this.sim;
+    const h = sim.hero;
+    const groups = [...sim.groups.values()];
+    const freeHands = sim.stats.capacity - h.hands.length;
+    const overTable = (id: number) => {
+      const v = [...this.groupViews.values()].find((g) => g.placement === 'table' && g.tableId === id);
+      return v ? { x: v.uiAt.x, y: v.uiAt.y - 40 } : this.overTable(id, 200);
+    };
+
+    const holding = h.hands.find((it) => it.kind === 'dish');
+    if (holding && holding.kind === 'dish') return { ...overTable(holding.tableId), text: t().coach.serve };
+    const paying = groups.find((g) => g.state === 'paying');
+    if (paying) return { ...overTable(paying.tableId!), text: t().coach.bill };
+    const ordering = groups.find((g) => g.state === 'ordering');
+    if (ordering) return { ...overTable(ordering.tableId!), text: t().coach.order };
+    if (h.tickets.length) return { ...this.sp(STALL_AT.x + 10, STALL_AT.y + 10, 200), text: t().coach.ticket };
+    const ready = sim.ready.find((d) => sim.groups.get(d.groupId)?.state === 'waitingFood');
+    if (ready && freeHands > 0) {
+      const p = this.passPlates.get(ready.id);
+      if (p) return { x: p.tag.x, y: p.tag.y - 34, text: t().coach.grab };
+    }
+    if (h.hands.some((it) => it.kind === 'dirty')) return { ...this.sp(WASH_AT.x, WASH_AT.y, 120), text: t().coach.wash };
+    const dirty = sim.tables.find((tb) => tb.dirty && tb.groupId === null);
+    if (dirty && freeHands > 0) return { ...this.overTable(dirty.id, 130), text: t().coach.clear };
+    const front = sim.queue[0];
+    if (front !== undefined) {
+      const table = sim.tables.find((tb) => sim.canSeat(front, tb.id));
+      if (table) {
+        if (this.selected === front) return { ...this.overTable(table.id, 130), text: t().coach.freeTable };
+        // Wait until they're standing in line, so the arrow doesn't chase them up the mat.
+        const v = this.groupViews.get(front);
+        if (v && v.placement === 'queue' && v.members.every((m) => !m.moving)) return { x: v.uiAt.x, y: v.uiAt.y - 30, text: t().coach.drag };
+      }
+    }
+    return null;
+  }
+}
