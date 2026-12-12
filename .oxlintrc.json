@@ -1,0 +1,10 @@
+// What `pnpm lint` checks: oxlint's "correctness" rules, code that is outright wrong or does nothing, as
+// errors, so CI fails on one.
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": { "correctness": "error" },
+  "rules": {
+    // `for (const x of [...list])` walks a copy on purpose: the loop removes finished items from the list.
+    "unicorn/no-useless-spread": "off"
+  }
+}
