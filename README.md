@@ -72,6 +72,20 @@ GitHub Actions (`.github/workflows/ci.yml`) runs `pnpm check` and `pnpm build` o
 
 Dependabot (`.github/dependabot.yml`) opens update pull requests once a month, only for releases at least a week old, and right away for a security fix. pnpm runs no install scripts here and refuses a release published with less proof of origin than the ones before it (`pnpm-workspace.yaml`).
 
+These are set in the repository's settings on GitHub, not in any file:
+
+| Setting                         | Value                                                                                                   |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Merging                         | merge commits only, titled after the pull request; the branch is deleted once merged                    |
+| Rule on `main`                  | changes only through a pull request whose Check and Dependency review pass; no force-push, no deletion  |
+| Actions                         | GitHub's own actions only, pinned to a commit; a pull request from a fork waits for approval            |
+| Dependabot                      | alerts, security updates and malware alerts                                                             |
+| Code scanning                   | CodeQL, default setup                                                                                   |
+| Secret scanning                 | on, with push protection: a push that contains a key or a token is refused                              |
+| Private vulnerability reporting | on, as [`SECURITY.md`](SECURITY.md) explains                                                            |
+
+The owner can still merge a pull request past a failing check, for an emergency such as an outage of GitHub Actions, but nobody can push to `main` directly.
+
 ## Project structure
 
 ```
