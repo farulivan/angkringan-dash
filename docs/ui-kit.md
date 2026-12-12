@@ -79,9 +79,12 @@ Only frames carry decoration, never cards, and at most two pieces per frame. The
 
 Screens are laid out in the 1920x1080 design frame. Phaser's EXPAND mode keeps that frame whole and centred, and the canvas grows past it to fill the screen: a phone longer than 16:9 gets extra width, a 4:3 tablet extra height, and the 3D stall fills it. `src/view/size.ts` holds what the screen shows.
 
-- UI pinned to an edge (the HUD plates, the title column, the credits, the tips) is placed against `safe()`, the visible area less any notch, and placed again in `onResize()`.
+- The smallest text should show at 19 CSS pixels, the size that reads comfortably on a desktop monitor. `textScale()` says how much the UI has to grow on this screen to get there, times the Text size setting (Auto, Large at 1.2x, Larger at 1.4x). That comes to about 1.25 on a 13-inch laptop, 1.6 on an iPad mini and 2.5 on a phone. Text textures are drawn at that scale, up to 2x, so grown text stays sharp.
+- Frames go through `fitPanel()`, which grows them by `textScale()` as far as the screen allows.
+- During a night, `frameFor()` in `src/view3d/plan.ts` picks three numbers for each screen: how close the camera comes (up to 1.3x), the HUD's scale, and the scale of the marks over the world (hearts, order bubbles, plate tags, order slips, task numbers; up to 1.45x). It zooms in as far as it can while the stall, every stop on Rabbit's paths and every mark stay on screen and clear of the HUD. Marks stop growing before one table's would touch the next one's. When the screen has width to spare, it centres the cart and the tables. `tests/iso-ux.test.ts` checks the result at laptop, monitor, tablet, phone and TV sizes.
+- The hint card takes the HUD's scale, so a tip never outgrows the HUD.
+- UI pinned to an edge (the HUD plates, the title column, the credits, the tips) is placed against `safe()`, the visible area less any notch. `onResize()` places it again after a resize or a change to the Text size setting. The title column grows by `textScale()` as far as the height allows and takes at most 40% of the width, and the title's stall keeps to the left edge.
 - Anything that covers the screen, such as `dimmer()` or the rain's tint, sizes itself to `visible()`.
-- Frames go through `fitPanel()`. On a phone a game pixel is under half a CSS pixel, so a panel grows by up to 1.3 as far as the screen allows, and the HUD grows by the same `uiScale()`. Desktops and tablets keep design size.
 - Pointers report screen positions. Subtract `screen.ox` and `screen.oy` before picking.
 
 ## Adding a screen
