@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="100" viewBox="0 0 128 100">
+  <ellipse cx="64" cy="70" rx="60" ry="22" fill="#000" opacity="0.18"/>
+  <ellipse cx="64" cy="64" rx="60" ry="24" fill="#e7e1d6"/>
+  <ellipse cx="64" cy="62" rx="58" ry="22" fill="#fffdf8"/>
+  <ellipse cx="64" cy="62" rx="46" ry="15" fill="none" stroke="#9ec5e0" stroke-width="2"/>
+  <!-- sauce bowl -->
+  <ellipse cx="96" cy="66" rx="18" ry="8" fill="#d9d2c6"/>
+  <ellipse cx="96" cy="64" rx="16" ry="6.5" fill="#c9792e"/>
+  <ellipse cx="92" cy="62" rx="6" ry="2" fill="#f0b06a" opacity="0.8"/>
+  <!-- cucumbers -->
+  <circle cx="26" cy="68" r="7" fill="#7cc47f"/><circle cx="26" cy="68" r="4.5" fill="#dff2c9"/>
+  <circle cx="38" cy="73" r="6" fill="#7cc47f"/><circle cx="38" cy="73" r="3.8" fill="#dff2c9"/>
+  <!-- skewers -->
+  <g stroke="#d9b37a" stroke-width="4" stroke-linecap="round">
+    <path d="M18 54 L104 22"/><path d="M22 66 L108 34"/><path d="M28 78 L110 48"/>
+  </g>
+  <g>
+    <g transform="rotate(-20 60 38)">
+      <rect x="34" y="30" width="16" height="15" rx="5" fill="#a95c2d"/><rect x="52" y="30" width="16" height="15" rx="5" fill="#a95c2d"/><rect x="70" y="30" width="16" height="15" rx="5" fill="#a95c2d"/>
+    </g>
+    <g transform="rotate(-20 64 50)">
+      <rect x="38" y="42" width="16" height="15" rx="5" fill="#a95c2d"/><rect x="56" y="42" width="16" height="15" rx="5" fill="#a95c2d"/><rect x="74" y="42" width="16" height="15" rx="5" fill="#a95c2d"/>
+    </g>
+    <g transform="rotate(-20 68 62)">
+      <rect x="44" y="54" width="16" height="15" rx="5" fill="#a95c2d"/><rect x="62" y="54" width="16" height="15" rx="5" fill="#a95c2d"/><rect x="80" y="54" width="16" height="15" rx="5" fill="#a95c2d"/>
+    </g>
+  </g>
+  <g stroke="#5a2a12" stroke-width="2" stroke-linecap="round" opacity="0.7">
+    <path d="M44 38 l4 8 M62 32 l4 8 M80 26 l3 8"/><path d="M48 50 l4 8 M66 44 l4 8 M84 38 l3 8"/><path d="M54 62 l4 8 M72 56 l4 8 M90 50 l3 8"/>
+  </g>
+  <g fill="#ffd9a0" opacity="0.65">
+    <ellipse cx="41" cy="36" rx="3" ry="1.6"/><ellipse cx="59" cy="30" rx="3" ry="1.6"/><ellipse cx="77" cy="24" rx="3" ry="1.6"/>
+    <ellipse cx="45" cy="48" rx="3" ry="1.6"/><ellipse cx="63" cy="42" rx="3" ry="1.6"/><ellipse cx="81" cy="36" rx="3" ry="1.6"/>
+  </g>
+</svg>

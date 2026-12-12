@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <!-- a street musician's little guitar -->
+  <g transform="rotate(-35 48 52)">
+    <rect x="44" y="6" width="8" height="46" rx="3" fill="#8a5a3c"/>
+    <rect x="40" y="2" width="16" height="10" rx="3" fill="#6b4430"/>
+    <g fill="#f2c45a"><circle cx="40" cy="5" r="2"/><circle cx="40" cy="10" r="2"/><circle cx="56" cy="5" r="2"/><circle cx="56" cy="10" r="2"/></g>
+    <path d="M48 44 C30 40 26 58 34 64 C26 72 32 90 48 90 C64 90 70 72 62 64 C70 58 66 40 48 44 Z" fill="#e0a25a"/>
+    <circle cx="48" cy="66" r="7" fill="#5a3622"/>
+    <rect x="40" y="78" width="16" height="4" rx="2" fill="#8a5a3c"/>
+    <g stroke="#fff4e0" stroke-width="1" opacity="0.8"><path d="M46 10 V80"/><path d="M50 10 V80"/></g>
+  </g>
+  <g fill="#7bdff2"><path d="M76 14 v16 a4.5 4.5 0 1 1 -3.4 -4.3 v-11.7 z"/></g>
+  <g fill="#ff7eb6"><path d="M18 22 v12 a4 4 0 1 1 -3 -3.8 v-8.2 z"/></g>
+</svg>

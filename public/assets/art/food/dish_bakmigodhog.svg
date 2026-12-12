@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="104" viewBox="0 0 128 104">
+  <ellipse cx="64" cy="94" rx="44" ry="8" fill="#000" opacity="0.22"/>
+  <!-- an enamel bowl with a blue rim, the way a Javanese bakmi stall serves it -->
+  <path d="M8 44 Q12 94 64 94 Q116 94 120 44 Z" fill="#f0ece4"/>
+  <path d="M14 58 Q64 74 114 58" stroke="#9ec5e0" stroke-width="3" fill="none"/>
+  <rect x="48" y="88" width="32" height="8" rx="3" fill="#cfc7ba"/>
+  <ellipse cx="64" cy="44" rx="56" ry="18" fill="#5f8fcf"/>
+  <ellipse cx="64" cy="45" rx="51" ry="15" fill="#dfaa5d"/>
+  <!-- noodles -->
+  <g stroke="#fff0b0" stroke-width="3.5" fill="none" stroke-linecap="round">
+    <path d="M24 46 q8 -8 16 0 t16 0 t16 0"/><path d="M30 52 q8 -8 16 0 t16 0 t16 0 t14 0"/>
+  </g>
+  <!-- shredded chicken -->
+  <g fill="#f4dcb4"><rect x="76" y="34" width="14" height="5" rx="2.5" transform="rotate(-15 83 36)"/><rect x="84" y="42" width="13" height="5" rx="2.5" transform="rotate(10 90 44)"/><rect x="72" y="44" width="11" height="5" rx="2.5" transform="rotate(30 77 46)"/></g>
+  <!-- egg -->
+  <ellipse cx="46" cy="40" rx="13" ry="9" fill="#fffdf8"/>
+  <ellipse cx="46" cy="40" rx="7" ry="5" fill="#ffad33"/>
+  <ellipse cx="44" cy="38.5" rx="2.5" ry="1.4" fill="#fff" opacity="0.7"/>
+  <!-- greens and fried shallots -->
+  <g fill="#6cc070"><circle cx="62" cy="40" r="3"/><circle cx="68" cy="50" r="2.6"/><circle cx="34" cy="50" r="2.6"/><circle cx="96" cy="50" r="2.6"/><circle cx="58" cy="52" r="2.4"/></g>
+  <g fill="#a8642a"><circle cx="54" cy="46" r="1.6"/><circle cx="70" cy="40" r="1.4"/><circle cx="40" cy="52" r="1.5"/><circle cx="86" cy="52" r="1.4"/></g>
+  <!-- a spoon resting in the bowl -->
+  <path d="M96 30 L120 6" stroke="#b9bdcc" stroke-width="5" stroke-linecap="round"/>
+  <ellipse cx="92" cy="36" rx="9" ry="6" fill="#d6d9e5" transform="rotate(-40 92 36)"/>
+  <path d="M20 40 Q30 33 44 32" stroke="#fff" stroke-width="2.5" opacity="0.45" fill="none" stroke-linecap="round"/>
+</svg>

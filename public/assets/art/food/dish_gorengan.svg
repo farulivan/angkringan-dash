@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="100" viewBox="0 0 128 100">
+  <ellipse cx="64" cy="72" rx="58" ry="18" fill="#000" opacity="0.18"/>
+  <ellipse cx="64" cy="66" rx="60" ry="24" fill="#e7e1d6"/>
+  <ellipse cx="64" cy="64" rx="58" ry="22" fill="#fffdf8"/>
+  <ellipse cx="64" cy="64" rx="46" ry="15" fill="none" stroke="#9ec5e0" stroke-width="2"/>
+  <!-- tempe mendoan: thin, flat, with a pale batter rim -->
+  <g transform="rotate(-12 44 50)">
+    <path d="M20 44 Q22 36 34 36 H58 Q68 37 68 46 Q66 56 56 58 H30 Q18 56 20 44 Z" fill="#f2d79a"/>
+    <path d="M26 44 Q28 40 36 40 H56 Q62 41 62 46 Q60 52 54 53 H32 Q24 52 26 44 Z" fill="#c9954e"/>
+    <g fill="#8fbf6a"><circle cx="38" cy="45" r="2"/><circle cx="50" cy="48" r="1.8"/></g>
+  </g>
+  <!-- bakwan: a craggy vegetable fritter -->
+  <path d="M70 34 Q78 26 90 30 Q102 28 106 38 Q112 48 102 56 Q94 62 82 58 Q70 58 68 48 Q64 40 70 34 Z" fill="#db9f4c"/>
+  <g fill="#ffe2a6" opacity="0.75"><circle cx="80" cy="38" r="3"/><circle cx="94" cy="36" r="2.4"/><circle cx="88" cy="48" r="2.6"/></g>
+  <g fill="#e47a3c"><rect x="76" y="44" width="7" height="3" rx="1.5" transform="rotate(25 79 45)"/><rect x="96" y="46" width="6" height="3" rx="1.5"/></g>
+  <g fill="#6cc070"><rect x="86" y="40" width="6" height="2.6" rx="1.3" transform="rotate(-20 89 41)"/></g>
+  <!-- tahu isi: fried tofu stuffed with vegetables -->
+  <path d="M40 66 L60 52 L74 70 Q66 80 52 80 Q40 78 40 66 Z" fill="#db9f4c"/>
+  <path d="M46 68 L60 58 L68 70" fill="none" stroke="#a86a24" stroke-width="2" opacity="0.6"/>
+  <!-- green bird's-eye chillies, eaten with every bite -->
+  <g fill="#4fa24a">
+    <path d="M82 70 Q92 64 104 66 Q100 72 86 74 Z"/>
+    <path d="M88 78 Q98 72 110 74 Q106 80 92 82 Z"/>
+  </g>
+  <g stroke="#3f7a3a" stroke-width="2" stroke-linecap="round"><path d="M104 66 l4 -3"/><path d="M110 74 l4 -3"/></g>
+</svg>

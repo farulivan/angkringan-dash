@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="100" viewBox="0 0 128 100">
+  <ellipse cx="64" cy="72" rx="60" ry="20" fill="#000" opacity="0.18"/>
+  <ellipse cx="64" cy="66" rx="60" ry="24" fill="#2d5f8a"/>
+  <ellipse cx="64" cy="64" rx="58" ry="22" fill="#fffdf8"/>
+  <ellipse cx="64" cy="64" rx="50" ry="17" fill="none" stroke="#2d5f8a" stroke-width="2.5"/>
+  <!-- a fork and spoon, as fried noodles are eaten here -->
+  <g stroke="#b9bdcc" stroke-width="4" stroke-linecap="round">
+    <path d="M96 60 L120 22"/><path d="M104 64 L124 30"/>
+  </g>
+  <g fill="#d6d9e5"><ellipse cx="94" cy="64" rx="7" ry="5" transform="rotate(-55 94 64)"/></g>
+  <g stroke="#d6d9e5" stroke-width="2" stroke-linecap="round"><path d="M101 66 l-3 6 M104 68 l-2 6 M107 69 l-1 6"/></g>
+  <!-- noodle pile -->
+  <path d="M18 66 Q18 36 60 32 Q102 36 100 64 Q60 80 18 66 Z" fill="#c98a3a"/>
+  <g stroke="#e8b45a" stroke-width="3.5" fill="none" stroke-linecap="round">
+    <path d="M24 60 q8 -10 16 -2 t16 -2 t16 -2 t16 0"/><path d="M26 52 q8 -10 16 -2 t16 -2 t16 -2 t14 2"/>
+    <path d="M34 44 q8 -8 14 -2 t14 -2 t14 0"/><path d="M30 66 q10 -6 20 0 t20 0 t18 -2"/>
+  </g>
+  <g stroke="#a86a24" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.7">
+    <path d="M28 56 q8 -8 16 -2 t16 -2 t16 -2"/><path d="M36 48 q8 -8 14 -2 t14 -2"/>
+  </g>
+  <!-- egg, chicken, cabbage and a slice of tomato -->
+  <g>
+    <path d="M46 40 q-8 -4 -4 -10 q8 -2 8 6 z" fill="#ffd54a"/>
+    <rect x="74" y="40" width="12" height="5" rx="2.5" fill="#f4dcb4" transform="rotate(-15 80 42)"/>
+    <rect x="56" y="38" width="12" height="5" rx="2.5" fill="#6cc070" transform="rotate(-20 62 40)"/>
+    <rect x="36" y="58" width="12" height="5" rx="2.5" fill="#6cc070" transform="rotate(15 42 60)"/>
+    <rect x="68" y="60" width="10" height="5" rx="2.5" fill="#e0543f" transform="rotate(-10 73 62)"/>
+    <circle cx="88" cy="56" r="3.5" fill="#6cc070"/>
+  </g>
+  <!-- a prawn cracker on the side -->
+  <path d="M14 44 Q16 30 30 30 Q40 32 38 42 Q34 50 24 50 Q14 50 14 44 Z" fill="#fff2d6"/>
+  <g fill="#f3d9a8"><circle cx="22" cy="38" r="2"/><circle cx="30" cy="42" r="1.6"/><circle cx="26" cy="46" r="1.4"/></g>
+</svg>

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <!-- a ribbed glass of hot, sweet, strong tea on its saucer -->
+  <g stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" opacity="0.8">
+    <path d="M40 18 q-6 -8 0 -16"/><path d="M54 16 q-6 -8 0 -16"/>
+  </g>
+  <ellipse cx="48" cy="86" rx="40" ry="8" fill="#e7e1d6"/>
+  <ellipse cx="48" cy="84" rx="38" ry="6.5" fill="#fffdf8"/>
+  <ellipse cx="48" cy="84" rx="28" ry="4" fill="none" stroke="#9ec5e0" stroke-width="2"/>
+  <path d="M26 22 L32 82 Q48 88 64 82 L70 22 Z" fill="#e8f0f8" opacity="0.9"/>
+  <path d="M28 32 L33 80 Q48 86 63 80 L68 32 Z" fill="#9d4a1e"/>
+  <ellipse cx="48" cy="32" rx="20" ry="4" fill="#d9783a"/>
+  <g stroke="#ffffff" stroke-width="2" opacity="0.35"><path d="M36 24 L39 82"/><path d="M48 24 L48 84"/><path d="M60 24 L57 82"/></g>
+  <path d="M60 14 L50 54" stroke="#b9bdcc" stroke-width="3" stroke-linecap="round"/>
+  <path d="M30 28 L35 76" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity="0.4"/>
+</svg>
