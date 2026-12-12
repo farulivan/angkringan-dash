@@ -9,6 +9,7 @@ import {
   ENTRANCE,
   KITCHEN_SPOT,
   QUEUE_SPOTS,
+  ROOM,
   STALL_AT,
   TABLE_DEFS,
   TUB_SPOT,
@@ -21,7 +22,7 @@ import {
 } from '../../sim/layout';
 import { HEIGHT, World3D, groundAt, type Actor, type TableHandle } from '../../view3d/world';
 import { rayPick, snapPick } from '../../view3d/picking';
-import { GROUP_UI, colliders, hitKey, hudLayout, inHud, pickRules, type HitTarget, type PickState } from '../../view3d/plan';
+import { GROUP_UI, MARK, colliders, hitKey, hudLayout, inHud, markScale, pickRules, type HitTarget, type PickState } from '../../view3d/plan';
 import { addFireworks, addRain } from '../weather';
 import { DEPTH, H, W, label, PAL, TXT, FX, title, FLOAT } from '../theme';
 import { Bubble, badge, button, card, chip, dimmer, fitImage, frame, goTo, iconWell, pinKey, pinOrigin, tipCard, type Badge, type Chip } from '../ui';
@@ -30,7 +31,7 @@ import { music } from '../music';
 import { Hud, HintBanner } from '../hud';
 import { newNightLog, showReport, type NightLog, type ReportAction } from '../report';
 import { Fx } from '../fx';
-import { fitPanel, fitScene } from '../screen';
+import { fitPanel, fitScene, onResize } from '../screen';
 import { safe, screen, visible } from '../size';
 import { Reviews } from '../review';
 import { openSettings } from '../overlays';
@@ -117,7 +118,7 @@ const QUEUE_FACE = Math.PI / 2 - 0.35;
 /** Carried guests look at the camera. */
 const CARRIED_FACE = Math.PI / 4;
 /** Off screen past the front corner, where guests head when they leave. */
-const EXIT: Vec[] = [{ x: 960, y: 1000 }, { x: 1110, y: 1140 }];
+const EXIT: Vec[] = [{ x: ROOM.w + 80, y: ROOM.d + 20 }, { x: ROOM.w + 230, y: ROOM.d + 160 }];
 /** Floor colours for the rings round tables and guests. */
 const MINT = FX.floorMint;
 const HONEY = FX.floorHoney;
@@ -141,6 +142,8 @@ export class ShiftScene extends Phaser.Scene {
   private flights: Flight[] = [];
   private ticketViews: Phaser.GameObjects.Container[] = [];
   private markers = new Map<number, Badge>();
+  /** Things drawn once over a fixed point of the world, placed again whenever the screen changes. */
+  private pinned: { obj: { setPosition(x: number, y: number): unknown; setScale?(k: number): unknown }; at: () => Vec; grows: boolean }[] = [];
   private ticketBadge!: Chip;
   private ticketCount = -1;
   private heroRest = -Math.PI / 2;
@@ -189,6 +192,7 @@ export class ShiftScene extends Phaser.Scene {
     this.flights = [];
     this.ticketViews = [];
     this.markers = new Map();
+    this.pinned = [];
     this.drag = null;
     this.press = null;
     this.selected = null;
@@ -227,10 +231,11 @@ export class ShiftScene extends Phaser.Scene {
     this.buildTables();
     this.buildHero();
     this.buildAmbience();
+    onResize(this, () => this.placePinned());
     if (mod.rain) addRain(this);
     if (mod.fireworks) addFireworks(this);
 
-    this.fx = new Fx(this);
+    this.fx = new Fx(this, () => markScale());
     this.reviews = new Reviews(this);
     this.hud = new Hud(this, this.run, this.sim, () => this.togglePause());
     this.hints = new HintBanner(this);
@@ -277,6 +282,24 @@ export class ShiftScene extends Phaser.Scene {
     return this.world.project(x, y, h);
   }
 
+  /** Keep `obj` over a point of the world; `grows` marks it as a mark, drawn `markScale` larger. */
+  private pin<T extends { setPosition(x: number, y: number): unknown }>(obj: T, at: () => Vec, grows = false): T {
+    this.pinned.push({ obj, at, grows });
+    const p = at();
+    obj.setPosition(p.x, p.y);
+    if (grows) (obj as { setScale?(k: number): unknown }).setScale?.(markScale());
+    return obj;
+  }
+
+  private placePinned() {
+    const w = markScale();
+    for (const { obj, at, grows } of this.pinned) {
+      const p = at();
+      obj.setPosition(p.x, p.y);
+      if (grows) obj.setScale?.(w);
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // Building the stall
   // ---------------------------------------------------------------------------
@@ -289,16 +312,16 @@ export class ShiftScene extends Phaser.Scene {
       let note: Phaser.GameObjects.Text | null = null;
       // The tutorial leaves closed tables unlabelled: the benches stacked on top say enough.
       if (!open && !this.run.isTutorial) {
-        const p = this.sp(def.x, def.y, 122);
-        note = label(this, p.x, p.y, '', 20, { color: FLOAT.paper, weight: '600', stroke: TXT.ink, strokeW: 5 }).setDepth(DEPTH.groupUi - 10).setAlpha(0.92);
+        note = label(this, 0, 0, '', 20, { color: FLOAT.paper, weight: '600', stroke: TXT.ink, strokeW: 5 }).setDepth(DEPTH.groupUi - 10).setAlpha(0.92);
+        this.pin(note, () => this.sp(def.x, def.y, 122), true);
         const opensAt = NIGHTS.findIndex((n, i) => i > 0 && n.tables.includes(def.id));
         const n = note;
         bindLang(n, () => n.setText(opensAt > night ? t().world.opensNight(opensAt) : t().world.closed));
       }
-      const c = this.sp(def.x - 10, def.y - 10, 120);
-      const check = this.add.image(c.x, c.y, 'ui_check').setDepth(DEPTH.groupUi - 5).setVisible(false).setTint(PAL.mintDeep);
+      const check = this.add.image(0, 0, 'ui_check').setDepth(DEPTH.groupUi - 5).setVisible(false).setTint(PAL.mintDeep);
       fitImage(check, 46);
       check.setData('base', check.scale);
+      this.pin(check, () => this.sp(def.x - 10, def.y - 10, 120));
       this.tableViews.push({ id: def.id, open, handle, meal: null, mealFor: null, mess: null, note, check });
     }
   }
@@ -315,9 +338,9 @@ export class ShiftScene extends Phaser.Scene {
   /** Steam off the kettles, smoke off the grill, bubbles at the wash station and fireflies. */
   private buildAmbience() {
     for (const p of this.world.steamFrom) {
-      const at = this.world.iso.projectWorld(p.clone().add(new THREE.Vector3(0, 0.06, 0)));
-      this.add
-        .particles(at.x, at.y, 'puff', {
+      const from = p.clone().add(new THREE.Vector3(0, 0.06, 0));
+      const steam = this.add
+        .particles(0, 0, 'puff', {
           x: { min: -6, max: 6 },
           speedY: { min: -46, max: -26 },
           speedX: { min: -8, max: 10 },
@@ -327,11 +350,11 @@ export class ShiftScene extends Phaser.Scene {
           frequency: 260,
         })
         .setDepth(DEPTH.groupUi - 20);
+      this.pin(steam, () => this.world.iso.projectWorld(from));
     }
     for (const p of this.world.smokeFrom) {
-      const at = this.world.iso.projectWorld(p);
-      this.add
-        .particles(at.x, at.y, 'puff', {
+      const smoke = this.add
+        .particles(0, 0, 'puff', {
           x: { min: -10, max: 10 },
           speedY: { min: -30, max: -18 },
           speedX: { min: -6, max: 8 },
@@ -342,10 +365,10 @@ export class ShiftScene extends Phaser.Scene {
           frequency: 200,
         })
         .setDepth(DEPTH.groupUi - 20);
+      this.pin(smoke, () => this.world.iso.projectWorld(p));
     }
-    const basin = this.sp(WASH_AT.x + 10, WASH_AT.y, 70);
     this.washBubbles = this.add
-      .particles(basin.x, basin.y, 'puff', {
+      .particles(0, 0, 'puff', {
         x: { min: -40, max: 40 },
         speedY: { min: -90, max: -30 },
         speedX: { min: -30, max: 30 },
@@ -356,6 +379,7 @@ export class ShiftScene extends Phaser.Scene {
         emitting: false,
       })
       .setDepth(DEPTH.fx);
+    this.pin(this.washBubbles, () => this.sp(WASH_AT.x + 10, WASH_AT.y, 70));
     const v = visible();
     this.add
       .particles(0, 0, 'spark', {
@@ -836,22 +860,24 @@ export class ShiftScene extends Phaser.Scene {
     if (g.trait === 'star') members[0].setRing(FX.starRing);
 
     const ui = this.add.container(0, 0).setDepth(DEPTH.groupUi);
+    const H = GROUP_UI.hearts;
     const heartsRow = this.add.container(0, 0);
-    heartsRow.add(card(this, 0, -1, 150, 34, 'world', { r: 17 }));
+    heartsRow.add(card(this, 0, -1, H.w, H.h, 'world', { r: H.h / 2 }));
     const hearts: Phaser.GameObjects.Image[] = [];
     for (let i = 0; i < TUNING.maxPatience; i++) {
-      const x = (i - (TUNING.maxPatience - 1) / 2) * 26;
-      heartsRow.add(this.add.image(x, -1, 'heartEmpty').setScale(0.56));
-      const full = this.add.image(x, -1, 'heart').setScale(0.56);
+      const x = (i - (TUNING.maxPatience - 1) / 2) * H.step;
+      heartsRow.add(this.add.image(x, -1, 'heartEmpty').setScale(H.scale));
+      const full = this.add.image(x, -1, 'heart').setScale(H.scale);
       hearts.push(full);
       heartsRow.add(full);
     }
-    const moodIcon = this.add.image(-96, -2, 'mood_sunny').setVisible(false);
-    const traitIcon = g.trait !== 'none' ? fitImage(this.add.image(94, -2, TRAITS[g.trait].icon), 34) : null;
-    const influenceIcon = fitImage(this.add.image(traitIcon ? 128 : 94, -4, 'emote_anger'), 30).setVisible(false);
-    const bubble = this.add.container(GROUP_UI.bubble.x, GROUP_UI.bubble.y).setVisible(false);
-    const bubbleBg = this.add.image(0, 0, 'bubbleL').setScale(0.74);
-    const bubbleIcon = this.add.image(8, -6, 'menuIcon').setScale(0.8);
+    const moodIcon = this.add.image(H.mood, -2, 'mood_sunny').setVisible(false);
+    const traitIcon = g.trait !== 'none' ? fitImage(this.add.image(H.trait, -2, TRAITS[g.trait].icon), 34) : null;
+    const influenceIcon = fitImage(this.add.image(traitIcon ? H.next : H.trait, -4, 'emote_anger'), 30).setVisible(false);
+    const B = GROUP_UI.bubble;
+    const bubble = this.add.container(B.x, B.y).setVisible(false);
+    const bubbleBg = this.add.image(0, 0, 'bubbleL').setScale(B.scale);
+    const bubbleIcon = this.add.image(0, 0, 'menuIcon');
     const ring = this.add.graphics();
     bubble.add([ring, bubbleBg, bubbleIcon]);
     ui.add([heartsRow, moodIcon, influenceIcon, bubble]);
@@ -979,9 +1005,13 @@ export class ShiftScene extends Phaser.Scene {
       if (v.state !== g.state) this.onGroupStateChange(g, v);
       for (const m of v.members) m.char.eating = g.state === 'eating';
 
-      // The UI follows its anchor smoothly.
+      // The UI follows its anchor smoothly. Over a table, the hearts and the bubble together sit
+      // over the middle of it.
       const a = this.uiAnchor(v);
       const p = this.sp(a.x, a.y, a.h);
+      const w = markScale();
+      if (v.placement === 'table') p.x += GROUP_UI.seatedShift * w;
+      v.ui.setScale(w);
       if (!v.uiShown) {
         v.uiAt = { x: p.x, y: p.y };
         if (p.x > visible().left + 40) {
@@ -1023,9 +1053,10 @@ export class ShiftScene extends Phaser.Scene {
         v.drawnRing = ringLeft;
         v.ring.clear();
         if (ringLeft > 0) {
-          v.ring.lineStyle(7, PAL.honey, 1);
+          const R = GROUP_UI.bubble.ring;
+          v.ring.lineStyle(R.w, PAL.honey, 1);
           v.ring.beginPath();
-          v.ring.arc(8, -4, 44, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ringLeft, false);
+          v.ring.arc(R.x, R.y, R.r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ringLeft, false);
           v.ring.strokePath();
         }
       }
@@ -1059,26 +1090,30 @@ export class ShiftScene extends Phaser.Scene {
   private onGroupStateChange(g: Group, v: GroupView) {
     v.state = g.state;
     v.drawnRing = -1;
-    const show = (icon: string, scale: number, bg = true) => {
+    // The picture sits in the middle of the bubble's face, with room round it.
+    const B = GROUP_UI.bubble;
+    const show = (icon: string, bg = true) => {
       v.bubble.setVisible(true);
       v.bubbleBg.setVisible(bg);
-      v.bubbleIcon.setTexture(icon).setScale(scale).setPosition(bg ? 8 : 0, bg ? -6 : 0);
+      const img = v.bubbleIcon.setTexture(icon);
+      const k = bg ? Math.min(B.icon.w / img.width, B.icon.h / img.height) : 46 / Math.max(img.width, img.height);
+      img.setScale(k).setPosition(bg ? B.ring.x - 3 : 0, bg ? B.ring.y - 2 : 0);
       this.tweens.add({ targets: v.bubble, scale: { from: 0.4, to: 1 }, duration: 280, ease: 'Back.easeOut' });
     };
     switch (g.state) {
       case 'browsing':
-        show('emote_dots', 0.9, false);
+        show('emote_dots', false);
         break;
       case 'ordering':
-        show('menuIcon', 0.82);
+        show('menuIcon');
         break;
       case 'waitingFood':
-        show(DISHES[g.dish].icon, 0.44);
+        show(DISHES[g.dish].icon);
         v.bubbleIcon.setAlpha(0.9);
         break;
       case 'paying':
         v.bubbleIcon.setAlpha(1);
-        show('coin', 0.9);
+        show('coin');
         break;
       default:
         v.bubble.setVisible(false);
@@ -1191,7 +1226,7 @@ export class ShiftScene extends Phaser.Scene {
       ring.opacity += (ringAlpha - ring.opacity) * Math.min(1, dt * 14);
       handle.ring.visible = ring.opacity > 0.01;
       tv.check.setVisible(ok);
-      if (ok) tv.check.setScale((tv.check.getData('base') as number) * (1 + Math.sin(now / 180) * 0.06));
+      if (ok) tv.check.setScale((tv.check.getData('base') as number) * markScale() * (1 + Math.sin(now / 180) * 0.06));
     }
   }
 
@@ -1244,19 +1279,21 @@ export class ShiftScene extends Phaser.Scene {
       tag.add(this.add.image(0, 0, pinKey(this)).setOrigin(0.5, pinOrigin));
       if (g) tag.add(this.add.image(0, 2, headTexture(this, g.members[0].animal)).setScale(46 / 128));
       tag.setScale(0);
-      this.tweens.add({ targets: tag, scale: 1, duration: 260, ease: 'Back.easeOut' });
+      this.tweens.add({ targets: tag, scale: markScale(), duration: 260, ease: 'Back.easeOut', onComplete: () => tag.setData('shown', true) });
       this.passPlates.set(d.id, { dishId: d.id, groupId: d.groupId, dish: d.dish, obj, slot, tag });
     }
     // Tags sit in a row over the pass, spread so none hides another.
+    const w = markScale();
     const tags = [...this.passPlates.values()].map((p) => ({ p, at: this.sp(...this.platePos(p.slot)) }));
     tags.sort((a, b) => a.at.x - b.at.x);
-    const gap = coarse ? 74 : 62;
+    const gap = (coarse ? MARK.tag.gapTouch : MARK.tag.gap) * w;
     const mid = tags.reduce((s, t) => s + t.at.x, 0) / Math.max(1, tags.length);
-    const top = Math.min(...tags.map((t) => t.at.y)) - 62;
+    const top = Math.min(...tags.map((t) => t.at.y)) - MARK.tag.lift * w;
     tags.forEach((t, i) => {
       const x = mid + (i - (tags.length - 1) / 2) * gap;
       const hovered = this.hover?.kind === 'dish' && this.hover.dishId === t.p.dishId;
       t.p.tag.setPosition(x, top - (hovered ? 6 : 0));
+      if (t.p.tag.getData('shown')) t.p.tag.setScale(w);
     });
 
     // Order slips over the cart: cooking ones first, with progress, then the ones waiting.
@@ -1265,28 +1302,32 @@ export class ShiftScene extends Phaser.Scene {
       ...sim.kitchenWaiting.map((tk) => ({ dish: tk.dish as DishId, progress: -1 })),
     ];
     while (this.ticketViews.length < tickets.length) {
+      // A paper slip, the dish on it, and how far along the cooking is.
       const c = this.add.container(0, 0).setDepth(DEPTH.groupUi - 8);
-      const paper = this.add.image(0, 28, 'ticket').setScale(0.66);
-      const icon = this.add.image(0, 26, 'dish_sate').setScale(0.24);
-      const barBg = this.add.rectangle(0, 50, 34, 6, PAL.lilac).setOrigin(0.5);
-      const bar = this.add.rectangle(-17, 50, 34, 6, PAL.mint).setOrigin(0, 0.5);
+      const k = MARK.slip.scale / 0.66;
+      const paper = this.add.image(0, 28 * k, 'ticket').setScale(MARK.slip.scale);
+      const icon = this.add.image(0, 26 * k, 'dish_sate').setScale(0.24 * k);
+      const barBg = this.add.rectangle(0, 50 * k, 34 * k, 6 * k, PAL.lilac).setOrigin(0.5);
+      const bar = this.add.rectangle(-17 * k, 50 * k, 34 * k, 6 * k, PAL.mint).setOrigin(0, 0.5);
+      c.setData('barW', 34 * k);
       c.add([paper, icon, barBg, bar]);
       c.setData({ icon, bar, barBg });
       this.ticketViews.push(c);
     }
-    const rail = this.sp(STALL_AT.x - 60, STALL_AT.y - 150, 250);
+    // They hang in a row along the awning, toward the room and away from the HUD.
+    const rail = this.sp(MARK.slip.x, MARK.slip.y, MARK.slip.h);
     this.ticketViews.forEach((c, i) => {
       const tk = tickets[i];
       c.setVisible(!!tk);
       if (!tk) return;
-      c.setPosition(rail.x - i * 48, rail.y + i * 6);
+      c.setPosition(rail.x + i * MARK.slip.step.x * w, rail.y + i * MARK.slip.step.y * w).setScale(w);
       const icon = c.getData('icon') as Phaser.GameObjects.Image;
       if (icon.texture.key !== DISHES[tk.dish].icon) icon.setTexture(DISHES[tk.dish].icon);
       const bar = c.getData('bar') as Phaser.GameObjects.Rectangle;
       const barBg = c.getData('barBg') as Phaser.GameObjects.Rectangle;
       bar.setVisible(tk.progress >= 0);
       barBg.setVisible(tk.progress >= 0);
-      bar.width = 34 * Math.max(0, tk.progress);
+      bar.width = (c.getData('barW') as number) * Math.max(0, tk.progress);
       c.angle = tk.progress >= 0 ? Math.sin(this.time.now / 120 + i) * 3 : 0;
     });
     this.world.cooking = sim.cooking.length > 0;
@@ -1312,8 +1353,12 @@ export class ShiftScene extends Phaser.Scene {
     }
     this.syncHands();
 
-    const badge = this.sp(h.x, h.y, 165);
-    this.ticketBadge.setVisible(h.tickets.length > 0).setPosition(badge.x + 50, badge.y);
+    const badge = this.sp(h.x, h.y, MARK.badge.h);
+    const w = markScale();
+    this.ticketBadge
+      .setVisible(h.tickets.length > 0)
+      .setPosition(badge.x + MARK.badge.x * w, badge.y)
+      .setScale(w);
     if (h.tickets.length !== this.ticketCount) {
       this.ticketCount = h.tickets.length;
       this.ticketBadge.setText(`${h.tickets.length}`);
@@ -1469,7 +1514,7 @@ export class ShiftScene extends Phaser.Scene {
   private addMarker(taskId: number) {
     const c = badge(this, 0, 0, '1', { tone: 'coral', r: 25 }).setDepth(DEPTH.markers);
     c.setScale(0);
-    this.tweens.add({ targets: c, scale: 1, duration: 220, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: c, scale: markScale(), duration: 220, ease: 'Back.easeOut', onComplete: () => c.setData('shown', true) });
     this.markers.set(taskId, c);
   }
 
@@ -1484,6 +1529,7 @@ export class ShiftScene extends Phaser.Scene {
     const h = this.sim.hero;
     const tasks = this.sim.pendingTasks();
     const perSpot = new Map<string, number>();
+    const w = markScale();
     tasks.forEach((task, i) => {
       const m = this.markers.get(task.id);
       if (!m) return;
@@ -1492,7 +1538,8 @@ export class ShiftScene extends Phaser.Scene {
       const n = perSpot.get(key) ?? 0;
       perSpot.set(key, n + 1);
       const p = this.sp(spot.x, spot.y, 0);
-      m.setPosition(p.x + n * 54, p.y + 6);
+      m.setPosition(p.x + n * MARK.marker.step * w, p.y + 6);
+      if (m.getData('shown')) m.setScale(w);
       m.setText(`${i + 1}`);
       const current = i === 0 && h.task?.id === task.id;
       m.setAlpha(current ? 0.55 + Math.sin(this.time.now / 120) * 0.25 : 1);
@@ -1529,18 +1576,20 @@ export class ShiftScene extends Phaser.Scene {
 
   /** Phaser's own layer first: task markers, the order bubbles, the tags over ready plates. */
   private uiPick(x: number, y: number): HitTarget | null {
-    const r = coarse ? 38 : 28;
+    const w = markScale();
+    const r = (coarse ? MARK.marker.hitTouch : MARK.marker.hit) * w;
     for (const [taskId, m] of this.markers) {
       if (!m.getData('current') && Math.hypot(x - m.x, y - m.y) < r) return { kind: 'marker', taskId };
     }
+    const tagR = (coarse ? MARK.tag.hitTouch : MARK.tag.hit) * w;
     for (const p of this.passPlates.values()) {
-      if (Math.hypot(x - p.tag.x, y - p.tag.y) < (coarse ? 36 : 28)) return { kind: 'dish', dishId: p.dishId };
+      if (Math.hypot(x - p.tag.x, y - p.tag.y) < tagR) return { kind: 'dish', dishId: p.dishId };
     }
     for (const v of this.groupViews.values()) {
       if (v.placement !== 'table' || v.tableId === null || !v.bubble.visible) continue;
-      const bx = v.ui.x + v.bubble.x + 6;
-      const by = v.ui.y + v.bubble.y - 4;
-      if (Math.hypot(x - bx, y - by) < 46) return { kind: 'table', tableId: v.tableId };
+      const bx = v.ui.x + (v.bubble.x + 6) * v.ui.scaleX;
+      const by = v.ui.y + (v.bubble.y - 4) * v.ui.scaleY;
+      if (Math.hypot(x - bx, y - by) < MARK.bubbleHit * v.ui.scaleX) return { kind: 'table', tableId: v.tableId };
     }
     return null;
   }
@@ -1846,17 +1895,17 @@ export class ShiftScene extends Phaser.Scene {
     switch (h.kind) {
       case 'table': {
         const v = [...this.groupViews.values()].find((g) => g.placement === 'table' && g.tableId === h.tableId);
-        if (v) return { x: v.uiAt.x + 40, y: v.uiAt.y - 62 };
+        if (v) return { x: v.uiAt.x + 40 * markScale(), y: v.uiAt.y - 62 * markScale() };
         const d = TABLE_DEFS[h.tableId];
         return this.sp(d.x - 20, d.y - 20, 175);
       }
       case 'queueGroup': {
         const v = this.groupViews.get(h.groupId);
-        return v ? { x: v.uiAt.x, y: v.uiAt.y - 52 } : { x: W / 2, y: H / 2 };
+        return v ? { x: v.uiAt.x, y: v.uiAt.y - 52 * markScale() } : { x: W / 2, y: H / 2 };
       }
       case 'dish': {
         const p = this.passPlates.get(h.dishId);
-        return p ? { x: p.tag.x, y: p.tag.y - 58 } : this.sp(STALL_AT.x + 40, STALL_AT.y, 200);
+        return p ? { x: p.tag.x, y: p.tag.y - 58 * markScale() } : this.sp(STALL_AT.x + 40, STALL_AT.y, 200);
       }
       case 'kitchen':
         return this.sp(STALL_AT.x + 60, STALL_AT.y + 40, 215);
@@ -1909,10 +1958,11 @@ export class ShiftScene extends Phaser.Scene {
     // Keep it on screen and clear of the HUD. The bubble's position is its tail's tip, 32 px under
     // where the old pill's centre was.
     const e = safe();
+    const w = markScale();
     const hudBottom = hudLayout().rects[0].y1;
-    const cx = Phaser.Math.Clamp(x, e.left + b.w / 2 + 12, e.right - b.w / 2 - 12);
-    const cy = Phaser.Math.Clamp(y + 32, hudBottom + 24 + b.h, e.bottom - 8);
-    b.container.setPosition(cx, cy).setVisible(true);
+    const cx = Phaser.Math.Clamp(x, e.left + (b.w / 2) * w + 12, e.right - (b.w / 2) * w - 12);
+    const cy = Phaser.Math.Clamp(y + 32 * w, hudBottom + (24 + b.h) * w, e.bottom - 8);
+    b.container.setPosition(cx, cy).setScale(w).setVisible(true);
   }
 
   private groupInfo(g: Group): string | null {
@@ -1957,13 +2007,14 @@ export class ShiftScene extends Phaser.Scene {
       this.arrow.setVisible(true).setAlpha(0);
       this.tweens.add({ targets: this.arrow, alpha: 1, duration: 200 });
     }
-    this.arrow.setPosition(step.x, Math.max(step.y, 210));
+    const w = markScale();
+    this.arrow.setPosition(step.x, Math.max(step.y, hudLayout().rects[0].y1 + 84 * w)).setScale(w);
     const label_ = this.arrowLabel;
     if (label_.text.text !== step.text) label_.set(step.text);
     // Keep the label on screen.
-    const half = label_.w / 2;
+    const half = (label_.w / 2) * w;
     const e = safe();
-    label_.container.x = Math.max(0, e.left + half - step.x + 20) - Math.max(0, step.x + half - e.right + 20);
+    label_.container.x = (Math.max(0, e.left + half - step.x + 20) - Math.max(0, step.x + half - e.right + 20)) / w;
   }
 
   private coachTarget(): { x: number; y: number; text: string } | null {

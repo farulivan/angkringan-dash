@@ -71,6 +71,8 @@ export const en = {
     shake: 'Screen shake',
     hints: 'Tutorial tips',
     language: 'Language',
+    textSize: 'Text size',
+    textSizes: ['Auto', 'Large', 'Larger'],
     fullscreen: 'Fullscreen',
     window: 'Window',
     done: 'Done',

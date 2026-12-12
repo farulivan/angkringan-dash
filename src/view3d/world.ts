@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import * as THREE from 'three';
 import { IsoCamera, M, type ScreenPoint } from './camera';
-import { GAME_VIEW, PLAN_H, passPoint } from './plan';
+import { GAME_VIEW, PLAN_H, frameFor, passPoint } from './plan';
 import { Stage } from './stage';
 import { bambooFan, buildStall, type StallParts } from './env/stall';
 import {
@@ -347,7 +347,7 @@ export class World3D {
   constructor(game: Phaser.Game, opts: WorldOptions) {
     this.stage = Stage.get(game);
     const scene = this.scene;
-    const center = new THREE.Vector3(4.4, 0, 4.9);
+    const center = new THREE.Vector3((ROOM.w / 2) * M, 0, (ROOM.d / 2) * M);
     const rig = nightRig(scene, this.stage.renderer, center, this.stage.quality);
     if (opts.rain) {
       rig.hemi.color.set('#b4b8ea');
@@ -356,6 +356,7 @@ export class World3D {
     }
     if (opts.moon) rig.moon.intensity *= 1.45;
     this.baseTarget = { ...GAME_VIEW.target };
+    this.iso.frame = frameFor;
     const statics = new THREE.Group();
 
     const falloff = buildFalloff(15);
@@ -420,10 +421,10 @@ export class World3D {
     statics.add(crates, crates2, jugs);
 
     // A becak parked on the street past the front-right edge, where nothing is ever clicked.
-    const becak = put(buildBecak(), 1060, 560, STREET_Y * 100);
+    const becak = put(buildBecak(), ROOM.w + 180, 560, STREET_Y * 100);
     becak.rotation.y = 0.15;
     statics.add(becak);
-    const banana = put(buildBananaPlant(1), 845, 160);
+    const banana = put(buildBananaPlant(1), ROOM.w - 35, 160);
     banana.rotation.y = 0.4;
     statics.add(banana, put(buildPlant(1.05), 300, 34));
 

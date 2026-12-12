@@ -12,9 +12,9 @@ A cozy time-management game set at an angkringan, the Javanese street stall that
 - **Roguelite nights.** Pick one of three perks after each night (12 perks, some stack). From night 3 every night rolls an event, with the harder ones held back until later in a run: Drizzle, Full Moon, Damp Charcoal, New Year's Eve, Star Sighting, Rush Hour, Tour Bus, Food Critic, or a calm Clear Skies.
 - **Stars.** One star clears a night, three stars takes real skill.
 - **A long, gentle climb.** A classic run is 15 nights, after a short tutorial that new players get first. The early nights are small and forgiving, and each night adds a little: another table, a new dish, grumpy guests, then guests with a personality. You can retry a night as often as you like. Endless starts at night 1 and keeps getting busier until you fail a night. Both come in Relaxed and Normal.
-- **Phones and tablets.** The stall fills the screen whatever its shape. On a phone the HUD, tips and menus are drawn bigger, and the pause and sound buttons are easier to hit. Added to the home screen, it opens without the browser's bars, and on Android fullscreen and sideways.
+- **Phones, tablets and laptops.** The stall fills the screen whatever its shape, and the camera comes as close as the screen allows. Text, the HUD, menus and the marks over guests and tables grow until they read comfortably, and the Text size setting goes larger still, for a TV across the room. On a phone the pause and sound buttons are easier to hit. Added to the home screen, it opens without the browser's bars, and on Android fullscreen and sideways.
 - **Two languages.** The game asks for English or Bahasa Indonesia on first launch, and Settings switches between them at any time, even mid-night. Food that loses its meaning in English keeps its Indonesian name in both (Nasi Kucing, Kopi Joss, Teh Nasgitel).
-- **Quality of life.** A tutorial that walks you through every step, a tooltip that says what a click will do, a task queue you can cancel by clicking its number, auto-pause when the window loses focus, a run that saves at the start and end of every night, and settings for language, music, sound, screen shake and hints.
+- **Quality of life.** A tutorial that walks you through every step, a tooltip that says what a click will do, a task queue you can cancel by clicking its number, auto-pause when the window loses focus, a run that saves at the start and end of every night, and settings for language, text size, music, sound, screen shake and hints.
 
 ## How to play
 
@@ -122,7 +122,7 @@ src/
     portraits.ts       Guests' 3D heads rendered to textures, for the tags over waiting plates.
     actors/, env/      Characters and props built from rounded shapes in code.
 tests/shift.test.ts    Rules tests and the bot balance report.
-tests/iso-ux.test.ts   Layout checks for the diagonal camera: click sizes, HUD clearance on phone, tablet and laptop screens, overlaps.
+tests/iso-ux.test.ts   Layout checks for the diagonal camera: each screen's framing, click sizes, HUD clearance and overlapping marks, from phones to TVs.
 tests/ui-consistency.test.ts  Screens take every colour and font from the UI kit.
 ```
 

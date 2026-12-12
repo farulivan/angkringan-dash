@@ -66,6 +66,8 @@ export const id: Strings = {
     shake: 'Guncangan layar',
     hints: 'Tips tutorial',
     language: 'Bahasa',
+    textSize: 'Ukuran teks',
+    textSizes: ['Otomatis', 'Besar', 'Lebih besar'],
     fullscreen: 'Layar penuh',
     window: 'Jendela',
     done: 'Selesai',

@@ -1,5 +1,15 @@
 import * as THREE from 'three';
-import { H, W, screen } from '../view/size';
+import { H, W, screen, type Screen } from '../view/size';
+
+/**
+ * How a screen zooms the camera's picture: a point the camera puts at (x, y) in the design frame
+ * shows at (x·z + tx, y·z + ty). The same picture, closer, so the perspective never changes.
+ */
+export interface Zoom {
+  z: number;
+  tx: number;
+  ty: number;
+}
 
 /**
  * Floor units are the sim's layout units: centimetres on the floor plan. Three.js works in metres,
@@ -36,12 +46,23 @@ export interface ScreenPoint {
 export class IsoCamera {
   readonly camera = new THREE.PerspectiveCamera(24, W / H, 1, 200);
   view: IsoView;
+  private zoom?: (s: Screen) => Zoom;
   private readonly v = new THREE.Vector3();
   private readonly dir = new THREE.Vector3();
   private screenVersion = -1;
 
   constructor(view: IsoView) {
     this.view = { ...view, target: { ...view.target } };
+    this.apply();
+  }
+
+  /** How each screen zooms this camera's picture; unset, every screen sees it at design size. */
+  get frame(): ((s: Screen) => Zoom) | undefined {
+    return this.zoom;
+  }
+
+  set frame(f: ((s: Screen) => Zoom) | undefined) {
+    this.zoom = f;
     this.apply();
   }
 
@@ -70,7 +91,10 @@ export class IsoCamera {
     c.near = Math.max(0.5, distance * 0.4);
     c.far = distance * 3;
     this.screenVersion = screen.version;
-    if (screen.w !== W || screen.h !== H) c.setViewOffset(W, H, -screen.ox, -screen.oy, screen.w, screen.h);
+    // Draw the window of the design-frame picture this screen shows, zoomed by f.z.
+    const f = this.zoom?.(screen) ?? { z: 1, tx: 0, ty: 0 };
+    if (screen.w !== W || screen.h !== H || f.z !== 1 || f.tx !== 0 || f.ty !== 0)
+      c.setViewOffset(W, H, (-screen.ox - f.tx) / f.z, (-screen.oy - f.ty) / f.z, screen.w / f.z, screen.h / f.z);
     else c.clearViewOffset();
     c.updateProjectionMatrix();
     c.updateMatrixWorld(true);

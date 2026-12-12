@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { DEPTH, H, TXT, W, label } from './theme';
 import { button, card, chip, choice, dimmer, frame, iconButton, slider, tipCard, toggle, type Frame, type FrameOpts } from './ui';
-import { settings, updateSettings } from './settings';
+import { settings, updateSettings, type Settings } from './settings';
 import { fitPanel } from './screen';
 import { sfx } from './audio';
 import { LANGS, bindLang, lang, setLang, stringsFor, t, type Lang, type Text } from './i18n';
@@ -46,29 +46,39 @@ export function modal(scene: Phaser.Scene, w: number, h: number, title: Text, on
 }
 
 export function openSettings(scene: Phaser.Scene, onClose?: () => void) {
-  const m = modal(scene, 900, 600, () => t().settings.title, onClose);
+  const m = modal(scene, 1000, 684, () => t().settings.title, onClose);
   const c = m.container;
   const s = settings();
-  const rowX = W / 2 - 360;
-  const ctrlX = W / 2 + 160;
+  // Names on the left; every control keeps to one right edge, inside the well's padding.
+  const wellW = 880;
+  const pad = 36;
+  const rowX = W / 2 - wellW / 2 + pad;
+  const right = W / 2 + wellW / 2 - pad;
   const top = m.body + 4;
-  const rows = 5;
+  const rows = 6;
   const step = 84;
-  c.add(card(scene, W / 2, top + (rows * step) / 2 - 6, 780, rows * step + 16, 'well'));
+  c.add(card(scene, W / 2, top + (rows * step) / 2 - 6, wellW, rows * step + 16, 'well'));
   let y = top + step / 2 - 6;
   const name = (text: () => string) => c.add(label(scene, rowX, y, text, 28, { align: 'left', weight: '600' }));
 
   // Each language is named in itself, so the switch reads even to someone who picked the wrong one.
   name(() => t().settings.language);
-  c.add(choice(scene, ctrlX, y, LANGS.map((l) => ({ id: l, text: stringsFor(l).langName })), lang(), (l: Lang) => setLang(l), { w: 236, h: 60, gap: 14, size: 24 }));
+  c.add(choice(scene, right - 243, y, LANGS.map((l) => ({ id: l, text: stringsFor(l).langName })), lang(), (l: Lang) => setLang(l), { w: 236, h: 60, gap: 14, size: 24 }));
+  y += step;
+  // Larger text than the screen alone asks for, for a TV across the room or for tired eyes. The
+  // whole UI re-lays itself at once, this panel included.
+  name(() => t().settings.textSize);
+  const sizes = (['0', '1', '2'] as const).map((id) => ({ id, text: () => t().settings.textSizes[Number(id)] }));
+  const pickSize = (v: '0' | '1' | '2') => updateSettings({ textSize: Number(v) as Settings['textSize'] });
+  c.add(choice(scene, right - 267, y, sizes, String(s.textSize) as '0' | '1' | '2', pickSize, { w: 170, h: 60, gap: 12, size: 24 }));
   y += step;
   name(() => t().settings.music);
-  c.add(slider(scene, ctrlX, y, 300, s.music, (v) => updateSettings({ music: v, musicBeforeMute: undefined })));
+  c.add(slider(scene, right - 150, y, 300, s.music, (v) => updateSettings({ music: v, musicBeforeMute: undefined })));
   y += step;
   name(() => t().settings.sfx);
   let lastPing = 0;
   c.add(
-    slider(scene, ctrlX, y, 300, s.sfx, (v) => {
+    slider(scene, right - 150, y, 300, s.sfx, (v) => {
       updateSettings({ sfx: v, sfxBeforeMute: undefined });
       if (scene.time.now - lastPing > 120) {
         lastPing = scene.time.now;
@@ -78,10 +88,10 @@ export function openSettings(scene: Phaser.Scene, onClose?: () => void) {
   );
   y += step;
   name(() => t().settings.shake);
-  c.add(toggle(scene, ctrlX + 112, y, s.shake, (v) => updateSettings({ shake: v })));
+  c.add(toggle(scene, right - 38, y, s.shake, (v) => updateSettings({ shake: v })));
   y += step;
   name(() => t().settings.hints);
-  c.add(toggle(scene, ctrlX + 112, y, s.hints, (v) => updateSettings({ hints: v })));
+  c.add(toggle(scene, right - 38, y, s.hints, (v) => updateSettings({ hints: v })));
 
   // iPhones can't take a page fullscreen (adding the game to the home screen does it instead),
   // so the button only shows where the browser can.

@@ -11,10 +11,14 @@ import { sfx } from '../audio';
 import { num, t } from '../i18n';
 import { Diorama, TITLE_VIEW } from '../diorama';
 import { fitScene, onResize } from '../screen';
-import { safe, visible } from '../size';
+import { safe, textScale, visible } from '../size';
 
 /** The right-hand column: the logo heads it, the menu stacks under it, the stall stays in view. */
 const COL = { x: 1590, logoY: 132, menuY: 380, w: 460 };
+/** The column never takes more than this share of the screen's width, so the stall stays the picture. */
+const COL_SHARE = 0.4;
+/** The credits line: its centre's distance from the bottom edge, and the band it keeps clear. */
+const CREDITS = { y: 24, band: 48 };
 
 export class TitleScene extends Phaser.Scene {
   /** The logo and the menu, kept as one so the column can follow the screen's right edge. */
@@ -29,8 +33,10 @@ export class TitleScene extends Phaser.Scene {
     this.cameras.main.fadeIn(450, 18, 10, 30);
     this.input.enabled = true;
     this.input.mouse?.disableContextMenu();
-    // The stall on an ordinary evening: guests eating, a group in line, Rabbit at work.
-    new Diorama(this, { view: TITLE_VIEW });
+    // The stall on an ordinary evening: guests eating, a group in line, Rabbit at work. On a
+    // screen wider than 16:9 it keeps to the left edge as the column keeps to the right, so the
+    // extra width opens up between them instead of as empty street on the left.
+    new Diorama(this, { view: TITLE_VIEW, frame: (s) => ({ z: 1, tx: safe(s).left, ty: 0 }) });
     // A soft night shade on the right, so the column reads over the busy stall.
     const shade = bake(this, 'title:shade', 760, 8, (ctx) => {
       const g = ctx.createLinearGradient(0, 0, 760, 0);
@@ -45,16 +51,24 @@ export class TitleScene extends Phaser.Scene {
     this.buildLogo();
     this.buildMenu();
 
-    const credits = label(this, W / 2, H - 24, () => t().title.credits, 20, { color: FLOAT.paper, weight: '500', stroke: TXT.ink, strokeW: 4 }).setDepth(DEPTH.hud);
+    const credits = label(this, W / 2, H - CREDITS.y, () => t().title.credits, 20, { color: FLOAT.paper, weight: '500', stroke: TXT.ink, strokeW: 4 }).setDepth(DEPTH.hud);
 
-    // A wider screen than 16:9 moves the column out with the right edge, clear of a notch; the
-    // shade spans the full height; the credits sit on the bottom edge.
+    // The column grows with the screen's text size as far as the height allows, keeps to the top
+    // right corner clear of a notch, and the shade follows its left edge. The credits grow with it
+    // on the bottom edge.
+    const box = this.colBox();
+    const margin = { top: box.top, right: W - box.right };
     const place = () => {
       const v = visible();
       const e = safe();
-      this.col.x = e.right - W;
-      shadeImg.setPosition(v.right, (v.top + v.bottom) / 2).setDisplaySize(760 + (e.right - W) / 2, v.bottom - v.top);
-      credits.y = e.bottom - 24;
+      const fitH = (e.bottom - e.top - margin.top) / (box.height + CREDITS.band);
+      const fitW = Math.max(1, (COL_SHARE * (v.right - v.left)) / box.width);
+      const k = Math.min(textScale(), fitH, fitW);
+      this.col.setScale(k).setPosition(e.right - margin.right - k * box.right, e.top + margin.top - k * box.top);
+      const left = this.col.x + k * box.left;
+      shadeImg.setPosition(v.right, (v.top + v.bottom) / 2).setDisplaySize(v.right - left + 160, v.bottom - v.top);
+      const kc = Math.min(k, (v.right - v.left - 2 * CREDITS.y) / (credits.width || 1));
+      credits.setScale(kc).setY(e.bottom - CREDITS.y * kc);
     };
     place();
     onResize(this, place);
@@ -62,6 +76,13 @@ export class TitleScene extends Phaser.Scene {
     const m = music(this);
     m?.start();
     m?.setIntensity(0.18);
+  }
+
+  /** The column's extent at design size, steam left out: the box `place` fits to the screen. */
+  private colBox(): Phaser.Geom.Rectangle {
+    const parts = this.col.list.filter((o) => !(o instanceof Phaser.GameObjects.Particles.ParticleEmitter));
+    const boxes = parts.map((o) => (o as Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.GetBounds).getBounds());
+    return boxes.reduce((a, b) => Phaser.Geom.Rectangle.Union(a, b, a), Phaser.Geom.Rectangle.Clone(boxes[0]));
   }
 
   /** The kettle and the two words of the name, flat honey with an ink edge, and the tagline. */

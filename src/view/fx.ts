@@ -7,7 +7,11 @@ export class Fx {
   private burstEmitter: Phaser.GameObjects.Particles.ParticleEmitter;
   private crumbs: Phaser.GameObjects.Particles.ParticleEmitter;
 
-  constructor(private scene: Phaser.Scene) {
+  /** `scale` says how much larger than design size text and emotes over the world are drawn. */
+  constructor(
+    private scene: Phaser.Scene,
+    private scale: () => number = () => 1,
+  ) {
     this.burstEmitter = scene.add.particles(0, 0, 'spark', {
       speed: { min: 140, max: 340 },
       angle: { min: 200, max: 340 },
@@ -30,6 +34,9 @@ export class Fx {
   }
 
   floatText(x: number, y: number, text: string, color: string, size: number, delay = 0, rise = 70) {
+    const k = this.scale();
+    size *= k;
+    rise *= k;
     const t = title(this.scene, x, y, text, size, { color, stroke: TXT.ink, strokeW: Math.max(5, size / 6) })
       .setDepth(DEPTH.fx + 5)
       .setAlpha(0)
@@ -47,11 +54,12 @@ export class Fx {
   }
 
   emote(x: number, y: number, key: string, size = 54) {
+    const k = this.scale();
     const e = this.scene.add.image(x, y, key).setDepth(DEPTH.fx);
-    const s = size / Math.max(e.width, e.height);
+    const s = (size * k) / Math.max(e.width, e.height);
     e.setScale(0);
-    this.scene.tweens.add({ targets: e, scale: s, y: y - 30, duration: 280, ease: 'Back.easeOut' });
-    this.scene.tweens.add({ targets: e, alpha: 0, y: y - 46, duration: 320, delay: 1000, onComplete: () => e.destroy() });
+    this.scene.tweens.add({ targets: e, scale: s, y: y - 30 * k, duration: 280, ease: 'Back.easeOut' });
+    this.scene.tweens.add({ targets: e, alpha: 0, y: y - 46 * k, duration: 320, delay: 1000, onComplete: () => e.destroy() });
     return e;
   }
 

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { screen, setScreen, uiScale, visible, type Edges } from './size';
+import { screen, setScreen, textScale, visible, type Edges } from './size';
+import { TEXT_SIZES, onSettingsChange, settings } from './settings';
 
 /**
  * Phaser's side of `screen` (size.ts): it reads the game size Phaser's EXPAND mode chose, and
@@ -18,19 +19,29 @@ export function readScreen(game: Phaser.Game) {
   const css = displaySize.height > 0 ? displaySize.height / gameSize.height : 1;
   const i = cssInsets();
   const px = (v: number) => Math.round(v / css);
-  setScreen(gameSize.width, gameSize.height, css, { left: px(i.left), right: px(i.right), top: px(i.top), bottom: px(i.bottom) });
+  const text = TEXT_SIZES[settings().textSize] ?? 1;
+  setScreen(gameSize.width, gameSize.height, css, { left: px(i.left), right: px(i.right), top: px(i.top), bottom: px(i.bottom) }, text);
 }
 
 /**
- * Run `fn` whenever the screen changes size, until the scene shuts down or `owner` is destroyed.
- * Use it for anything pinned to a screen edge.
+ * Run `fn` whenever the screen changes size or the Text size setting changes, until the scene
+ * shuts down or `owner` is destroyed. Use it for anything pinned to a screen edge or sized to it.
  */
 export function onResize(scene: Phaser.Scene, fn: () => void, owner?: Phaser.GameObjects.GameObject) {
   const run = () => {
     readScreen(scene.game);
     fn();
   };
-  const off = () => scene.scale.off(Phaser.Scale.Events.RESIZE, run);
+  let textSize = settings().textSize;
+  const offSettings = onSettingsChange((s) => {
+    if (s.textSize === textSize) return;
+    textSize = s.textSize;
+    run();
+  });
+  const off = () => {
+    scene.scale.off(Phaser.Scale.Events.RESIZE, run);
+    offSettings();
+  };
   scene.scale.on(Phaser.Scale.Events.RESIZE, run);
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
   owner?.once(Phaser.GameObjects.Events.DESTROY, off);
@@ -48,10 +59,10 @@ export function fitScene(scene: Phaser.Scene) {
 const OVERHANG = { top: 44, bottom: 52, side: 20 };
 
 /**
- * Draw a panel larger on a phone: `c` holds a panel laid out at design size, and it grows by up
- * to `uiScale` round its own middle, as far as it still fits the screen with a margin, then moves
- * back on screen if growing pushed an edge off. Desktops and tablets keep design size. `box` is
- * the panel's frame (or any box round its content), in design coordinates.
+ * Draw a panel as large as text needs: `c` holds a panel laid out at design size, and it grows by
+ * up to `textScale` round its own middle, as far as it still fits the screen with a margin, then
+ * moves back on screen if growing pushed an edge off. `box` is the panel's frame (or any box round
+ * its content), in design coordinates.
  */
 export function fitPanel(scene: Phaser.Scene, c: Phaser.GameObjects.Container, box: { top: number; bottom: number; left: number; right: number }) {
   const margin = 16;
@@ -69,7 +80,7 @@ export function fitPanel(scene: Phaser.Scene, c: Phaser.GameObjects.Container, b
   };
   const place = () => {
     const v = visible();
-    const k = Math.max(1, Math.min(uiScale(), (v.bottom - v.top - margin * 2) / (bottom - top), (v.right - v.left - margin * 2) / (right - left)));
+    const k = Math.max(1, Math.min(textScale(), (v.bottom - v.top - margin * 2) / (bottom - top), (v.right - v.left - margin * 2) / (right - left)));
     if (k === 1) {
       c.setScale(1).setPosition(0, 0);
       return;

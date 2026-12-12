@@ -2,11 +2,11 @@ import Phaser from 'phaser';
 import * as THREE from 'three';
 import { World3D, HEIGHT, type Actor } from '../view3d/world';
 import { GAME_VIEW, passPoint } from '../view3d/plan';
-import type { IsoView } from '../view3d/camera';
+import type { IsoView, Zoom } from '../view3d/camera';
 import type { Food } from '../view3d/env/props';
 import { KITCHEN_SPOT, QUEUE_SPOTS, TABLE_DEFS, TUB_SPOT, WASH_AT, clusterOffsets, seats, tableSpot, walkway, type Vec } from '../sim/layout';
 import { DEPTH } from './theme';
-import { visible } from './size';
+import { visible, type Screen } from './size';
 import { t } from './i18n';
 
 /**
@@ -63,10 +63,15 @@ export class Diorama {
   private readonly particles: { emitter: Phaser.GameObjects.Particles.ParticleEmitter; from: THREE.Vector3 }[] = [];
   private readonly bubbles: Phaser.GameObjects.Particles.ParticleEmitter;
 
-  constructor(scene: Phaser.Scene, opts: { view?: IsoView; drift?: boolean } = {}) {
+  /**
+   * `view` is the camera, the game's own unless given. A view of its own is composed for a 16:9
+   * screen; `frame` says how other screens show it, or else they show it at design size.
+   */
+  constructor(scene: Phaser.Scene, opts: { view?: IsoView; frame?: (s: Screen) => Zoom; drift?: boolean } = {}) {
     this.view = opts.view ?? GAME_VIEW;
     this.drift = opts.drift ?? true;
     this.world = new World3D(scene.game, { name: t().brand.stall, open: TABLE_DEFS.map((d) => d.id) });
+    if (this.view !== GAME_VIEW || opts.frame) this.world.iso.frame = opts.frame;
     this.world.iso.set(this.view);
     this.world.cooking = true;
 
