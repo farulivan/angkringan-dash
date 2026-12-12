@@ -1,0 +1,358 @@
+/**
+ * English strings. The Indonesian table in `id.ts` has the same shape, so a key missing from
+ * either one fails the type check. Food that loses its meaning in English keeps its Indonesian
+ * name in both tables (Nasi Kucing, Kopi Joss, Teh Nasgitel).
+ */
+
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+export const en = {
+  /** The language's own name, as the language switch shows it. */
+  langName: 'English',
+
+  brand: {
+    /** The game's name. */
+    name: 'Angkringan Dash',
+    /** The two lines of the title logo. */
+    logo: ['Angkringan', 'Dash'],
+    /** The angkringan Rabbit works at, painted on the cart's banner. */
+    stall: 'Sareh Dahar',
+    tagline: 'Sareh Dahar, open till late',
+  },
+
+  boot: {
+    loading: 'Lighting the charcoal…',
+    error: 'Something went wrong starting the game. Please reload the page.',
+  },
+
+  language: {
+    prompt: 'Choose your language',
+    later: 'You can change it later in Settings.',
+  },
+
+  title: {
+    pitch: (n: number) => `${n} nights to make your name.`,
+    continueClassic: (night: number, total: number) => `Continue (Night ${night} of ${total})`,
+    continueTutorial: 'Continue the tutorial',
+    continueEndless: (night: number) => `Continue (Endless · night ${night})`,
+    newRun: 'New run',
+    open: 'Open the stall',
+    howToPlay: 'How to play',
+    settings: 'Settings',
+    bestRun: (nights: string, total: number, stars: string, coins: string) => `Best run: ${nights}/${total} nights · ${stars} stars · ${coins} coins`,
+    endlessRecord: (n: number, nights: string) => `Endless record: ${nights} ${plural(n, 'night', 'nights')}`,
+    noRecords: 'Seat guests, keep moods sunny, earn coins.',
+    credits: 'Sounds: Kenney.nl (CC0)  ·  Fonts: Fredoka, Barlow (OFL)  ·  Art & music: made for Angkringan Dash',
+  },
+
+  newRun: {
+    title: 'New run',
+    classic: 'Classic',
+    classicDesc: (n: number) => `${n} nights that start gentle and slowly get busier. Retry a night as often as you like.`,
+    endless: 'Endless',
+    endlessDesc: 'Nights keep getting busier. One failed night ends the run.',
+    difficulty: 'Difficulty',
+    start: 'Start',
+  },
+
+  difficulty: {
+    relaxed: { name: 'Relaxed', desc: 'Guests are 25% more patient and goals are 15% lower.' },
+    normal: { name: 'Normal', desc: 'The angkringan the way it was meant to be.' },
+  },
+
+  settings: {
+    title: 'Settings',
+    music: 'Music',
+    sfx: 'Sound effects',
+    shake: 'Screen shake',
+    hints: 'Tutorial tips',
+    language: 'Language',
+    fullscreen: 'Fullscreen',
+    window: 'Window',
+    done: 'Done',
+  },
+
+  howTo: {
+    title: 'How to run the stall',
+    seat: 'Drag a group from the line onto a free table with enough seats (or click the group, then the table).',
+    order: 'A menu bubble means they are ready to order. Click their table to take it.',
+    cook: 'Click the stall to hand the order to Panda. When the plate is up, click the stall (or the plate) to grab it.',
+    serve: 'Click the table to serve. When the coin bubble shows, click again to collect the bill.',
+    wash: 'Carry dirty dishes to the wash station. Rabbit has two hands, so plan your trips.',
+    sunny: 'Sunny guests calm nearby tables. Seat a grumpy group beside a sunny one and they cheer up for bonus coins.',
+    grumpy: 'Grumpy guests stress the tables around them. If a group storms off, its neighbors get upset too.',
+    streak: 'Serve guests promptly (while their bubble ring is gold) to build a tip streak. Keep someone waiting and it resets.',
+    watchFor: 'Watch for:',
+    gotIt: 'Got it',
+  },
+
+  hud: {
+    night: (n: number) => `Night ${n}`,
+    nightOf: (n: number, total: number) => `Night ${n} of ${total}`,
+    tutorial: 'Tutorial',
+    guestsToCome: 'guests to come',
+    tipStreak: 'tip streak',
+    tipStreakN: (n: number) => `tip streak · ${n}`,
+    guestsLeft: (n: string) => `${n} to come`,
+    streakChip: (mult: string, n: number) => `x${mult} · tip streak ${n}`,
+  },
+
+  world: {
+    lineUp: 'LINE UP HERE',
+    washUp: 'Wash up',
+    closed: 'Closed',
+    opensNight: (n: number) => `Opens night ${n}`,
+    seatHere: (n: number) => `Seat here · ${n} ${plural(n, 'seat', 'seats')}`,
+  },
+
+  intro: {
+    goals: 'Star goals',
+    night: (n: number) => `Night ${n}`,
+    nightEndless: (n: number) => `Endless · Night ${n}`,
+    summary: (groups: number, tables: number) => `${groups} groups tonight · ${tables} tables · one star clears the night`,
+    menu: "Tonight's menu",
+    newTag: 'NEW',
+    newGuests: (name: string) => `New guests: ${name}.`,
+    firstNight: 'Drag guests to a table, then click tables, the stall and the wash station to send Rabbit there.',
+    open: 'Open the stall!',
+    tutorial: 'Tutorial',
+    tutorialDesc: 'Three guests come one at a time, and nobody is in a hurry. Follow the arrow to learn each step of a night at the stall.',
+    startTutorial: 'Start the tutorial',
+    skipTutorial: 'Skip the tutorial',
+  },
+
+  pause: {
+    title: 'Paused',
+    status: (night: string, coins: string) => `${night} · ${coins} coins so far`,
+    resume: 'Resume',
+    settings: 'Settings',
+    restart: 'Restart night',
+    quit: 'Quit to title',
+    saved: 'Your run is saved. Continue picks up at the start of this night.',
+  },
+
+  results: {
+    perfect: 'Perfect night!',
+    complete: 'Night complete!',
+    quiet: 'The angkringan goes quiet…',
+    short: 'Not quite enough…',
+    goal: (goal: string) => `/ ${goal} goal`,
+    food: 'Food',
+    tips: 'Tips',
+    streakBonus: 'Streak bonus',
+    cheerBonus: 'Cheer bonus',
+    served: 'Groups served',
+    cheered: 'Cheered up',
+    stormed: 'Stormed off',
+    bestStreak: 'Best streak',
+    choosePerk: 'Choose a perk',
+    finish: 'Finish the run',
+    seeRun: 'See your run',
+    tryAgain: 'Try again',
+    endRun: 'End run',
+    tutorialDone: 'Tutorial complete!',
+    startNight: (n: number) => `Start night ${n}`,
+  },
+
+  road: {
+    title: (n: number) => `Your ${n} nights`,
+    endless: 'Your nights so far',
+    tag: (n: number, parts: string[]) => `Night ${n}: ${parts.join(' · ')}`,
+    grumpy: 'grumpy guests arrive',
+  },
+
+  report: {
+    tonight: 'Coins tonight',
+    summary: 'Takings',
+    guests: 'Guests',
+    passed: (goal: string) => `Goal of ${goal} reached`,
+    missed: (short: string, goal: string) => `${short} short of the ${goal} goal`,
+    bestSeller: 'Best seller',
+    sold: (n: number) => `${n} sold`,
+    noSales: 'Nothing sold tonight',
+    at: (time: string, coins: string) => `${time} · ${coins} coins`,
+    stormKey: 'A group stormed off',
+    stormAt: (time: string) => `${time} · a group stormed off`,
+  },
+
+  review: {
+    delighted: ['Best night out in ages!', 'Fast, warm and friendly. Perfect.', "We'll be back tomorrow!"],
+    happy: ['Lovely food, thank you!', 'Nice and cosy here.', 'That hit the spot.'],
+    okay: ['Good food, a bit of a wait.', 'Not bad at all.', 'Busy night tonight.'],
+    weary: ['That took forever…', 'A bit quicker next time?', 'We nearly gave up.'],
+    stormed: ["We're leaving!", 'Too slow, sorry.', "Never mind, we'll eat elsewhere."],
+    dish: {
+      sate: 'The satay is perfect!',
+      jagungBakar: 'Sweet, smoky corn. Lovely!',
+      nasiKucing: 'Small rice packs, big smiles.',
+      gorengan: 'Crispy fritters, just right.',
+      rotiBakar: 'That toast was golden!',
+      bakmiGodhog: 'Warm noodle soup, so good.',
+      bakmiGoreng: 'Those fried noodles!',
+      kopiJoss: 'Charcoal coffee, what a kick!',
+    },
+  },
+
+  hints: {
+    welcome: 'Follow the arrow to serve your first guests.',
+    arrive: 'Guests are here! Drag them from the line onto a free table.',
+    grumpy: 'Grumpy guests stress the tables around them. Seat them next to sunny guests to cheer them up!',
+    sunny: 'Sunny guests calm everyone next to them, in line and at nearby tables.',
+    trait: (name: string, desc: string) => `${name}: ${desc}`,
+    order: 'A menu bubble means they want to order. Click their table.',
+    ticket: 'Got the order! Click the stall to hand it to Panda.',
+    ready: "Food's up! Click the plate (or the stall) to pick it up, then click their table.",
+    pay: 'A coin bubble means they finished eating. Click the table to collect the bill.',
+    bus: 'Dirty dishes go to the wash station. Tables must be clear before new guests sit.',
+    storm: 'When a group storms off, the tables around them get upset too. Keep an eye on the hearts!',
+    hands: 'Rabbit can only carry so much. Drop dishes at the wash station or serve what you hold.',
+    streak: 'Prompt service builds your tip streak. Serve guests while their bubble ring is still gold!',
+    chain: 'Tip: click several things in a row and Rabbit does them in order. Click a number to cancel it.',
+  },
+
+  float: {
+    goalReached: 'Goal reached!',
+    stormedOff: 'Stormed off!',
+    cheeredUp: (bonus: number) => `Cheered up! +${bonus}`,
+    handsFull: 'Hands full!',
+    tooManyTasks: 'Too many tasks!',
+    prompt: (mult: string) => `Prompt! x${mult}`,
+    streakLost: (n: number) => `Streak lost (${n})`,
+    includes: (tip: number, streak: number) => `incl. ${[tip > 0 ? `${tip} tip` : '', streak > 0 ? `${streak} streak` : ''].filter(Boolean).join(' + ')}`,
+    tableBusy: 'Table is busy',
+    clearFirst: 'Clear the table first',
+    needsSeats: (n: number) => `Needs ${n} seats`,
+  },
+
+  preview: {
+    sunny: 'Sunny: calms neighbors',
+    grumpy: 'Grumpy: stresses neighbors',
+    stressed: 'stressed by a neighbor',
+    soothed: 'soothed by a neighbor',
+    party: (n: number) => `Party of ${n}`,
+    willCheer: 'Sunny neighbors will cheer them up',
+    willStress: 'They will stress the neighbors',
+    goodSpot: 'Good spot: they will calm the grumpy table',
+    grumpyNear: 'Grumpy neighbor nearby',
+    sunnyNear: 'Nice, sunny neighbors',
+  },
+
+  /** What a click does, in the tooltip over whatever the pointer is on. */
+  verb: {
+    takeOrder: 'Take their order',
+    serve: (dish: string) => `Serve ${dish}`,
+    bill: 'Collect the bill',
+    clear: 'Clear the table',
+    wash: 'Wash the dishes',
+    handIn: 'Hand the orders to Panda',
+    pickUp: 'Pick up the plates',
+    pickUpDish: (dish: string) => `Pick up ${dish}`,
+    waitingFor: (dish: string) => `Waiting for ${dish}`,
+    drag: 'Drag to a table',
+  },
+
+  coach: {
+    serve: 'Click their table to serve',
+    bill: 'Collect the bill',
+    order: 'Take their order',
+    ticket: 'Hand the order to Panda',
+    grab: 'Grab the plate',
+    wash: 'Wash the dishes',
+    clear: 'Clear the table',
+    freeTable: 'Now click a free table',
+    drag: 'Drag them to a table',
+  },
+
+  upgrade: {
+    cleared: (n: number) => `Night ${n} cleared!`,
+    pick: 'Pick one perk for tomorrow',
+    totalCoins: (coins: string) => `${coins} coins so far`,
+    totalStars: (stars: number) => `${stars} ${plural(stars, 'star', 'stars')} so far`,
+    maxed: 'Your stall is fully upgraded!',
+    maxedSub: 'No perks left to take. Keep the charcoal burning.',
+    nextNight: 'Next night',
+    newDish: (names: string[]) => `new on the menu: ${names.join(', ')}`,
+    newGuests: (names: string[]) => `new guests: ${names.join(', ')}`,
+    newTable: 'another table opens',
+    yourPerks: 'Your perks',
+    owned: (n: number, max: number) => `You have ${n} of ${max}`,
+    fresh: 'New!',
+  },
+
+  runEnd: {
+    endlessOver: 'Endless run over',
+    won: 'Everyone loved your angkringan!',
+    lost: 'The stall closed early',
+    keptBurning: (n: number) => `You kept the charcoal burning for ${n} ${plural(n, 'night', 'nights')}.`,
+    allCleared: (n: number, relaxed: boolean) => `All ${n} nights cleared${relaxed ? ' (Relaxed)' : ''}.`,
+    cleared: (n: number, total: number) => `You cleared ${n} of ${total} nights.`,
+    ofStars: (max: number) => `of ${max} stars`,
+    coinsEarned: 'coins earned',
+    newBest: 'New personal best!',
+    chart: 'Coins per night',
+    chartAt: (n: number, coins: string, goal: string) => `Night ${n} · ${coins} coins · goal ${goal}`,
+    goalKey: 'Goal',
+    yourRun: 'Your run',
+    served: 'Groups served',
+    cheered: 'Grumpy guests cheered up',
+    stormed: 'Groups that stormed off',
+    bestStreak: 'Best tip streak',
+    perks: 'Perks',
+    playAgain: 'Play again',
+    title: 'Title',
+  },
+
+  dish: {
+    sate: 'Satay',
+    jagungBakar: 'Grilled Corn',
+    nasiKucing: 'Nasi Kucing',
+    gorengan: 'Fritters',
+    rotiBakar: 'Toast',
+    bakmiGodhog: 'Noodle Soup',
+    bakmiGoreng: 'Fried Noodles',
+    kopiJoss: 'Kopi Joss',
+  },
+
+  trait: {
+    none: { name: 'Regular', desc: '' },
+    rushed: { name: 'In a Hurry', desc: 'Runs out of patience fast and eats quickly, but tips big.' },
+    chatty: { name: 'Chatty', desc: 'Very patient, but slow to order and slow to finish. Ties up a table.' },
+    star: {
+      name: 'Celebrity',
+      desc: 'Always sunny, with double the cheer for the tables around them and double tips. If they storm off, every table gets upset.',
+    },
+    critic: { name: 'Food Critic', desc: 'Very impatient, but pays triple and tips double.' },
+  },
+
+  perk: {
+    sandals: { name: 'Bouncy Sandals', desc: 'Rabbit walks 20% faster.' },
+    tray: { name: 'Bamboo Tray', desc: 'Carry one more plate.' },
+    burner: { name: 'Extra Grill', desc: 'Panda cooks one more dish at a time.' },
+    fan: { name: 'Bamboo Fan', desc: 'Fanned charcoal burns hotter, so dishes cook 20% faster.' },
+    radio: { name: 'Old Radio', desc: 'Old songs on the radio keep every guest patient 15% longer.' },
+    tipjar: { name: 'Tip Jar', desc: 'Tips are worth 30% more.' },
+    tea: { name: 'Teh Nasgitel', desc: 'Hot, sweet and strong. Grumpy guests bother the tables around them half as much.' },
+    busker: { name: 'Street Musician', desc: 'Sunny guests spread twice the cheer.' },
+    stools: { name: 'Queue Stools', desc: 'Guests waiting in line lose patience 40% slower.' },
+    peanuts: { name: 'Free Boiled Peanuts', desc: 'Guests waiting for their food lose patience 30% slower.' },
+    bell: { name: 'Service Bell', desc: 'Taking an order or serving food restores an extra half heart.' },
+    cat: {
+      name: 'Stall Cat',
+      desc: "Everyone loves the stall's cat. Guests count as promptly served for 50% longer, and your streak can climb 4 steps higher.",
+    },
+  },
+
+  event: {
+    clear: { name: 'Clear Skies', desc: 'A calm, ordinary night at the angkringan.' },
+    drizzle: { name: 'Drizzle', desc: 'More grumpy guests, but tips are 25% bigger.' },
+    newYear: { name: "New Year's Eve", desc: '30% more guests, and more of them are sunny.' },
+    critic: { name: 'Food Critic in Town', desc: 'An impatient owl critic is coming. Serve them fast for a huge payout.' },
+    dampCharcoal: { name: 'Damp Charcoal', desc: 'The charcoal burns low, so cooking takes 25% longer tonight.' },
+    moon: { name: 'Full Moon', desc: 'Everyone feels mellow. Patience lasts 15% longer.' },
+    rush: { name: 'Rush Hour', desc: 'Guests arrive in waves with quiet spells between. Tips are 15% bigger.' },
+    tour: { name: 'Tour Bus', desc: 'Lots of big groups tonight. The goal is a bit higher.' },
+    celebrity: { name: 'Star Sighting', desc: 'A celebrity is coming. Keep them happy and every table cheers up.' },
+  },
+};
+
+export type Strings = typeof en;
