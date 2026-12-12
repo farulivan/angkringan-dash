@@ -1,0 +1,643 @@
+import type Phaser from 'phaser';
+import * as THREE from 'three';
+import { IsoCamera, M, type ScreenPoint } from './camera';
+import { GAME_VIEW, PLAN_H, passPoint } from './plan';
+import { Stage } from './stage';
+import { bambooFan, buildStall, type StallParts } from './env/stall';
+import {
+  BulbString,
+  SEAT_TOP_Y,
+  buildBananaPlant,
+  buildBecak,
+  buildBench,
+  buildCrates,
+  buildDish,
+  buildFalloff,
+  buildLampPost,
+  buildMenuBoard,
+  buildPlant,
+  buildPole,
+  buildQueueRunner,
+  buildShopfront,
+  buildTable,
+  buildWashStation,
+  buildWaterJugs,
+  type Food,
+} from './env/props';
+import { STREET_Y, buildDeck, buildStreet, buildTileFloor, lightPool } from './env/ground';
+import { nightRig, warmLight } from './lighting';
+import { Character, OUTFITS, SPECIES, seatOffset, type OutfitSpec } from './actors/character';
+import { G, Kit, batchStatic } from './geom';
+import { PAL, poolTexture, ringTexture } from './materials';
+import { BOH, QUEUE_MAT, ROOM, STALL_AT, STREET_DROP, TABLE_DEFS, WASH_AT, benches, type Seat, type Vec } from '../sim/layout';
+
+export { GAME_VIEW };
+
+/** Heights in centimetres, for setting things down and anchoring UI. */
+export const HEIGHT = {
+  ...PLAN_H,
+  /** A seated guest's root, so the torso rests on the bench. */
+  seated: seatOffset(SEAT_TOP_Y) * 100,
+  street: -STREET_DROP,
+  /** Top of a standing character's head. */
+  head: 128,
+};
+
+/** Floor height under a point: the deck inside the room, the street a step below outside it. */
+export function groundAt(x: number, y: number): number {
+  const outside = Math.max(x - ROOM.w, -x, y - ROOM.d, -y);
+  return -STREET_DROP * THREE.MathUtils.smoothstep(outside, 0, 18);
+}
+
+/** A floor point at a height, in world metres. */
+export function at(x: number, y: number, h = 0, out = new THREE.Vector3()): THREE.Vector3 {
+  return out.set(x * M, h * M, y * M);
+}
+
+const put = <T extends THREE.Object3D>(o: T, x: number, y: number, h = 0): T => {
+  o.position.set(x * M, h * M, y * M);
+  return o;
+};
+
+// ---------------------------------------------------------------------------
+// Guests' clothes
+// ---------------------------------------------------------------------------
+
+/**
+ * The sim names ten outfits; this is what each one looks like. Two are batik shirts, the way an
+ * evening crowd at a Yogyakarta angkringan dresses.
+ */
+const GUEST_OUTFITS: Record<string, OutfitSpec> = {
+  hoodie: OUTFITS.hoodie,
+  stripes: OUTFITS.stripes,
+  overalls: OUTFITS.overalls,
+  sweater: OUTFITS.batik,
+  scarf: OUTFITS.scarf,
+  dress: OUTFITS.batikSogan,
+  vest: { top: PAL.periwinkle, legs: '#6f6888', shoes: '#a88a78', extra: 'collar', trim: PAL.cream },
+  jacket: { top: '#a4b6d4', legs: '#6a6280', shoes: PAL.charcoal, extra: 'collar', trim: '#eef2f8' },
+  tee: { top: PAL.rose, legs: '#7a7392', shoes: '#a88a78' },
+  cardigan: OUTFITS.cardigan,
+};
+
+const tmpA = new THREE.Color();
+const tmpB = new THREE.Color();
+
+/** A guest's look. A shirt the same colour as the fur would read as one blob, so it swaps. */
+export function guestOutfit(animal: string, outfit: string): OutfitSpec {
+  const fur = (SPECIES[animal] ?? SPECIES.bear).fur;
+  const pick = GUEST_OUTFITS[outfit] ?? OUTFITS.hoodie;
+  tmpA.set(fur);
+  tmpB.set(pick.top);
+  const close = Math.abs(tmpA.r - tmpB.r) + Math.abs(tmpA.g - tmpB.g) + Math.abs(tmpA.b - tmpB.b) < 0.32;
+  if (!close) return pick;
+  return pick === OUTFITS.batik ? OUTFITS.stripes : OUTFITS.batik;
+}
+
+// ---------------------------------------------------------------------------
+// Actors
+// ---------------------------------------------------------------------------
+
+interface Hop {
+  from: Vec;
+  to: Vec;
+  /** Root heights at the start and end, absolute, in cm. */
+  h0: number;
+  h1: number;
+  arc: number;
+  t: number;
+  dur: number;
+  seat: Seat | null;
+  done?: () => void;
+}
+
+const turn = (from: number, to: number, k: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
+
+/** A character on the floor plan, moved in centimetres: walking a path, hopping, or seated. */
+export class Actor {
+  readonly char: Character;
+  x: number;
+  y: number;
+  /** Extra height over the ground while carried by the pointer. */
+  lift = 0;
+  face = 0;
+  /** Where to face when standing still. */
+  rest: number | null = null;
+  seat: Seat | null = null;
+  /** Height of the root this frame, absolute, in cm. */
+  z = 0;
+  paused = false;
+  /** Overrides the pose for an actor whose position is set from outside, like the hero's. */
+  walking: boolean | null = null;
+  private lastX: number;
+  private lastY: number;
+  private path: Vec[] = [];
+  private speed = 0;
+  private arrive?: () => void;
+  private hop: Hop | null = null;
+  private ring: THREE.Mesh | null = null;
+
+  constructor(char: Character, x: number, y: number) {
+    this.char = char;
+    this.x = this.lastX = x;
+    this.y = this.lastY = y;
+  }
+
+  /** Put it somewhere without walking there. */
+  place(x: number, y: number) {
+    this.x = this.lastX = x;
+    this.y = this.lastY = y;
+  }
+
+  get root() {
+    return this.char.root;
+  }
+
+  get moving() {
+    return this.path.length > 0 || this.hop !== null;
+  }
+
+  /** Walk through the points at `speed` cm/s. Standing up first if seated. */
+  walk(points: Vec[], speed: number, onArrive?: () => void) {
+    this.seat = null;
+    this.hop = null;
+    this.path = points.map((p) => ({ x: p.x, y: p.y }));
+    this.speed = speed;
+    this.arrive = onArrive;
+    this.char.cadence = THREE.MathUtils.clamp(speed / 150, 1, 3);
+  }
+
+  /** Jump to a floor point (or onto a seat) in a short arc. */
+  hopTo(to: Vec, opts: { dur: number; arc: number; seat?: Seat }, done?: () => void) {
+    this.path = [];
+    this.arrive = undefined;
+    const seat = opts.seat ?? null;
+    this.hop = {
+      from: { x: this.x, y: this.y },
+      to: { x: to.x, y: to.y },
+      h0: this.z,
+      h1: seat ? HEIGHT.seated : groundAt(to.x, to.y),
+      arc: opts.arc,
+      t: 0,
+      dur: opts.dur,
+      seat,
+      done,
+    };
+    this.seat = null;
+    this.lift = 0;
+  }
+
+  /** Stop where it is and stand. */
+  halt() {
+    this.path = [];
+    this.hop = null;
+    this.arrive = undefined;
+  }
+
+  /** A soft ring on the floor round the feet: selected, or being carried. */
+  setRing(color: THREE.ColorRepresentation | null) {
+    if (color === null) {
+      if (this.ring) this.ring.visible = false;
+      return;
+    }
+    if (!this.ring) {
+      this.ring = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.9, 0.9),
+        new THREE.MeshBasicMaterial({ map: ringTexture(), transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }),
+      );
+      this.ring.rotation.x = -Math.PI / 2;
+      this.ring.renderOrder = 2;
+      this.char.root.add(this.ring);
+    }
+    this.ring.visible = true;
+    (this.ring.material as THREE.MeshBasicMaterial).color.set(color);
+  }
+
+  update(dt: number, now: number) {
+    if (!this.paused && this.hop) {
+      const h = this.hop;
+      h.t = Math.min(1, h.t + dt / h.dur);
+      const k = THREE.MathUtils.smootherstep(h.t, 0, 1);
+      this.x = h.from.x + (h.to.x - h.from.x) * k;
+      this.y = h.from.y + (h.to.y - h.from.y) * k;
+      this.z = h.h0 + (h.h1 - h.h0) * k + Math.sin(Math.PI * h.t) * h.arc;
+      if (h.t >= 1) {
+        this.hop = null;
+        this.seat = h.seat;
+        h.done?.();
+      }
+    } else if (!this.paused && this.path.length) {
+      let budget = this.speed * dt;
+      while (budget > 0 && this.path.length) {
+        const p = this.path[0];
+        const ex = p.x - this.x;
+        const ey = p.y - this.y;
+        const d = Math.hypot(ex, ey);
+        if (d <= budget) {
+          this.x = p.x;
+          this.y = p.y;
+          this.path.shift();
+          budget -= d;
+        } else {
+          this.x += (ex / d) * budget;
+          this.y += (ey / d) * budget;
+          budget = 0;
+        }
+      }
+      if (!this.path.length) {
+        const cb = this.arrive;
+        this.arrive = undefined;
+        cb?.();
+      }
+    }
+    if (!this.hop) this.z = this.seat ? HEIGHT.seated : groundAt(this.x, this.y) + this.lift;
+
+    // Face where it's going; at rest, face the seat's way or whatever it's attending to.
+    const dx = this.x - this.lastX;
+    const dy = this.y - this.lastY;
+    this.lastX = this.x;
+    this.lastY = this.y;
+    const target = Math.hypot(dx, dy) > 0.05 ? Math.atan2(dx, dy) : this.seat ? this.seat.face : this.rest;
+    if (target !== null) this.face = turn(this.face, target, Math.min(1, dt * 14));
+
+    const c = this.char;
+    c.pose = this.seat && !this.hop ? 'sit' : (this.walking ?? this.path.length > 0) ? 'walk' : 'stand';
+    put(c.root, this.x, this.y, this.z);
+    c.root.rotation.y = this.face;
+    // The shadow stays on the ground under a hop or a carried guest, and shrinks with height.
+    const above = this.z - groundAt(this.x, this.y);
+    c.shadow.position.y = 0.005 - Math.max(0, above) * M;
+    c.shadow.scale.setScalar(1 - Math.min(0.4, Math.max(0, above) / 150));
+    if (this.ring) this.ring.position.y = 0.008 - Math.max(0, above) * M;
+    c.update(dt, now);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The world
+// ---------------------------------------------------------------------------
+
+export interface WorldOptions {
+  /** The cart banner's second line. */
+  name: string;
+  /** Tables open tonight. The others have their benches stacked on top. */
+  open: number[];
+  /** Drizzle: a cooler, damper night. */
+  rain?: boolean;
+  /** Full moon: a brighter key light. */
+  moon?: boolean;
+  /** Damp charcoal: the coals sputter. */
+  flicker?: boolean;
+}
+
+export interface TableHandle {
+  id: number;
+  open: boolean;
+  /** Table and benches, for the hover outline. */
+  object: THREE.Object3D;
+  /** A ring on the floor round the table, lit while it can take the group being placed. */
+  ring: THREE.Mesh;
+  /** A mood glow on the floor under the table. */
+  aura: THREE.Mesh;
+}
+
+function floorDecal(size: number, map: THREE.Texture, blending: THREE.Blending = THREE.NormalBlending): THREE.Mesh {
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(size, size),
+    new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0, depthWrite: false, blending, polygonOffset: true, polygonOffsetFactor: -2 }),
+  );
+  m.rotation.x = -Math.PI / 2;
+  m.renderOrder = 1;
+  return m;
+}
+
+/**
+ * The 3D stall the game is played in: the cart, the dining area, the line on the street, and the
+ * people. The shift scene drives it from the sim; this only builds things and animates them.
+ */
+export class World3D {
+  readonly scene = new THREE.Scene();
+  readonly iso = new IsoCamera(GAME_VIEW);
+  readonly stage: Stage;
+  readonly stall: StallParts;
+  readonly cook: Character;
+  readonly hero: Actor;
+  readonly tables: TableHandle[] = [];
+  readonly wash: THREE.Object3D;
+  /** Kettle spouts and the grill, where steam and smoke rise, in world metres. */
+  readonly steamFrom: THREE.Vector3[];
+  readonly smokeFrom: THREE.Vector3[];
+  /** Panda works the grill harder while anything is cooking. */
+  cooking = false;
+  /** Runs at the end of each 3D frame, after the characters have moved. */
+  onFrame?: (dt: number, now: number) => void;
+  private readonly actors = new Set<Actor>();
+  private readonly strings: BulbString[] = [];
+  private readonly heroRing: THREE.Mesh;
+  private readonly coals: THREE.PointLight;
+  private readonly coalBase: number;
+  private readonly flicker: boolean;
+  private readonly baseTarget: { x: number; y: number };
+  private shakeLeft = 0;
+  private shakeAmp = 0;
+  /** Honey rings on the floor round the cart and the wash station, lit while one is hovered. */
+  private readonly spots: Record<'kitchen' | 'tub', THREE.Mesh>;
+  private lit: 'kitchen' | 'tub' | null = null;
+
+  constructor(game: Phaser.Game, opts: WorldOptions) {
+    this.stage = Stage.get(game);
+    const scene = this.scene;
+    const center = new THREE.Vector3(4.4, 0, 4.9);
+    const rig = nightRig(scene, this.stage.renderer, center, this.stage.quality);
+    if (opts.rain) {
+      rig.hemi.color.set('#b4b8ea');
+      rig.hemi.intensity *= 0.92;
+      scene.fog = new THREE.Fog('#454a6e', 30, 58);
+    }
+    if (opts.moon) rig.moon.intensity *= 1.45;
+    this.baseTarget = { ...GAME_VIEW.target };
+    const statics = new THREE.Group();
+
+    const falloff = buildFalloff(15);
+    falloff.position.set(center.x, STREET_Y + 0.01, center.z);
+    scene.add(buildStreet(), falloff, buildDeck(ROOM.w * M, ROOM.d * M));
+    statics.add(buildTileFloor(BOH.w * M, ROOM.d * M));
+
+    // Kampung shops across the street behind both back edges fill the top of the frame.
+    const shops: [number, number, string, string][] = [[1.6, 3.3, '#6f8590', PAL.rose], [4.6, 3.8, '#86728d', PAL.sage], [7.5, 3.1, '#6e7a9a', PAL.butter]];
+    shops.forEach(([x, h, wall, trim], i) => {
+      const s = buildShopfront(2.7, h, wall, trim, i);
+      s.position.set(x, STREET_Y, -1.1);
+      statics.add(s);
+    });
+    ([[1.4, 3.6, '#7a7a96', PAL.peach], [4.2, 3.2, '#6c8288', PAL.lilac]] as const).forEach(([z, h, wall, trim], i) => {
+      const s = buildShopfront(2.6, h, wall, trim, i + 1);
+      s.position.set(-1.1, STREET_Y, z);
+      s.rotation.y = Math.PI / 2;
+      statics.add(s);
+    });
+
+    // The angkringan cart on the back-left wall, its counter facing the dining area.
+    this.stall = buildStall('Angkringan', opts.name);
+    put(this.stall.group, STALL_AT.x, STALL_AT.y);
+    scene.add(this.stall.group);
+    const [petromaxAt, coalsAt] = this.stall.lamps.map((p) => p.clone().add(this.stall.group.position));
+    warmLight(rig, scene, petromaxAt.clone().add(new THREE.Vector3(0.3, -0.3, 0)), '#ffe6c4', 5, 6.5);
+    this.coals = warmLight(rig, scene, coalsAt, '#ffc49c', 1.3, 4);
+    this.coalBase = this.coals.intensity;
+    this.flicker = !!opts.flicker;
+    const counterPool = lightPool('#ffd0a8', 2.4, 0.28);
+    put(counterPool, STALL_AT.x + 120, STALL_AT.y + 20);
+    scene.add(counterPool);
+    // The vendor: Panda in a lurik shirt behind the grill, fanning the charcoal.
+    this.cook = new Character({ species: 'panda', outfit: OUTFITS.cook });
+    this.cook.root.position.copy(this.stall.cookSpot).add(this.stall.group.position);
+    this.cook.root.rotation.y = Math.PI / 2;
+    this.cook.grip(bambooFan());
+    scene.add(this.cook.root);
+
+    // The cart's footprint is too big to outline cleanly, so hovering it lights a ring on the
+    // floor instead; the wash station gets one too, to match.
+    this.spots = { kitchen: floorDecal(3.4, ringTexture()), tub: floorDecal(2.6, ringTexture()) };
+    put(this.spots.kitchen, STALL_AT.x + 30, STALL_AT.y + 10, 0.7);
+    put(this.spots.tub, WASH_AT.x + 25, WASH_AT.y, 0.7);
+    for (const m of Object.values(this.spots)) {
+      (m.material as THREE.MeshBasicMaterial).color.set('#ffd27a');
+      m.visible = false;
+      scene.add(m);
+    }
+
+    // The washing-up corner by the cart's back end, on the staff tiles. Storage fills the corner.
+    this.wash = put(buildWashStation(), WASH_AT.x, WASH_AT.y);
+    scene.add(this.wash);
+    warmLight(rig, scene, at(WASH_AT.x + 85, WASH_AT.y + 20, 190), '#e6ecff', 2.2, 3.5);
+    const crates = put(buildCrates(), 50, 70);
+    crates.rotation.y = 0.25;
+    const crates2 = put(buildCrates(), 55, 215);
+    crates2.rotation.y = -0.15;
+    const jugs = put(buildWaterJugs(), 175, 34);
+    jugs.rotation.y = Math.PI / 2;
+    statics.add(crates, crates2, jugs);
+
+    // A becak parked on the street past the front-right edge, where nothing is ever clicked.
+    const becak = put(buildBecak(), 1060, 560, STREET_Y * 100);
+    becak.rotation.y = 0.15;
+    statics.add(becak);
+    const banana = put(buildBananaPlant(1), 845, 160);
+    banana.rotation.y = 0.4;
+    statics.add(banana, put(buildPlant(1.05), 300, 34));
+
+    // Tables, each batched on its own so the one under the pointer can be outlined. A table that
+    // isn't open tonight has its benches stacked upside down on top, the way a stall closes a table.
+    const onTable = HEIGHT.tableTop;
+    for (const def of TABLE_DEFS) {
+      const open = opts.open.includes(def.id);
+      const group = new THREE.Group();
+      group.add(put(buildTable(def.size * M), def.x, def.y));
+      for (const b of benches(def.id)) {
+        const bench = buildBench(def.seats / 2);
+        if (open) {
+          put(bench, b.x, b.y);
+          bench.rotation.y = b.alongX ? 0 : Math.PI / 2;
+        } else {
+          const off = (b.alongX ? -1 : 1) * def.size * 0.16;
+          put(bench, def.x + (b.alongX ? 0 : off), def.y + (b.alongX ? off : 0), onTable + 47);
+          bench.rotation.set(Math.PI, b.alongX ? 0 : Math.PI / 2, 0);
+        }
+        group.add(bench);
+      }
+      const object = batchStatic(group);
+      scene.add(object);
+      const ring = floorDecal((def.size + 150) * M, ringTexture());
+      put(ring, def.x - 20, def.y - 20, 0.6);
+      const aura = floorDecal((def.size + 190) * M, poolTexture());
+      put(aura, def.x - 20, def.y - 20, 0.4);
+      scene.add(ring, aura);
+      this.tables.push({ id: def.id, open, object, ring, aura });
+      if (open) {
+        // A warm pool over each open table, the light of the bulb strings overhead.
+        warmLight(rig, scene, at(def.x, def.y, 230), '#ffd6b0', 1.6, 4);
+        scene.add(put(lightPool('#ffd6b0', 1.3, 0.14), def.x, def.y, 1.2));
+      }
+    }
+
+    // The line: a woven mat on the street outside the front-left edge, the menu board at its end.
+    statics.add(put(buildQueueRunner(QUEUE_MAT.length * M, QUEUE_MAT.width * M), QUEUE_MAT.x, QUEUE_MAT.y, STREET_Y * 100));
+    const board = put(buildMenuBoard(), QUEUE_MAT.x - 60, QUEUE_MAT.y - 85, STREET_Y * 100);
+    board.rotation.y = Math.PI / 4;
+    statics.add(board);
+
+    // A petromax on a bamboo pole by the entrance, and strings of bulbs on bamboo poles at three
+    // corners. None runs along the back-left wall: it would hang in front of the cart's banner.
+    const lamp = buildLampPost();
+    put(lamp.group, -40, ROOM.d + 40, STREET_Y * 100);
+    lamp.group.rotation.y = -Math.PI / 4;
+    lamp.group.updateMatrixWorld(true);
+    statics.add(lamp.group);
+    warmLight(rig, scene, lamp.group.localToWorld(lamp.light.clone()).add(new THREE.Vector3(0, 0.1, 0)), '#ffe2bf', 6, 7);
+    const poleH = 4.3;
+    const corners: [number, number][] = [[12, 12], [ROOM.w - 12, 12], [12, ROOM.d - 12]];
+    for (const [x, y] of corners) statics.add(put(buildPole(poleH), x, y));
+    const top = (x: number, y: number) => new THREE.Vector3(x * M, poleH - 0.1, y * M);
+    this.strings.push(
+      new BulbString(top(12, 12), top(ROOM.w - 12, 12), 0.4, 0.6, 0),
+      new BulbString(top(12, ROOM.d - 12), top(ROOM.w - 12, 12), 0.75, 0.62, 3),
+    );
+    for (const s of this.strings) scene.add(s.group);
+
+    // Rabbit, the player, with a soft ring underfoot so the eye finds them first.
+    const rabbit = new Character({ species: 'rabbit', outfit: OUTFITS.hero, hat: 'headband' });
+    this.heroRing = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.95, 0.95),
+      new THREE.MeshBasicMaterial({ map: ringTexture(), color: '#fff0e6', transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }),
+    );
+    this.heroRing.rotation.x = -Math.PI / 2;
+    this.heroRing.position.y = 0.006;
+    this.heroRing.renderOrder = 2;
+    rabbit.root.add(this.heroRing);
+    scene.add(rabbit.root);
+    this.hero = new Actor(rabbit, 0, 0);
+
+    scene.add(batchStatic(statics));
+    this.steamFrom = this.stall.steam.map((p) => p.clone().add(this.stall.group.position));
+    this.smokeFrom = this.stall.smoke.map((p) => p.clone().add(this.stall.group.position));
+
+    this.stage.show({ scene, camera: this.iso.camera, update: (dt, now) => this.update(dt, now) });
+  }
+
+  /** Where a ready plate waits on the pass, in floor cm (h is the counter top). */
+  passPoint(i: number): { x: number; y: number; h: number } {
+    return passPoint(i);
+  }
+
+  /** A guest, standing at a floor point. */
+  addGuest(animal: string, outfit: string, x: number, y: number): Actor {
+    const c = new Character({ species: SPECIES[animal] ? animal : 'bear', outfit: guestOutfit(animal, outfit) });
+    const a = new Actor(c, x, y);
+    this.scene.add(c.root);
+    this.actors.add(a);
+    a.update(0, performance.now());
+    return a;
+  }
+
+  removeActor(a: Actor) {
+    this.actors.delete(a);
+    a.root.removeFromParent();
+    disposeGeometry(a.root);
+  }
+
+  /** A dish or leftovers, added to the scene at the origin. */
+  dish(food: Food): THREE.Group {
+    const d = buildDish(food);
+    this.scene.add(d);
+    return d;
+  }
+
+  /** A round enamel tray, for carrying more than two plates at once. */
+  tray(): THREE.Group {
+    const k = new Kit();
+    k.add('gloss', G.cyl(0.2, 0.185, 0.016, 40), PAL.porcelain, { y: 0.008 });
+    k.add('gloss', G.torus(0.2, 0.012, Math.PI * 2, 8, 48), PAL.periwinkle, { y: 0.017, rx: Math.PI / 2 });
+    const g = k.build();
+    this.scene.add(g);
+    return g;
+  }
+
+  /** Take something out of the world for good. */
+  drop(o: THREE.Object3D) {
+    o.removeFromParent();
+    disposeGeometry(o);
+  }
+
+  project(x: number, y: number, h = 0, out?: ScreenPoint): ScreenPoint {
+    return this.iso.project(x, y, h, out);
+  }
+
+  /** Outline these objects (the hover highlight). An empty list clears it. */
+  outline(objects: THREE.Object3D[]) {
+    const fx = this.stage.postFx;
+    if (!fx) return;
+    const meshes: THREE.Object3D[] = [];
+    for (const o of objects) o.traverse((m) => (m as THREE.Mesh).isMesh && m.visible && meshes.push(m));
+    fx.outline.selection.set(meshes);
+  }
+
+  /** Light the floor ring round the cart or the wash station; null puts both out. */
+  highlight(which: 'kitchen' | 'tub' | null) {
+    this.lit = which;
+  }
+
+  shake(ms: number, intensity: number) {
+    this.shakeLeft = ms / 1000;
+    this.shakeAmp = intensity * 900;
+  }
+
+  setPaused(p: boolean) {
+    for (const a of this.actors) a.paused = p;
+    this.hero.paused = p;
+  }
+
+  private update(dt: number, now: number) {
+    for (const s of this.strings) s.update(now);
+    this.stall.update(now);
+    this.cook.fanning = this.cooking;
+    this.cook.update(dt, now);
+    if (this.cooking) this.cook.body.position.y += Math.abs(Math.sin(now / 420)) * 0.012;
+    for (const a of this.actors) a.update(dt, now);
+    this.hero.update(dt, now);
+    (this.heroRing.material as THREE.MeshBasicMaterial).opacity = 0.62 + Math.sin(now / 420) * 0.12;
+    for (const [key, m] of Object.entries(this.spots)) {
+      const mat = m.material as THREE.MeshBasicMaterial;
+      mat.opacity += ((this.lit === key ? 0.75 : 0) - mat.opacity) * Math.min(1, dt * 14);
+      m.visible = mat.opacity > 0.01;
+    }
+
+    // Damp charcoal sputters: the coal light dips now and then.
+    if (this.flicker) {
+      const t = now / 1000;
+      const dip = Math.max(0, Math.sin(t * 2.3) * Math.sin(t * 7.1 + 1.3)) * 0.85;
+      this.coals.intensity = this.coalBase * (1 - dip) * (0.9 + Math.random() * 0.1);
+    } else {
+      this.coals.intensity = this.coalBase * (this.cooking ? 1.25 : 1);
+    }
+
+    if (this.shakeLeft > 0) {
+      this.shakeLeft -= dt;
+      const a = this.shakeLeft > 0 ? this.shakeAmp : 0;
+      this.iso.set({ target: { x: this.baseTarget.x + (Math.random() - 0.5) * a, y: this.baseTarget.y + (Math.random() - 0.5) * a } });
+    }
+    this.onFrame?.(dt, now);
+  }
+
+  /** Stop drawing and free the GPU memory this world used. */
+  dispose() {
+    this.stage.clear();
+    disposeTree(this.scene);
+    this.scene.environment?.dispose();
+  }
+}
+
+/**
+ * Free the geometry under a node. Materials are left alone: characters and dishes share them,
+ * and freeing one in use would make the renderer recompile its shader mid-shift.
+ */
+function disposeGeometry(root: THREE.Object3D) {
+  root.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+}
+
+/**
+ * Free the geometries, materials and textures under a node, except the materials every world
+ * shares (marked `userData.shared`), which stay compiled for the next screen's world.
+ */
+function disposeTree(root: THREE.Object3D) {
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    m.geometry?.dispose();
+    const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
+    for (const mat of mats) {
+      if (mat.userData.shared) continue;
+      for (const v of Object.values(mat)) if (v instanceof THREE.Texture) v.dispose();
+      mat.dispose();
+    }
+  });
+}
