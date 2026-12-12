@@ -12,6 +12,7 @@ A cozy time-management game set at an angkringan, the Javanese street stall that
 - **Roguelite nights.** Pick one of three perks after each night (12 perks, some stack). From night 3 every night rolls an event, with the harder ones held back until later in a run: Drizzle, Full Moon, Damp Charcoal, New Year's Eve, Star Sighting, Rush Hour, Tour Bus, Food Critic, or a calm Clear Skies.
 - **Stars.** One star clears a night, three stars takes real skill.
 - **A long, gentle climb.** A classic run is 15 nights, after a short tutorial that new players get first. The early nights are small and forgiving, and each night adds a little: another table, a new dish, grumpy guests, then guests with a personality. You can retry a night as often as you like. Endless starts at night 1 and keeps getting busier until you fail a night. Both come in Relaxed and Normal.
+- **Phones and tablets.** The stall fills the screen whatever its shape. On a phone the HUD, tips and menus are drawn bigger, and the pause and sound buttons are easier to hit. Added to the home screen, it opens without the browser's bars, and on Android fullscreen and sideways.
 - **Two languages.** The game asks for English or Bahasa Indonesia on first launch, and Settings switches between them at any time, even mid-night. Food that loses its meaning in English keeps its Indonesian name in both (Nasi Kucing, Kopi Joss, Teh Nasgitel).
 - **Quality of life.** A tutorial that walks you through every step, a tooltip that says what a click will do, a task queue you can cancel by clicking its number, auto-pause when the window loses focus, a run that saves at the start and end of every night, and settings for language, music, sound, screen shake and hints.
 
@@ -23,7 +24,7 @@ A cozy time-management game set at an angkringan, the Javanese street stall that
 4. Click the table to serve. Coin bubble: click again to get paid.
 5. Carry dirty dishes to the wash station. Rabbit has two hands.
 
-You can queue up to six clicks. The numbered markers show the order, and clicking a number cancels that task.
+On a phone or tablet, tap wherever these steps say click. You can queue up to six clicks. The numbered markers show the order, and clicking a number cancels that task.
 
 | Key | Action |
 | --- | --- |
@@ -106,6 +107,7 @@ src/
     i18n/              English and Indonesian strings, and the live language switch.
     hud.ts, fx.ts      Top bar, hint banner, floating text, coins, particles.
     ui.ts, overlays.ts Buttons, sliders, panels; settings and how-to-play dialogs.
+    size.ts, screen.ts The design frame, what the screen shows around it, and UI pinned to its edges.
     theme.ts           Resolution, palette, font stack and draw depths.
     audio.ts           Sound effect volumes and pitch variation.
     music.ts           Background music, generated live with WebAudio.
@@ -120,7 +122,7 @@ src/
     portraits.ts       Guests' 3D heads rendered to textures, for the tags over waiting plates.
     actors/, env/      Characters and props built from rounded shapes in code.
 tests/shift.test.ts    Rules tests and the bot balance report.
-tests/iso-ux.test.ts   Layout checks for the diagonal camera: click sizes, HUD clearance, overlaps.
+tests/iso-ux.test.ts   Layout checks for the diagonal camera: click sizes, HUD clearance on phone, tablet and laptop screens, overlaps.
 tests/ui-consistency.test.ts  Screens take every colour and font from the UI kit.
 ```
 

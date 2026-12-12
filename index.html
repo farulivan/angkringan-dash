@@ -12,6 +12,13 @@
     <meta name="twitter:card" content="summary_large_image" />
     <title>Angkringan Dash</title>
     <link rel="icon" type="image/svg+xml" href="assets/art/ui/logo.svg" />
+    <!-- Added to a phone's home screen, the game opens without browser bars (fullscreen and sideways on Android). -->
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Angkringan Dash" />
     <style>
       /* The loading and rotate messages show before the game's code, so their font is declared here. */
       @font-face {
@@ -19,6 +26,13 @@
         src: url('assets/fonts/Barlow-SemiBold.ttf') format('truetype');
         font-weight: 600;
         font-display: swap;
+      }
+      /* Notches and rounded corners, read by src/view/screen.ts to keep the HUD clear of them. */
+      :root {
+        --safe-left: env(safe-area-inset-left, 0px);
+        --safe-right: env(safe-area-inset-right, 0px);
+        --safe-top: env(safe-area-inset-top, 0px);
+        --safe-bottom: env(safe-area-inset-bottom, 0px);
       }
       html,
       body {
@@ -30,10 +44,13 @@
         user-select: none;
         -webkit-user-select: none;
         -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
       }
+      /* Sized by the viewport itself instead of a chain of percentage heights, so the game follows
+         the visible area as a phone browser's bars come and go. */
       #game {
-        width: 100%;
-        height: 100%;
+        position: fixed;
+        inset: 0;
       }
       #loading,
       #rotate {
@@ -108,7 +125,8 @@
         transform: translateY(4px);
         box-shadow: 0 2px 0 #c58a2f, 0 2px 0 3px #4a3b5c;
       }
-      @media (orientation: portrait) and (max-width: 900px) {
+      /* Phones and tablets play sideways. */
+      @media (orientation: portrait) and (max-width: 900px), (orientation: portrait) and (pointer: coarse) {
         #rotate {
           display: grid;
         }
@@ -117,7 +135,7 @@
   </head>
   <body>
     <div id="loading"><div class="coal"></div><span id="loading-text">Lighting the charcoal…</span></div>
-    <div id="rotate"><div class="coal"></div><span id="rotate-text">Turn your phone sideways to play</span></div>
+    <div id="rotate"><div class="coal"></div><span id="rotate-text">Turn your screen sideways to play</span></div>
     <div id="game"></div>
     <noscript><p style="color:#fff8ee;font:20px Barlow,sans-serif;text-align:center;margin-top:40vh">Angkringan Dash needs JavaScript to run.<br />Angkringan Dash membutuhkan JavaScript untuk berjalan.</p></noscript>
     <script>
@@ -148,7 +166,7 @@
         if (!id) return;
         document.documentElement.lang = 'id';
         document.getElementById('loading-text').textContent = 'Menyalakan arang…';
-        document.getElementById('rotate-text').textContent = 'Putar ponselmu ke posisi mendatar untuk bermain';
+        document.getElementById('rotate-text').textContent = 'Putar layarmu ke posisi mendatar untuk bermain';
       })();
     </script>
     <script type="module" src="/src/main.ts"></script>

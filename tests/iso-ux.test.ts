@@ -4,12 +4,12 @@ import { rayPick, screenRect, snapPick, type Rect } from '../src/view3d/picking'
 import {
   GAME_VIEW,
   GROUP_UI,
-  HUD_RECTS,
   PLAN_H,
   SEAT_TOP_Y,
   colliders,
   groupUiRect,
   hitKey,
+  hudLayout,
   inHud,
   passPoint,
   pickRules,
@@ -17,7 +17,7 @@ import {
   type PickState,
 } from '../src/view3d/plan';
 import { KITCHEN_SPOT, QUEUE_SPOTS, STALL_AT, TABLE_DEFS, TUB_SPOT, WASH_AT, clusterOffsets, seats, tableSpot } from '../src/sim/layout';
-import { H, W } from '../src/view/size';
+import { H, W, setScreen, type Screen } from '../src/view/size';
 
 /**
  * Layout checks for the diagonal camera, run without WebGL: the game camera projects every click
@@ -30,6 +30,27 @@ const SEATED_Z = (SEAT_TOP_Y - 0.26) * 100;
 const STREET_Z = -16;
 /** 44 CSS px on a 375 px tall phone in landscape, in game pixels. */
 const MIN_TARGET = 130;
+
+/** The game's screen for a viewport of this many CSS pixels, as Phaser's EXPAND mode sizes it. */
+function screenFor(cssW: number, cssH: number, inset = { left: 0, right: 0, top: 0, bottom: 0 }): Screen {
+  const wide = cssW / cssH > W / H;
+  const w = wide ? (cssW / cssH) * H : W;
+  const h = wide ? H : (cssH / cssW) * W;
+  const css = cssH / h;
+  const px = (v: number) => v / css;
+  return { w, h, ox: (w - W) / 2, oy: (h - H) / 2, css, inset: { left: px(inset.left), right: px(inset.right), top: px(inset.top), bottom: px(inset.bottom) } };
+}
+
+/** Screens the HUD must fit: a laptop, a long phone with a notch, a 16:9 phone, tablets. */
+const SCREENS: Record<string, Screen> = {
+  laptop: screenFor(1440, 810),
+  phone: screenFor(915, 412),
+  notchedPhone: screenFor(852, 393, { left: 59, right: 59, top: 0, bottom: 21 }),
+  phone169: screenFor(667, 375),
+  ipad: screenFor(1180, 820),
+  ipad43: screenFor(1024, 768),
+};
+const HUDS = Object.entries(SCREENS).map(([name, s]) => ({ name, ...hudLayout(s) }));
 
 /** Every table taken, four groups of four in line, five plates up on the pass. */
 function fullHouse(): PickState {
@@ -56,11 +77,49 @@ const overlaps = (a: Rect, b: Rect) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1
 const p = (x: number, y: number, h: number) => iso.project(x, y, h);
 
 describe('iso layout', () => {
-  it('keeps everything clickable out from under the HUD cards', () => {
+  it('keeps everything clickable out from under the HUD cards, on every screen', () => {
     const { parts } = colliders(fullHouse());
     for (const part of parts) {
       const r = screenRect(iso, part);
-      for (const hud of HUD_RECTS) expect(overlaps(r, hud), `${hitKey(part.target)} under the HUD`).toBe(false);
+      for (const hud of HUDS) for (const rect of hud.rects) expect(overlaps(r, rect), `${hitKey(part.target)} under the HUD on ${hud.name}`).toBe(false);
+    }
+  });
+
+  it('draws the HUD larger on phones and at design size elsewhere', () => {
+    const scale = Object.fromEntries(HUDS.map((h) => [h.name, h.scale]));
+    expect(scale.laptop).toBe(1);
+    expect(scale.ipad).toBe(1);
+    for (const phone of ['phone', 'notchedPhone', 'phone169']) expect(scale[phone], phone).toBeGreaterThan(1.25);
+  });
+
+  it('keeps the HUD cards on screen, clear of notches and of each other', () => {
+    for (const [name, s] of Object.entries(SCREENS)) {
+      const [left, right] = hudLayout(s).rects;
+      expect(left.x0, name).toBeGreaterThanOrEqual(-s.ox + s.inset.left);
+      expect(right.x1, name).toBeLessThanOrEqual(W + s.ox - s.inset.right);
+      expect(left.y0, name).toBeGreaterThanOrEqual(-s.oy + s.inset.top);
+      expect(right.x0 - left.x1, name).toBeGreaterThan(100);
+    }
+  });
+
+  it('projects the design frame the same on any screen shape, and unprojects back to the floor', () => {
+    const points: [number, number, number][] = [[GAME_VIEW.target.x, GAME_VIEW.target.y, 0], [STALL_AT.x, STALL_AT.y, 90], ...TABLE_DEFS.map((d): [number, number, number] => [d.x, d.y, PLAN_H.tableTop])];
+    const cam = new IsoCamera(GAME_VIEW);
+    const before = points.map(([x, y, h]) => ({ ...cam.project(x, y, h) }));
+    try {
+      for (const [name, s] of Object.entries(SCREENS)) {
+        setScreen(s.w, s.h, s.css, s.inset);
+        points.forEach(([x, y, h], i) => {
+          const at = cam.project(x, y, h);
+          expect(at.x, name).toBeCloseTo(before[i].x, 6);
+          expect(at.y, name).toBeCloseTo(before[i].y, 6);
+          const floor = cam.unproject(at.x, at.y, h)!;
+          expect(floor.x, name).toBeCloseTo(x, 3);
+          expect(floor.y, name).toBeCloseTo(y, 3);
+        });
+      }
+    } finally {
+      setScreen(W, H, 1, { left: 0, right: 0, top: 0, bottom: 0 });
     }
   });
 
@@ -135,7 +194,7 @@ describe('iso layout', () => {
       rects.push(groupUiRect(a.x, a.y, false));
     }
     rects.forEach((r, i) => {
-      for (const hud of HUD_RECTS) expect(overlaps(r, hud), `group UI ${i} under the HUD`).toBe(false);
+      for (const hud of HUDS) for (const rect of hud.rects) expect(overlaps(r, rect), `group UI ${i} under the HUD on ${hud.name}`).toBe(false);
       rects.forEach((o, j) => {
         if (j > i) expect(overlaps(r, o), `group UI ${i} and ${j}`).toBe(false);
       });

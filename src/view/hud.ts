@@ -1,17 +1,21 @@
 import Phaser from 'phaser';
-import { DEPTH, label, title } from './theme';
+import { DEPTH, W, label, title } from './theme';
 import { Meter, card, chip, fitImage, iconButton, tipCard, type Chip, type TipCard } from './ui';
 import { settings, updateSettings } from './settings';
 import { bindLang, num, resolve, t, type Text } from './i18n';
 import { TRAITS, type Trait } from '../sim/content';
 import type { Run } from '../sim/run';
 import type { ShiftSim } from '../sim/shift';
+import { HUD_BOX, hudLayout } from '../view3d/plan';
+import { onResize } from './screen';
+import { safe, uiScale } from './size';
 
 /**
- * Two paper plates in the top corners, inside `HUD_RECTS` (view3d/plan.ts):
+ * Two paper plates pinned to the top corners, inside `hudLayout` (view3d/plan.ts):
  * left, the money plate: coins, the goal meter with its stars, the tip streak and the next star;
  * right, the night plate: which night with sound and pause beside it, then its event and the
- * guests still to come.
+ * guests still to come. Each plate is laid out at design size in a 16:9 frame, then its
+ * container moves it to its corner and scales it up on a phone.
  */
 const PLATE = { w: 488, h: 96, y: 66, left: 268, right: 1652 };
 const ROW1 = 44;
@@ -34,7 +38,8 @@ export class Hud {
   private shown = 0;
   private thresholds: [number, number, number];
   private max: number;
-  private objects: Phaser.GameObjects.GameObject[] = [];
+  private left: Phaser.GameObjects.Container;
+  private right: Phaser.GameObjects.Container;
 
   constructor(
     private scene: Phaser.Scene,
@@ -48,26 +53,31 @@ export class Hud {
     const L = PLATE.left - PLATE.w / 2 + 22;
     const R = PLATE.right - PLATE.w / 2 + 22;
 
-    // Left: the money plate.
-    card(scene, PLATE.left, PLATE.y, PLATE.w, PLATE.h, 'world').setDepth(d);
-    this.coinIcon = fitImage(scene.add.image(L + 18, ROW1, 'coin'), 34).setDepth(d + 1);
-    this.coinsText = title(scene, L + 44, ROW1, '0', 34, { align: 'left' }).setDepth(d);
+    // Left: the money plate. Children draw in the order they're added.
+    this.left = scene.add.container(0, 0).setDepth(d);
+    this.left.add(card(scene, PLATE.left, PLATE.y, PLATE.w, PLATE.h, 'world'));
+    this.coinIcon = fitImage(scene.add.image(L + 18, ROW1, 'coin'), 34);
+    this.coinsText = title(scene, L + 44, ROW1, '0', 34, { align: 'left' });
     this.meter = new Meter(scene, BAR.x + BAR.w / 2, BAR.y, BAR.w, BAR.h);
-    this.meter.container.setDepth(d);
+    this.left.add([this.coinIcon, this.coinsText, this.meter.container]);
     this.thresholds.forEach((th, i) => {
       const x = BAR.x + (BAR.w * th) / this.max;
-      this.stars.push(fitImage(scene.add.image(x, BAR.y, 'star_empty'), i === 2 ? 32 : 28).setDepth(d + 2));
+      this.stars.push(fitImage(scene.add.image(x, BAR.y, 'star_empty'), i === 2 ? 32 : 28));
     });
-    this.streak = chip(scene, 0, ROW2, () => t().hud.tipStreak, { tone: 'well', size: 20, icon: 'flame' }).setDepth(d);
+    this.left.add(this.stars);
+    this.streak = chip(scene, 0, ROW2, () => t().hud.tipStreak, { tone: 'well', size: 20, icon: 'flame' });
     this.streakIcon = this.streak.list.find((o) => o instanceof Phaser.GameObjects.Image) as Phaser.GameObjects.Image;
-    this.next = chip(scene, 0, ROW2, '', { tone: 'honey', size: 20, icon: 'star' }).setDepth(d);
+    this.next = chip(scene, 0, ROW2, '', { tone: 'honey', size: 20, icon: 'star' });
+    this.left.add([this.streak, this.next]);
     bindLang(this.streak, () => (this.shownStreak = -1));
 
     // Right: the night plate.
-    card(scene, PLATE.right, PLATE.y, PLATE.w, PLATE.h, 'world').setDepth(d);
-    const nightLabel = title(scene, R, ROW1, '', 28, { align: 'left' }).setDepth(d);
-    const ev = chip(scene, 0, ROW2, () => t().event[run.modifier.id].name, { tone: 'lilac', size: 20, icon: run.modifier.icon }).setDepth(d);
-    this.guests = chip(scene, 0, ROW2, '', { tone: 'well', size: 20, icon: 'ui_guests' }).setDepth(d);
+    this.right = scene.add.container(0, 0).setDepth(d);
+    this.right.add(card(scene, PLATE.right, PLATE.y, PLATE.w, PLATE.h, 'world'));
+    const nightLabel = title(scene, R, ROW1, '', 28, { align: 'left' });
+    const ev = chip(scene, 0, ROW2, () => t().event[run.modifier.id].name, { tone: 'lilac', size: 20, icon: run.modifier.icon });
+    this.guests = chip(scene, 0, ROW2, '', { tone: 'well', size: 20, icon: 'ui_guests' });
+    this.right.add([nightLabel, ev, this.guests]);
     const placeRow = () => {
       ev.x = R + ev.chipW / 2 - 4;
       this.guests.x = ev.x + ev.chipW / 2 + 10 + this.guests.chipW / 2;
@@ -79,28 +89,41 @@ export class Hud {
     });
     this.guests.setData('place', placeRow);
 
-    const sound = iconButton(scene, 1808, ROW1 + 2, settings().sfx > 0 || settings().music > 0 ? 'ui_sound' : 'ui_mute', () => {
+    // Far enough apart that each takes an 80 px square of presses, a fingertip's worth on a phone.
+    const sound = iconButton(scene, 1776, ROW1 + 2, settings().sfx > 0 || settings().music > 0 ? 'ui_sound' : 'ui_mute', () => {
       const s = settings();
       const muted = s.sfx <= 0 && s.music <= 0;
       if (muted) updateSettings({ sfx: s.sfxBeforeMute ?? 0.8, music: s.musicBeforeMute ?? 0.6 });
       else updateSettings({ sfx: 0, music: 0, sfxBeforeMute: s.sfx, musicBeforeMute: s.music });
       sound.setIcon(muted ? 'ui_sound' : 'ui_mute');
-    }, { r: 25 }).setDepth(d);
-    iconButton(scene, 1864, ROW1 + 2, 'ui_pause', onPause, { r: 25 }).setDepth(d);
+    }, { r: 25, hit: 40 });
+    this.right.add([sound, iconButton(scene, 1856, ROW1 + 2, 'ui_pause', onPause, { r: 25, hit: 40 })]);
 
-    // Everything added above belongs to the HUD, so it can step aside for the night report.
-    this.objects = scene.children.list.filter((o) => (o as unknown as { depth: number }).depth >= d && (o as unknown as { depth: number }).depth < d + 10);
+    const place = () => {
+      const { scale: k, rects } = hudLayout();
+      // Each plate's design-size box lands on its rect: the left one's corner is (16, 10), the right one's (1400, 10).
+      this.left.setScale(k).setPosition(rects[0].x0 - k * HUD_BOX.x, rects[0].y0 - k * HUD_BOX.y);
+      this.right.setScale(k).setPosition(rects[1].x0 - k * (W - HUD_BOX.x - HUD_BOX.w), rects[1].y0 - k * HUD_BOX.y);
+    };
+    place();
+    onResize(scene, place);
     this.update(sim, 0);
+  }
+
+  /** Where the coin icon is on screen, for coins flying into it. */
+  coinAt(): { x: number; y: number } {
+    const m = this.coinIcon.getWorldTransformMatrix();
+    return { x: m.tx, y: m.ty };
   }
 
   /** Fade the HUD out, e.g. under the night intro and report, which repeat what it says. */
   hide(instant = false) {
-    if (instant) for (const o of this.objects) (o as unknown as { setAlpha: (a: number) => void }).setAlpha(0);
-    else this.scene.tweens.add({ targets: this.objects, alpha: 0, duration: 250 });
+    if (instant) for (const o of [this.left, this.right]) o.setAlpha(0);
+    else this.scene.tweens.add({ targets: [this.left, this.right], alpha: 0, duration: 250 });
   }
 
   show() {
-    this.scene.tweens.add({ targets: this.objects, alpha: 1, duration: 300 });
+    this.scene.tweens.add({ targets: [this.left, this.right], alpha: 1, duration: 300 });
   }
 
   update(sim: ShiftSim, dt: number) {
@@ -118,7 +141,8 @@ export class Hud {
         s.setTexture('star');
         const fit = (i === 2 ? 32 : 28) / Math.max(s.width, s.height);
         this.scene.tweens.add({ targets: s, scale: { from: fit * 1.9, to: fit }, angle: { from: -30, to: 0 }, duration: 520, ease: 'Back.easeOut' });
-        this.scene.events.emit('hud-star', i + 1, s.x, s.y);
+        const at = s.getWorldTransformMatrix();
+        this.scene.events.emit('hud-star', i + 1, at.tx, at.ty);
       }
     });
 
@@ -160,8 +184,12 @@ export class Hud {
   }
 }
 
-/** Where coaching tips appear: centre, bottom edge and widest card, in game pixels. */
-const HINT = { x: 1110, bottom: 1056, maxW: 820, minW: 440 };
+/**
+ * Where coaching tips appear, in game pixels at design size: the centre of the card, its gap to
+ * the bottom of the screen, and its widest and narrowest. A card drawn larger on a phone keeps
+ * its left edge, so it grows away from the line of guests.
+ */
+const HINT = { x: 1110, gap: 24, maxW: 820, minW: 440 };
 
 /** Hints already shown this session, so the same tip doesn't nag every night. */
 const shownHints = new Set<string>();
@@ -206,9 +234,10 @@ export class HintBanner {
     const want = probe.width + 150;
     probe.destroy();
     const width = Phaser.Math.Clamp(want, HINT.minW, HINT.maxW);
-    const c = tipCard(this.scene, HINT.x, 0, hintIcon(id), message, { width, role: 'world' });
-    c.setDepth(DEPTH.hud);
-    const restY = HINT.bottom - c.cardH / 2;
+    const k = uiScale();
+    const c = tipCard(this.scene, HINT.x - width / 2 + (k * width) / 2, 0, hintIcon(id), message, { width, role: 'world' });
+    c.setDepth(DEPTH.hud).setScale(k);
+    const restY = safe().bottom - HINT.gap - (k * c.cardH) / 2;
     c.setY(restY + 26).setAlpha(0);
     this.scene.tweens.add({ targets: c, alpha: 1, y: restY, duration: 280, ease: 'Back.easeOut' });
     this.card = c;

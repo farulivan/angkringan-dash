@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { DEPTH, H, TXT, W, label } from './theme';
 import { button, card, chip, choice, dimmer, frame, iconButton, slider, tipCard, toggle, type Frame, type FrameOpts } from './ui';
 import { settings, updateSettings } from './settings';
+import { fitPanel } from './screen';
 import { sfx } from './audio';
 import { LANGS, bindLang, lang, setLang, stringsFor, t, type Lang, type Text } from './i18n';
 import { TRAITS } from '../sim/content';
@@ -38,6 +39,7 @@ export function modal(scene: Phaser.Scene, w: number, h: number, title: Text, on
     c.add(iconButton(scene, f.right - 40, f.top + 40, 'ui_close', close, { r: 24 }));
     dim.on('pointerup', close);
   }
+  fitPanel(scene, c, f);
   c.setAlpha(0);
   scene.tweens.add({ targets: c, alpha: 1, duration: 180 });
   return { container: c, frame: f, top: f.top, body: f.body, bottom: f.bottom, close };
@@ -81,16 +83,21 @@ export function openSettings(scene: Phaser.Scene, onClose?: () => void) {
   name(() => t().settings.hints);
   c.add(toggle(scene, ctrlX + 112, y, s.hints, (v) => updateSettings({ hints: v })));
 
-  // Label for what the button switches to. Read on every press, since the switch is asynchronous.
-  let goingFull = !scene.scale.isFullscreen;
-  const fs = button(scene, W / 2 - 160, m.bottom, () => (goingFull ? t().settings.fullscreen : t().settings.window), () => {
-    if (scene.scale.isFullscreen) scene.scale.stopFullscreen();
-    else scene.scale.startFullscreen();
-    goingFull = !goingFull;
-    fs.setLabel(goingFull ? t().settings.fullscreen : t().settings.window);
-  }, { w: 290, h: 76, size: 28, variant: 'secondary', icon: 'ui_fullscreen' });
-  c.add(fs);
-  c.add(button(scene, W / 2 + 160, m.bottom, () => t().settings.done, m.close, { w: 290, h: 76, size: 28, icon: 'ui_check' }));
+  // iPhones can't take a page fullscreen (adding the game to the home screen does it instead),
+  // so the button only shows where the browser can.
+  const canFull = scene.scale.fullscreen.available;
+  if (canFull) {
+    // Label for what the button switches to. Read on every press, since the switch is asynchronous.
+    let goingFull = !scene.scale.isFullscreen;
+    const fs = button(scene, W / 2 - 160, m.bottom, () => (goingFull ? t().settings.fullscreen : t().settings.window), () => {
+      if (scene.scale.isFullscreen) scene.scale.stopFullscreen();
+      else scene.scale.startFullscreen();
+      goingFull = !goingFull;
+      fs.setLabel(goingFull ? t().settings.fullscreen : t().settings.window);
+    }, { w: 290, h: 76, size: 28, variant: 'secondary', icon: 'ui_fullscreen' });
+    c.add(fs);
+  }
+  c.add(button(scene, canFull ? W / 2 + 160 : W / 2, m.bottom, () => t().settings.done, m.close, { w: 290, h: 76, size: 28, icon: 'ui_check' }));
   return m;
 }
 

@@ -5,6 +5,8 @@ import { bindLang, resolve, type Text } from './i18n';
 import { PLATES, bake, plate, roundShape, tintTo, type Plate, type PlateSpec } from './paint';
 import { awning, garland, ribbon, sprigs, type Ribbon } from './deco';
 import { rr } from './art';
+import { onResize } from './screen';
+import { visible } from './size';
 
 /**
  * The UI kit's components. Screens are built only from these, so every card, button and tag in
@@ -262,8 +264,13 @@ export function button(scene: Phaser.Scene, x: number, y: number, text: Text, on
 export type IconButton = Phaser.GameObjects.Container & { setIcon: (key: string) => void };
 
 /** A round plum button with a paper glyph: sound, pause, close. */
-export function iconButton(scene: Phaser.Scene, x: number, y: number, iconKey: string, onClick: () => void, opts: { r?: number } = {}): IconButton {
+/**
+ * A round icon button. `hit` is the half-width of the square that takes presses, when it should
+ * be larger than the button itself (a fingertip needs more room than a cursor).
+ */
+export function iconButton(scene: Phaser.Scene, x: number, y: number, iconKey: string, onClick: () => void, opts: { r?: number; hit?: number } = {}): IconButton {
   const r = opts.r ?? 30;
+  const hit = Math.max(r, opts.hit ?? r);
   const c = scene.add.container(x, y) as IconButton;
   const lip = 4;
   const key = bake(scene, `iconbtn:${r}`, r * 2 + 4, r * 2 + 4 + lip, (ctx) => {
@@ -287,7 +294,7 @@ export function iconButton(scene: Phaser.Scene, x: number, y: number, iconKey: s
   const fit = () => icon.setScale((r * 1.1) / Math.max(icon.width, icon.height));
   fit();
   c.add([g, icon]);
-  c.setSize(r * 2, r * 2);
+  c.setSize(hit * 2, hit * 2);
   c.setInteractive({ useHandCursor: true });
   c.on('pointerover', () => scene.tweens.add({ targets: c, scale: 1.08, duration: 100 }));
   c.on('pointerout', () => scene.tweens.add({ targets: c, scale: 1, duration: 100 }));
@@ -744,7 +751,8 @@ export function slider(scene: Phaser.Scene, x: number, y: number, w: number, val
   c.setInteractive({ useHandCursor: true });
   let dragging = false;
   const set = (p: Phaser.Input.Pointer) => {
-    const local = p.worldX - c.x - (c.parentContainer?.x ?? 0);
+    // In the slider's own space, so it works inside a moved or scaled modal.
+    const local = c.getWorldTransformMatrix().applyInverse(p.worldX, p.worldY).x;
     v = Phaser.Math.Clamp((local + w / 2) / w, 0, 1);
     draw();
     onChange(v);
@@ -806,10 +814,24 @@ export function fitImage(img: Phaser.GameObjects.Image, px: number) {
   return img.setScale(px / Math.max(img.width, img.height));
 }
 
-/** The dimmer behind a modal: the night palette at a fixed strength, and it catches clicks. */
+/**
+ * The dimmer behind a modal: the night palette at a fixed strength over the whole screen, and it
+ * catches clicks. It reaches well past the screen's edges, so it still covers everything inside a
+ * panel that `fitPanel` has grown and moved.
+ */
 export function dimmer(scene: Phaser.Scene, alpha = 0.55) {
-  const { width, height } = scene.scale.gameSize;
-  return scene.add.rectangle(width / 2, height / 2, width, height, PAL.night, alpha).setInteractive();
+  const r = scene.add.rectangle(0, 0, 1, 1, PAL.night, alpha).setOrigin(0);
+  const fill = () => {
+    const v = visible();
+    const w = v.right - v.left;
+    const h = v.bottom - v.top;
+    r.setPosition(v.left - w / 2, v.top - h / 2).setSize(w * 2, h * 2);
+    r.input?.hitArea.setSize(r.width, r.height);
+  };
+  fill();
+  r.setInteractive();
+  onResize(scene, fill, r);
+  return r;
 }
 
 /** Fade the camera out, then start another scene. */

@@ -4,6 +4,8 @@ import { DEPTH, FX, H, PAL, TXT, W, css, label, title } from '../theme';
 import { bake } from '../paint';
 import { Bubble, button, card, chip, dimmer, divider, fitImage, frame, goTo, iconWell } from '../ui';
 import { NightRoad } from '../road';
+import { fitPanel, fitScene } from '../screen';
+import { visible } from '../size';
 import { music } from '../music';
 import { Run } from '../../sim/run';
 import { UPGRADES } from '../../sim/content';
@@ -21,6 +23,7 @@ export class RunEndScene extends Phaser.Scene {
 
   create(data: { run: Run; won: boolean; record?: boolean }) {
     const { run, won } = data;
+    fitScene(this);
     this.cameras.main.fadeIn(400, 18, 10, 30);
     this.input.enabled = true;
     new Diorama(this);
@@ -33,6 +36,7 @@ export class RunEndScene extends Phaser.Scene {
     const heading = endless ? s.endlessOver : won ? s.won : s.lost;
     const f = frame(this, W / 2, H / 2 + 14, 1700, 940, { title: heading, awning: true, sprigs: won });
     root.add(f.container);
+    fitPanel(this, root, f);
     const sub = endless ? s.keptBurning(run.nightsCleared) : won ? s.allCleared(run.nightCount, run.difficulty === 'relaxed') : s.cleared(run.nightsCleared, run.nightCount);
     const subY = f.body + 4;
     const subText = label(this, W / 2, subY, sub, 26, { color: TXT.soft, weight: '500' });
@@ -75,8 +79,8 @@ export class RunEndScene extends Phaser.Scene {
 
     if (won || data.record) {
       const confetti = this.add
-        .particles(0, -20, 'confetti', {
-          x: { min: 0, max: W },
+        .particles(0, visible().top - 20, 'confetti', {
+          x: { min: visible().left, max: visible().right },
           speedY: { min: 140, max: 280 },
           speedX: { min: -60, max: 60 },
           rotate: { min: 0, max: 360 },

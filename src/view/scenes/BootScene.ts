@@ -5,6 +5,7 @@ import { SFX_KEYS } from '../audio';
 import { H, W, label, PAL, TXT } from '../theme';
 import { chosenLang, t } from '../i18n';
 import { Meter } from '../ui';
+import { fitScene } from '../screen';
 
 export class BootScene extends Phaser.Scene {
   private failed: string[] = [];
@@ -14,6 +15,7 @@ export class BootScene extends Phaser.Scene {
   }
 
   preload() {
+    fitScene(this);
     const text = label(this, W / 2, H / 2 - 64, t().boot.loading, 36, { color: TXT.paper });
     const bar = new Meter(this, W / 2, H / 2, 600, 26, { track: PAL.plum });
     this.load.on('progress', (p: number) => bar.set(p, false));

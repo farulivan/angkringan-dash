@@ -10,16 +10,22 @@ import { music } from '../music';
 import { sfx } from '../audio';
 import { num, t } from '../i18n';
 import { Diorama, TITLE_VIEW } from '../diorama';
+import { fitScene, onResize } from '../screen';
+import { safe, visible } from '../size';
 
 /** The right-hand column: the logo heads it, the menu stacks under it, the stall stays in view. */
 const COL = { x: 1590, logoY: 132, menuY: 380, w: 460 };
 
 export class TitleScene extends Phaser.Scene {
+  /** The logo and the menu, kept as one so the column can follow the screen's right edge. */
+  private col!: Phaser.GameObjects.Container;
+
   constructor() {
     super('Title');
   }
 
   create() {
+    fitScene(this);
     this.cameras.main.fadeIn(450, 18, 10, 30);
     this.input.enabled = true;
     this.input.mouse?.disableContextMenu();
@@ -33,12 +39,25 @@ export class TitleScene extends Phaser.Scene {
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, 760, 8);
     });
-    this.add.image(W, H / 2, shade).setOrigin(1, 0.5).setDisplaySize(760, H).setAlpha(0.55).setDepth(DEPTH.hud - 5);
+    const shadeImg = this.add.image(W, H / 2, shade).setOrigin(1, 0.5).setAlpha(0.55).setDepth(DEPTH.hud - 5);
 
+    this.col = this.add.container(0, 0).setDepth(DEPTH.hud);
     this.buildLogo();
     this.buildMenu();
 
-    label(this, W / 2, H - 24, () => t().title.credits, 20, { color: FLOAT.paper, weight: '500', stroke: TXT.ink, strokeW: 4 }).setDepth(DEPTH.hud);
+    const credits = label(this, W / 2, H - 24, () => t().title.credits, 20, { color: FLOAT.paper, weight: '500', stroke: TXT.ink, strokeW: 4 }).setDepth(DEPTH.hud);
+
+    // A wider screen than 16:9 moves the column out with the right edge, clear of a notch; the
+    // shade spans the full height; the credits sit on the bottom edge.
+    const place = () => {
+      const v = visible();
+      const e = safe();
+      this.col.x = e.right - W;
+      shadeImg.setPosition(v.right, (v.top + v.bottom) / 2).setDisplaySize(760 + (e.right - W) / 2, v.bottom - v.top);
+      credits.y = e.bottom - 24;
+    };
+    place();
+    onResize(this, place);
 
     const m = music(this);
     m?.start();
@@ -47,12 +66,11 @@ export class TitleScene extends Phaser.Scene {
 
   /** The kettle and the two words of the name, flat honey with an ink edge, and the tagline. */
   private buildLogo() {
-    const d = DEPTH.hud;
     const y = COL.logoY;
     // The kettle bobs as if the water is on the boil, with steam curling off the spout.
-    const kettle = this.add.image(0, y, 'logo').setScale(0.5).setDepth(d);
+    const kettle = this.add.image(0, y, 'logo').setScale(0.5);
     this.tweens.add({ targets: kettle, y: y - 6, angle: { from: -2, to: 2 }, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    const words = t().brand.logo.map((word, i) => title(this, 0, y - 42 + i * 84, word, 84, { align: 'left', color: FLOAT.honey, stroke: TXT.ink, strokeW: 10 }).setDepth(d));
+    const words = t().brand.logo.map((word, i) => title(this, 0, y - 42 + i * 84, word, 84, { align: 'left', color: FLOAT.honey, stroke: TXT.ink, strokeW: 10 }));
     // Kettle and words centred together on the column, shrunk if a long name would leave the screen.
     const wordsW = Math.max(...words.map((w) => w.width));
     const fit = Math.min(1, (W - 40 - (COL.x - COL.w / 2 + kettle.displayWidth + 18)) / wordsW);
@@ -60,23 +78,22 @@ export class TitleScene extends Phaser.Scene {
     const total = kettle.displayWidth + 18 + wordsW * fit;
     kettle.x = COL.x - total / 2 + kettle.displayWidth / 2;
     words.forEach((w) => (w.x = kettle.x + kettle.displayWidth / 2 + 18));
-    this.add
-      .particles(kettle.x + 30, y - 54, 'puff', {
-        x: { min: -6, max: 6 },
-        speedY: { min: -40, max: -24 },
-        speedX: { min: 4, max: 14 },
-        lifespan: 1500,
-        scale: { start: 0.26, end: 0.7 },
-        alpha: { start: 0.45, end: 0 },
-        frequency: 260,
-      })
-      .setDepth(d - 1);
-    chip(this, COL.x, y + 104, () => t().brand.tagline, { tone: 'paper', outline: true, size: 22 }).setDepth(d);
+    const steam = this.add.particles(kettle.x + 30, y - 54, 'puff', {
+      x: { min: -6, max: 6 },
+      speedY: { min: -40, max: -24 },
+      speedX: { min: 4, max: 14 },
+      lifespan: 1500,
+      scale: { start: 0.26, end: 0.7 },
+      alpha: { start: 0.45, end: 0 },
+      frequency: 260,
+    });
+    const tagline = chip(this, COL.x, y + 104, () => t().brand.tagline, { tone: 'paper', outline: true, size: 22 });
+    // Steam first, so it curls up behind the kettle.
+    this.col.add([steam, kettle, ...words, tagline]);
   }
 
   /** The menu: stacked buttons with nothing behind them, the main action in honey. */
   private buildMenu() {
-    const d = DEPTH.hud;
     const best = loadBest();
     const summary = savedRunSummary();
     const items: { text: () => string; icon?: string; variant?: 'primary' | 'secondary'; onClick: () => void }[] = [];
@@ -103,18 +120,18 @@ export class TitleScene extends Phaser.Scene {
     items.push({ text: () => t().title.howToPlay, variant: 'secondary', onClick: () => openHowToPlay(this) });
     items.push({ text: () => t().title.settings, icon: 'ui_settings', variant: 'secondary', onClick: () => openSettings(this) });
 
-    chip(this, COL.x, COL.menuY - 64, () => t().title.pitch(CLASSIC_NIGHTS), { tone: 'lilac', size: 22, icon: 'logo' }).setDepth(d);
+    this.col.add(chip(this, COL.x, COL.menuY - 64, () => t().title.pitch(CLASSIC_NIGHTS), { tone: 'lilac', size: 22, icon: 'logo' }));
     items.forEach((it, i) => {
-      button(this, COL.x, COL.menuY + i * 100, it.text, it.onClick, { w: COL.w, h: 80, variant: it.variant ?? 'primary', icon: it.icon }).setDepth(d);
+      this.col.add(button(this, COL.x, COL.menuY + i * 100, it.text, it.onClick, { w: COL.w, h: 80, variant: it.variant ?? 'primary', icon: it.icon }));
     });
     const records: (() => string)[] = [];
     if (best.nights > 0) records.push(() => t().title.bestRun(num(best.nights), CLASSIC_NIGHTS, num(best.stars), num(best.coins)));
     if (best.endless > 0) records.push(() => t().title.endlessRecord(best.endless, num(best.endless)));
     const ry = COL.menuY + items.length * 100 + 10;
     if (records.length) {
-      records.forEach((r, i) => chip(this, COL.x, ry + i * 52, r, { tone: 'honey', icon: 'star', size: 20, outline: true }).setDepth(d));
+      records.forEach((r, i) => this.col.add(chip(this, COL.x, ry + i * 52, r, { tone: 'honey', icon: 'star', size: 20, outline: true })));
     } else {
-      chip(this, COL.x, ry, () => t().title.noRecords, { tone: 'paper', size: 20, outline: true }).setDepth(d);
+      this.col.add(chip(this, COL.x, ry, () => t().title.noRecords, { tone: 'paper', size: 20, outline: true }));
     }
   }
 

@@ -75,9 +75,18 @@ All of it comes from the stall, so the menus read as the same place as the game:
 
 Only frames carry decoration, never cards, and at most two pieces per frame. The awning and garland are for big moments (title, night intro, night report, run end), and sprigs only for celebrations (a night cleared, a run won). Kawung stays on cloth in the 3D world and is never used in the UI.
 
+## Screen sizes
+
+Screens are laid out in the 1920x1080 design frame. Phaser's EXPAND mode keeps that frame whole and centred, and the canvas grows past it to fill the screen: a phone longer than 16:9 gets extra width, a 4:3 tablet extra height, and the 3D stall fills it. `src/view/size.ts` holds what the screen shows.
+
+- UI pinned to an edge (the HUD plates, the title column, the credits, the tips) is placed against `safe()`, the visible area less any notch, and placed again in `onResize()`.
+- Anything that covers the screen, such as `dimmer()` or the rain's tint, sizes itself to `visible()`.
+- Frames go through `fitPanel()`. On a phone a game pixel is under half a CSS pixel, so a panel grows by up to 1.3 as far as the screen allows, and the HUD grows by the same `uiScale()`. Desktops and tablets keep design size.
+- Pointers report screen positions. Subtract `screen.ox` and `screen.oy` before picking.
+
 ## Adding a screen
 
-1. Start from `frame()`. Lay content out in `card`s and `well`s inside it.
+1. Call `fitScene(this)` at the top of `create()`. Start from `frame()`, pass it to `fitPanel()`, and lay content out in `card`s and `well`s inside it.
 2. Use only `PAL`, `TXT` and `FX`, and only `label()` and `title()`. The consistency test fails on a colour literal or a font setting in a screen file.
 3. Put every string in both `src/view/i18n/en.ts` and `id.ts`.
 4. Check it next to the `?uikit` sheet. If the screen needs something the kit doesn't have, add it to the kit rather than to the screen.
