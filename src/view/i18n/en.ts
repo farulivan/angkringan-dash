@@ -23,6 +23,10 @@ export const en = {
   boot: {
     loading: 'Lighting the charcoal…',
     error: 'Something went wrong starting the game. Please reload the page.',
+    crashed: 'Something went wrong. Reload the page to carry on. Your run is saved at the start of every night.',
+    contextLost: 'The graphics stopped working. Reload the page to carry on. Your run is saved at the start of every night.',
+    noWebgl: "This browser can't draw the game's 3D stall. Try the latest Chrome, Edge, Firefox or Safari, and make sure hardware acceleration is on.",
+    reload: 'Reload',
   },
 
   language: {

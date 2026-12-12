@@ -73,6 +73,7 @@ src/
     music.ts           Background music, generated live with WebAudio.
     settings.ts        Player settings (localStorage).
     save.ts            Records and the run in progress (localStorage).
+    fatal.ts           The screen for a crash, lost graphics or a browser without WebGL 2.
     scenes/            Boot, Language (first launch), Title, Shift (gameplay), Upgrade (perk pick), RunEnd.
   view3d/              The 3D stall the nights are played in (three.js), drawn under Phaser's canvas.
     world.ts           Builds the stall, tables and people from the floor plan, and animates them.

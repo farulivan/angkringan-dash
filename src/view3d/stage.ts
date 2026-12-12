@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import * as THREE from 'three';
 import { Post } from './post';
+import { showFatal } from '../view/fatal';
+import { t } from '../view/i18n';
 
 export type Quality = 'high' | 'low';
 
@@ -73,6 +75,13 @@ export class Stage {
     this.renderer.info.autoReset = false;
 
     game.events.on(Phaser.Core.Events.POST_RENDER, this.render, this);
+
+    // A lost context (a GPU reset, or a phone reclaiming memory in the background) blanks the
+    // world. Rebuilding every material, render target and portrait isn't worth it when the run is
+    // saved at the start of each night, so ask for a reload.
+    const lost = () => showFatal(t().boot.contextLost);
+    this.canvas.addEventListener('webglcontextlost', lost);
+    game.canvas.addEventListener('webglcontextlost', lost);
   }
 
   /** Make `view` the thing the stage draws. Replaces whatever was shown before. */

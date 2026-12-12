@@ -18,6 +18,10 @@ export const id: Strings = {
   boot: {
     loading: 'Menyalakan arang…',
     error: 'Ada masalah saat memulai game. Coba muat ulang halamannya.',
+    crashed: 'Ada yang tidak beres. Muat ulang halamannya untuk lanjut bermain. Permainanmu tersimpan setiap kali malam dimulai.',
+    contextLost: 'Grafisnya berhenti bekerja. Muat ulang halamannya untuk lanjut bermain. Permainanmu tersimpan setiap kali malam dimulai.',
+    noWebgl: 'Browser ini tidak bisa menampilkan angkringan 3D di game ini. Coba Chrome, Edge, Firefox, atau Safari versi terbaru, dan pastikan akselerasi hardware sudah aktif.',
+    reload: 'Muat ulang',
   },
 
   language: {

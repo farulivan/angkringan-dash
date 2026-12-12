@@ -63,6 +63,48 @@
         z-index: 10;
         padding: 24px;
       }
+      /* When the game can't carry on (src/view/fatal.ts): a paper card in the UI kit's look. */
+      #fatal {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: rgba(44, 33, 64, 0.92);
+      }
+      .fatal-card {
+        max-width: 560px;
+        padding: 32px 36px 36px;
+        border: 3px solid #4a3b5c;
+        border-radius: 20px;
+        background: #fff8ee;
+        box-shadow: 0 6px 0 rgba(44, 33, 64, 0.22);
+        color: #4a3b5c;
+        font: 600 24px/1.4 Barlow, 'Segoe UI', sans-serif;
+        text-align: center;
+      }
+      .fatal-card p {
+        margin: 0;
+      }
+      .fatal-card button {
+        margin-top: 28px;
+        padding: 14px 44px;
+        border: 3px solid #4a3b5c;
+        border-radius: 22px;
+        background: #f2c46d;
+        box-shadow: 0 6px 0 #c58a2f, 0 6px 0 3px #4a3b5c;
+        color: #4a3b5c;
+        font: 600 28px Fredoka, 'Trebuchet MS', 'Segoe UI', sans-serif;
+        cursor: pointer;
+      }
+      .fatal-card button:hover {
+        background: #f5d18e;
+      }
+      .fatal-card button:active {
+        transform: translateY(4px);
+        box-shadow: 0 2px 0 #c58a2f, 0 2px 0 3px #4a3b5c;
+      }
       @media (orientation: portrait) and (max-width: 900px) {
         #rotate {
           display: grid;
@@ -83,7 +125,24 @@
           lang = JSON.parse(localStorage.getItem('angkringandash:settings') || '{}').lang || '';
         } catch (e) {}
         if (!lang) lang = (navigator.language || '').toLowerCase().indexOf('id') === 0 ? 'id' : 'en';
-        if (lang !== 'id') return;
+        var id = lang === 'id';
+        // If the game's code can't be downloaded, say so instead of loading forever.
+        window.addEventListener(
+          'error',
+          function (e) {
+            var el = e.target;
+            if (!el || (el.tagName !== 'SCRIPT' && el.tagName !== 'LINK')) return;
+            var text = document.getElementById('loading-text');
+            if (!text) return;
+            text.textContent = id
+              ? 'Game ini gagal dimuat. Periksa koneksi internetmu, lalu muat ulang halamannya.'
+              : "The game couldn't load. Check your connection, then reload the page.";
+            var coal = document.querySelector('#loading .coal');
+            if (coal) coal.style.animation = 'none';
+          },
+          true,
+        );
+        if (!id) return;
         document.documentElement.lang = 'id';
         document.getElementById('loading-text').textContent = 'Menyalakan arang…';
         document.getElementById('rotate-text').textContent = 'Putar ponselmu ke posisi mendatar untuk bermain';

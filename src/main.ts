@@ -7,6 +7,9 @@ import { RunEndScene } from './view/scenes/RunEndScene';
 import { LanguageScene } from './view/scenes/LanguageScene';
 import { H, W } from './view/theme';
 import { t } from './view/i18n';
+import { catchCrashes, hasWebGL2, onFatal, showFatal } from './view/fatal';
+
+catchCrashes();
 
 async function boot() {
   // Canvas text needs the fonts ready before the first frame: Barlow for text, Fredoka for titles.
@@ -25,6 +28,12 @@ async function boot() {
       ),
     ),
   );
+
+  // Without WebGL 2 the 3D stall can't be drawn, and reloading won't change that.
+  if (!hasWebGL2()) {
+    showFatal(t().boot.noWebgl, { reload: false });
+    return;
+  }
 
   const scenes: Phaser.Types.Scenes.SceneType[] = [BootScene, LanguageScene, TitleScene, ShiftScene, UpgradeScene, RunEndScene];
   // The UI kit's component sheet, for design reviews (`?uikit`). Loaded only by the dev server,
@@ -49,6 +58,12 @@ async function boot() {
     scene: scenes,
   });
 
+  // Behind the fatal screen, stop the frames and the music (it runs on Phaser's AudioContext).
+  onFatal(() => {
+    game.loop.sleep();
+    if ('context' in game.sound) void (game.sound as Phaser.Sound.WebAudioSoundManager).context.suspend();
+  });
+
   document.getElementById('loading')?.remove();
   // Handy for poking at the game from the console while developing.
   if (import.meta.env.DEV) (window as unknown as { game: Phaser.Game }).game = game;
@@ -56,6 +71,5 @@ async function boot() {
 
 boot().catch((err) => {
   console.error(err);
-  const el = document.getElementById('loading');
-  if (el) el.textContent = t().boot.error;
+  showFatal(t().boot.error);
 });
