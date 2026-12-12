@@ -3,13 +3,13 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   // Has to be the Worker's name in the Cloudflare dashboard, or the build is refused.
-  "name": "angkringan-dash",
+  "name": "angkringan",
   "compatibility_date": "2026-12-01",
   // There is no server code: the site is the folder `pnpm build` writes, with the headers in public/_headers.
   "assets": { "directory": "./dist" },
   // The game's one address. Deploying creates its DNS record and certificate.
   "routes": [{ "pattern": "angkringan.farulivan.com", "custom_domain": true }],
-  // No second copy of the game at angkringan-dash.<account>.workers.dev...
+  // No second copy of the game at angkringan.<account>.workers.dev...
   "workers_dev": false,
   // ...but a pull request still gets a link of its own there, to try a change before it is merged.
   "preview_urls": true,
