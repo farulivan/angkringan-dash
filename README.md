@@ -1,0 +1,130 @@
+# Angkringan Dash
+
+A cozy time-management game set at an angkringan, the Javanese street stall that sells rice packets, satay and hot drinks from a pushcart late into the night. You play Rabbit at Sareh Dahar, one such stall: seat animal guests, take their orders to Panda, serve, collect the bill and wash up, night after night. The game is in English and Bahasa Indonesia.
+
+![Rabbit working a busy night at the Sareh Dahar angkringan](docs/screenshot.jpg)
+
+## Features
+
+- **Moods spread.** Sunny guests calm the tables next to them. Grumpy guests make their neighbors lose patience faster. Seat a grumpy group beside a sunny one and they cheer up for bonus coins. If a group storms off, the tables around them get upset too. Where you seat people is a small puzzle.
+- **Prompt service pays.** Take an order, serve a plate or collect a bill while the gold ring around the guest's bubble is still running, and your tip streak climbs (up to ×1.6 on tips, ×2 with the Stall Cat perk). Keep someone waiting and it resets. Quiet spells don't count against you.
+- **Guests with personalities.** *In a Hurry* guests are impatient but tip big. *Chatty* guests are patient but tie up a table. A *Celebrity* spreads double cheer and tips double, and the *Food Critic* is very impatient but pays triple.
+- **Roguelite nights.** Pick one of three perks after each night (12 perks, some stack). From night 3 every night rolls an event, with the harder ones held back until later in a run: Drizzle, Full Moon, Damp Charcoal, New Year's Eve, Star Sighting, Rush Hour, Tour Bus, Food Critic, or a calm Clear Skies.
+- **Stars.** One star clears a night, three stars takes real skill.
+- **A long, gentle climb.** A classic run is 15 nights, after a short tutorial that new players get first. The early nights are small and forgiving, and each night adds a little: another table, a new dish, grumpy guests, then guests with a personality. You can retry a night as often as you like. Endless starts at night 1 and keeps getting busier until you fail a night. Both come in Relaxed and Normal.
+- **Two languages.** The game asks for English or Bahasa Indonesia on first launch, and Settings switches between them at any time, even mid-night. Food that loses its meaning in English keeps its Indonesian name in both (Nasi Kucing, Kopi Joss, Teh Nasgitel).
+- **Quality of life.** A tutorial that walks you through every step, a tooltip that says what a click will do, a task queue you can cancel by clicking its number, auto-pause when the window loses focus, a run that saves at the start and end of every night, and settings for language, music, sound, screen shake and hints.
+
+## How to play
+
+1. Drag a group from the line onto a free table with enough seats (or click the group, then the table).
+2. Menu bubble: click the table to take the order.
+3. Click the stall to hand the order to Panda. When the plate shows up on the counter, click the stall (or the plate) to pick it up.
+4. Click the table to serve. Coin bubble: click again to get paid.
+5. Carry dirty dishes to the wash station. Rabbit has two hands.
+
+You can queue up to six clicks. The numbered markers show the order, and clicking a number cancels that task.
+
+| Key | Action |
+| --- | --- |
+| Right-click or `Esc` | Drop the selected group |
+| `Esc` or `P` | Pause |
+
+## Getting started
+
+Requires Node.js 22.12 or newer and [pnpm](https://pnpm.io).
+
+```bash
+pnpm install
+pnpm dev           # http://localhost:5173
+pnpm test          # rules tests and bot balance checks
+pnpm balance       # the same tests, printing the bot's balance report
+pnpm typecheck
+pnpm lint          # oxlint
+pnpm check         # types, lint and tests
+pnpm build         # static build in dist/
+pnpm preview       # serve dist/ locally
+```
+
+The build uses relative paths, so `dist/` plays from any folder or static host. For itch.io, zip the contents of `dist/` (with `index.html` at the top of the zip) and upload it as an HTML5 game with a 16:9 viewport.
+
+## Project structure
+
+```
+src/
+  main.ts              Loads the font and starts Phaser.
+  sim/                 Pure TypeScript game rules. No Phaser imports.
+    content.ts         Menu, guest traits, nights, perks, events, difficulty, tuning. Balance lives here.
+    layout.ts          Floor plan in centimetres (tables, benches, aisles, the line) and the walkway graph.
+    shift.ts           One night: guests, patience, mood contagion, streak, kitchen, Rabbit's task queue.
+    run.ts             Classic/endless runs, perks, events, save/restore. Everything derives from one seed.
+    rng.ts             Seeded PRNG whose state saves with the run.
+    bot.ts             Greedy player used by the balance test.
+  view/                Phaser 4 rendering, input and audio.
+    assets.ts          Manifest of every file the game loads.
+    art.ts             Textures drawn in code: soft particles, hearts, coins, speech bubbles.
+    diorama.ts         The stall on an ordinary evening, behind the title and the screens between nights.
+    weather.ts         Rain and fireworks for the Drizzle and New Year's Eve events.
+    i18n/              English and Indonesian strings, and the live language switch.
+    hud.ts, fx.ts      Top bar, hint banner, floating text, coins, particles.
+    ui.ts, overlays.ts Buttons, sliders, panels; settings and how-to-play dialogs.
+    theme.ts           Resolution, palette, font stack and draw depths.
+    audio.ts           Sound effect volumes and pitch variation.
+    music.ts           Background music, generated live with WebAudio.
+    settings.ts        Player settings (localStorage).
+    save.ts            Records and the run in progress (localStorage).
+    scenes/            Boot, Language (first launch), Title, Shift (gameplay), Upgrade (perk pick), RunEnd.
+  view3d/              The 3D stall the nights are played in (three.js), drawn under Phaser's canvas.
+    world.ts           Builds the stall, tables and people from the floor plan, and animates them.
+    plan.ts            The camera, shared heights and the click boxes. No DOM, so tests can load it.
+    picking.ts         Turns a click into a target: a ray against boxes, then a careful snap.
+    portraits.ts       Guests' 3D heads rendered to textures, for the tags over waiting plates.
+    actors/, env/      Characters and props built from rounded shapes in code.
+tests/shift.test.ts    Rules tests and the bot balance report.
+tests/iso-ux.test.ts   Layout checks for the diagonal camera: click sizes, HUD clearance, overlaps.
+tests/ui-consistency.test.ts  Screens take every colour and font from the UI kit.
+```
+
+The simulation runs at a fixed 60 Hz step and never touches Phaser. The view reads its state each frame and turns its events into sound and effects. That split is what makes the bot balance test possible.
+
+## Text
+
+Every word the player reads is in `src/view/i18n/en.ts` and `src/view/i18n/id.ts`, keyed the same way, so a string missing from either file fails the type check. The sim has no text at all: dishes, perks, events and traits are looked up by id. The Indonesian is written from the meaning of each English line, addresses the player as "kamu", and keeps the words Indonesian players already use in English (perk, streak, tips).
+
+A label built from a function (`label(scene, x, y, () => t().hud.guestsToCome, …)`) rewrites itself when the language changes, which is how Settings can switch languages without restarting a night.
+
+## Art
+
+The stall and everyone in it are 3D, built in code (see below). The flat art is the UI's: dish, perk and event icons, emotes and buttons, as SVG under `public/assets/art` grouped as `food`, `ui`, `perk`, `event` and `fx`. Soft particles, hearts, coins and speech bubbles are drawn in code in `src/view/art.ts`.
+
+Texture keys match the file names, and `src/view/assets.ts` lists them all. To change a piece, open the SVG in Figma or Inkscape, edit it, keep the canvas size (positions in the code assume it) and reload. To use a PNG instead, load it under the same key in `queueAssets` in `src/view/assets.ts`.
+
+The world is 3D. The stall, furniture, dishes and characters are built in code from rounded shapes in `src/view3d`, with no model files. Parts that share a finish share one material, scenery is merged into a few meshes, and each character is one skinned mesh per finish, so a full house stays at a few hundred draw calls. Light comes from a lavender sky, a soft moon that casts the shadows, and warm point lights at the cart, the tables and the lamp post. Phaser draws the HUD, bubbles and menus on a transparent canvas on top, placed with the camera's projection.
+
+The screens around the nights (title, language, perks, run end) show the same stall on an ordinary evening, from `src/view/diorama.ts`: guests eating, a group in line, and Rabbit serving one table in a loop. The face on the tag over a waiting plate is that guest's 3D head, rendered to a texture the first time it's needed (`src/view3d/portraits.ts`).
+
+## Music and sound
+
+The music is generated live in `src/view/music.ts`: a lo-fi loop in D major pentatonic with a pad, a kalimba-style melody, bass and soft percussion. Bass, shaker and drums fade in as the stall gets busier. It runs on Phaser's AudioContext, so it starts on the first click like the sound effects. Sound effects are CC0 files listed in `CREDITS.md`.
+
+## Balance
+
+`pnpm balance` prints, for the tutorial, every classic night and three endless nights past them, a fast bot (0.45 s reaction) and a slow one (1 s) over 30 seeds each: coin percentiles, win rate, star spread, guests lost and the income split between food, tips, streak and cheer. The bot takes a perk after every night, like a player would.
+
+The goals are tuned so the slow bot clears the tutorial and nights 1 to 3 every time, then a little less often each night, down to about two times in three over the last five nights. Three stars sits around the fast bot's 80th percentile. Re-run the report after changing anything in `content.ts` or `layout.ts`.
+
+## Saved data
+
+Everything lives in `localStorage`: `angkringandash:settings` (including the language), `angkringandash:best` (records), `angkringandash:run` (run in progress) and `angkringandash:seen` (one-time flags, such as having finished the tutorial). Clearing site data resets the game and brings back the language picker.
+
+## Tech stack
+
+Phaser 4.2, three.js r187, TypeScript 7, Vite 8 and Vitest 5.
+
+## Credits
+
+Most sound effects are by Kenney, a few are by rubberduck, and the fonts are Fredoka and Barlow. All of them are free for commercial use. The game is built on Phaser and three.js. Sources and licenses are in [CREDITS.md](CREDITS.md).
+
+## License
+
+Copyright © 2026 Farul Ivan. All rights reserved. The source is public to read, not to reuse. See [LICENSE](LICENSE). Third-party assets keep their own licenses, listed in [CREDITS.md](CREDITS.md).
