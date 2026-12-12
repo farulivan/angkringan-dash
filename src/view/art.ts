@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { PAL, css } from './theme';
+import { PAL, SHAPE, css } from './theme';
 
 /**
  * Procedural textures drawn with Canvas 2D at boot: soft particles and small UI shapes (hearts,
@@ -8,6 +8,9 @@ import { PAL, css } from './theme';
  */
 
 export type Ctx = CanvasRenderingContext2D;
+
+/** The request bubble is baked this many times its drawn size, and shown scaled down by as much. */
+export const BUBBLE_RES = 2;
 
 function make(scene: Phaser.Scene, key: string, w: number, h: number, draw: (ctx: Ctx) => void) {
   if (scene.textures.exists(key)) return;
@@ -116,7 +119,7 @@ export function buildTextures(scene: Phaser.Scene) {
     ctx.fill();
   });
 
-  // --- Small UI shapes: flat fills with the kit's ink outline, no gloss ---------
+  // --- Small icons: flat fills with an ink outline, like the SVG icon art -------
   const ink = css(PAL.ink);
   make(scene, 'heart', 40, 36, (ctx) => {
     heartPath(ctx, 20, 18, 32);
@@ -163,61 +166,43 @@ export function buildTextures(scene: Phaser.Scene) {
     ctx.fill();
   });
 
-  // Request bubble above a head (tail at the bottom) and beside a seated group (tail on the left).
-  const bubble = (key: string, w: number, h: number, body: [number, number, number, number], tail: [number, number][]) =>
-    make(scene, key, w, h, (ctx) => {
-      const [bx, by, bw, bh] = body;
-      const path = () => {
-        rr(ctx, bx, by, bw, bh, 24);
-        ctx.moveTo(tail[0][0], tail[0][1]);
-        for (const [x, y] of tail.slice(1)) ctx.lineTo(x, y);
-        ctx.closePath();
-      };
+  // The request bubble beside a seated group: one outline, the body and its tail together, the tail
+  // swept out of the lower-left corner with a rounded tip. Baked at BUBBLE_RES so it stays smooth
+  // when the marks are drawn large on a phone.
+  {
+    const R = BUBBLE_RES;
+    const [x0, y0, x1, y1, r] = [18, 3, 106, 73, 24];
+    const path = (ctx: Ctx) => {
+      ctx.beginPath();
+      ctx.moveTo(x0 + r, y0);
+      ctx.lineTo(x1 - r, y0);
+      ctx.arcTo(x1, y0, x1, y0 + r, r);
+      ctx.lineTo(x1, y1 - r);
+      ctx.arcTo(x1, y1, x1 - r, y1, r);
+      ctx.lineTo(52, y1);
+      ctx.quadraticCurveTo(28, y1 + 1, 9, 79);
+      ctx.quadraticCurveTo(5, 80, 7, 76);
+      ctx.quadraticCurveTo(x0 + 1, 64, x0, 46);
+      ctx.lineTo(x0, y0 + r);
+      ctx.arcTo(x0, y0, x0 + r, y0, r);
+      ctx.closePath();
+    };
+    make(scene, 'bubbleL', 112 * R, 92 * R, (ctx) => {
+      ctx.scale(R, R);
+      ctx.lineJoin = 'round';
       ctx.save();
       ctx.translate(0, 5);
-      ctx.beginPath();
-      path();
+      path(ctx);
       ctx.fillStyle = css(PAL.night);
-      ctx.globalAlpha = 0.22;
+      ctx.globalAlpha = SHAPE.worldShadowAlpha;
       ctx.fill();
       ctx.restore();
-      // Tail first, then the body over its base, then one outline round both.
-      ctx.beginPath();
-      ctx.moveTo(tail[0][0], tail[0][1]);
-      for (const [x, y] of tail.slice(1)) ctx.lineTo(x, y);
-      ctx.closePath();
+      // One flat paper shape; no outline, like the rest of the kit.
+      path(ctx);
       ctx.fillStyle = css(PAL.paper);
       ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.lineJoin = 'round';
-      ctx.strokeStyle = ink;
-      ctx.stroke();
-      rr(ctx, bx, by, bw, bh, 24);
-      ctx.fillStyle = css(PAL.paper);
-      ctx.fill();
-      ctx.stroke();
-      // Cover the outline where the tail meets the body.
-      ctx.beginPath();
-      ctx.moveTo(tail[0][0], tail[0][1]);
-      for (const [x, y] of tail.slice(1)) ctx.lineTo(x, y);
-      ctx.closePath();
-      ctx.save();
-      ctx.clip();
-      rr(ctx, bx + 1.5, by + 1.5, bw - 3, bh - 3, 22.5);
-      ctx.fillStyle = css(PAL.paper);
-      ctx.fill();
-      ctx.restore();
     });
-  bubble('bubble', 108, 98, [5, 3, 98, 72], [
-    [40, 72],
-    [52, 92],
-    [64, 72],
-  ]);
-  bubble('bubbleL', 112, 92, [18, 3, 88, 70], [
-    [30, 46],
-    [4, 76],
-    [48, 62],
-  ]);
+  }
 
   make(scene, 'menuIcon', 50, 58, (ctx) => {
     rr(ctx, 4.5, 4.5, 41, 49, 7);

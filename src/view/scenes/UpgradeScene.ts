@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { Diorama } from '../diorama';
 import { DEPTH, H, TXT, W, label, title } from '../theme';
-import { badge, button, card, chip, dimmer, fitImage, frame, goTo, iconWell, tile, type Tile } from '../ui';
+import { PLATES, badge, button, card, chip, dimmer, fitImage, frame, goTo, iconWell, tile, type Tile } from '../ui';
 import { NightRoad } from '../road';
 import { fitPanel, fitScene } from '../screen';
 import { sfx } from '../audio';
@@ -120,7 +120,7 @@ export class UpgradeScene extends Phaser.Scene {
     const h = 400;
     const c = tile(this, x, y + 50, w, h, { role: 'card', onClick: () => this.pick(perk) });
     c.setAlpha(0);
-    const icon = iconWell(this, 0, -h / 2 + 96, perk.icon, 136, { fill: 0.78 });
+    const icon = iconWell(this, 0, -h / 2 + 96, perk.icon, 136, { face: PLATES.inset.face, fill: 0.78 });
     const text = t().perk[perk.id];
     const name = title(this, 0, -h / 2 + 196, text.name, 34, { wrap: w - 60 });
     const desc = label(this, 0, -h / 2 + 266, text.desc, 24, { color: TXT.soft, weight: '500', wrap: w - 70 });

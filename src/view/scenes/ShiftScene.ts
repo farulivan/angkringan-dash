@@ -27,6 +27,7 @@ import { addFireworks, addRain } from '../weather';
 import { DEPTH, H, W, label, PAL, TXT, FX, title, FLOAT } from '../theme';
 import { Bubble, badge, button, card, chip, dimmer, fitImage, frame, goTo, iconWell, pinKey, pinOrigin, tipCard, type Badge, type Chip } from '../ui';
 import { sfx } from '../audio';
+import { BUBBLE_RES } from '../art';
 import { music } from '../music';
 import { Hud, HintBanner } from '../hud';
 import { newNightLog, showReport, type NightLog, type ReportAction } from '../report';
@@ -876,7 +877,7 @@ export class ShiftScene extends Phaser.Scene {
     const influenceIcon = fitImage(this.add.image(traitIcon ? H.next : H.trait, -4, 'emote_anger'), 30).setVisible(false);
     const B = GROUP_UI.bubble;
     const bubble = this.add.container(B.x, B.y).setVisible(false);
-    const bubbleBg = this.add.image(0, 0, 'bubbleL').setScale(B.scale);
+    const bubbleBg = this.add.image(0, 0, 'bubbleL').setScale(B.scale / BUBBLE_RES);
     const bubbleIcon = this.add.image(0, 0, 'menuIcon');
     const ring = this.add.graphics();
     bubble.add([ring, bubbleBg, bubbleIcon]);
@@ -1054,10 +1055,15 @@ export class ShiftScene extends Phaser.Scene {
         v.ring.clear();
         if (ringLeft > 0) {
           const R = GROUP_UI.bubble.ring;
+          const end = -Math.PI / 2 + Math.PI * 2 * ringLeft;
           v.ring.lineStyle(R.w, PAL.honey, 1);
           v.ring.beginPath();
-          v.ring.arc(R.x, R.y, R.r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ringLeft, false);
+          v.ring.arc(R.x, R.y, R.r, -Math.PI / 2, end, false);
           v.ring.strokePath();
+          // Round ends, so the ring reads as one soft band as it runs down.
+          v.ring.fillStyle(PAL.honey, 1);
+          v.ring.fillCircle(R.x, R.y - R.r, R.w / 2);
+          v.ring.fillCircle(R.x + Math.cos(end) * R.r, R.y + Math.sin(end) * R.r, R.w / 2);
         }
       }
       v.bubble.setAngle(urgent ? Math.sin(now / 70) * 8 : 0);

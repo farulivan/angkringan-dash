@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { DEPTH, PAL, TXT, W, css, label, title } from './theme';
 import { bake } from './paint';
-import { Bubble, button, card, chip, dimmer, divider, fitImage, frame, iconWell, type ButtonOpts } from './ui';
+import { Bubble, PLATES, button, card, chip, dimmer, divider, fitImage, frame, iconWell, type ButtonOpts } from './ui';
 import { NightRoad } from './road';
 import { fitPanel } from './screen';
 import { sfx } from './audio';
@@ -332,7 +332,7 @@ function guestsCard(scene: Phaser.Scene, root: Phaser.GameObjects.Container, b: 
   const [dish, sold] = best;
   const d = 92;
   const wellX = b.left + 34 + d / 2;
-  root.add(iconWell(scene, wellX, by, DISHES[dish].icon, d, { shape: 'square', fill: 0.8 }));
+  root.add(iconWell(scene, wellX, by, DISHES[dish].icon, d, { face: PLATES.inset.face, shape: 'square', fill: 0.8 }));
   const tx = wellX + d / 2 + 22;
   root.add(title(scene, tx, by - 20, t().dish[dish], 30, { align: 'left' }));
   const sale = chip(scene, 0, by + 24, t().report.sold(sold.count), { tone: 'lilac', size: 20 });
