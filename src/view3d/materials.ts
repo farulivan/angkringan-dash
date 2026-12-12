@@ -16,13 +16,9 @@ export const PAL = {
   /** The stall's lacquer, also Rabbit's colour. */
   coral: '#ec8c80',
   coralDark: '#c9716b',
-  coralLight: '#f6b6ab',
-  pillar: '#e3867b',
   honey: '#f2d08e',
   honeyDeep: '#dcae69',
-  roof: '#94a7d9',
   roofDark: '#7487be',
-  roofLight: '#bfcdf1',
   woodLight: '#f0dcc1',
   wood: '#cfac88',
   woodMid: '#be9774',
@@ -60,7 +56,6 @@ export const PAL = {
   /** Sogan, the brown and cream of classic Central Javanese batik, in pastel. */
   sogan: '#a88470',
   soganLight: '#f1e2c8',
-  indigo: '#8392c6',
   ember: '#ff9a5c',
 } as const;
 

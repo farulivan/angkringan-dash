@@ -4,7 +4,7 @@ import { bindLang, resolve, type Text } from './i18n';
 export { H, W } from './size';
 
 /**
- * The UI kit's tokens. Every colour, font and size the 2D layer uses comes from here, so the
+ * The UI kit's tokens. Every colour, font and size Phaser's UI layer uses comes from here, so the
  * screens read as one design. See docs/ui-kit.md for the rules.
  */
 
@@ -53,8 +53,6 @@ export const PAL = {
   /** Warm bulbs of the garland. */
   bulb: 0xffe3a3,
 } as const;
-
-export type Tone = keyof typeof PAL;
 
 /** A palette colour as a CSS string, for text and canvas drawing. */
 export function css(c: number): string {
@@ -125,26 +123,12 @@ export const FX = {
   auraGrumpy: '#6f5f9e',
   floorMint: '#8fe0b0',
   floorHoney: '#ffd27a',
-  /** A served table's tick. */
-  tick: 0x4fae7c,
   /** The kettle's glow on the title. */
   ember: 0xff9a4a,
 };
 
 export const DEPTH = {
-  sky: 0,
-  /** Strings of bulbs over the street. */
-  lights: 8,
-  floor: 10,
-  floorDecal: 25,
-  aura: 30,
-  /** Actors add their y to this so lower things draw in front. */
-  world: 100,
-  light: 2400,
-  /** Additive glows, above the light map so light sources aren't darkened, and batched together. */
-  emissive: 2410,
   weather: 2450,
-  vignette: 2500,
   groupUi: 3000,
   markers: 3100,
   fx: 3500,

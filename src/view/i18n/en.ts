@@ -94,16 +94,12 @@ export const en = {
     night: (n: number) => `Night ${n}`,
     nightOf: (n: number, total: number) => `Night ${n} of ${total}`,
     tutorial: 'Tutorial',
-    guestsToCome: 'guests to come',
     tipStreak: 'tip streak',
-    tipStreakN: (n: number) => `tip streak · ${n}`,
     guestsLeft: (n: string) => `${n} to come`,
     streakChip: (mult: string, n: number) => `x${mult} · tip streak ${n}`,
   },
 
   world: {
-    lineUp: 'LINE UP HERE',
-    washUp: 'Wash up',
     closed: 'Closed',
     opensNight: (n: number) => `Opens night ${n}`,
     seatHere: (n: number) => `Seat here · ${n} ${plural(n, 'seat', 'seats')}`,

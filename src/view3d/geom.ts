@@ -196,20 +196,6 @@ export function paintMotif(g: THREE.BufferGeometry, base: THREE.ColorRepresentat
   return g;
 }
 
-/** Darken vertices by height, a cheap baked occlusion for tall props standing on the floor. */
-export function shadeByHeight(g: THREE.BufferGeometry, y0: number, y1: number, dark = 0.7) {
-  const pos = g.attributes.position;
-  const col = g.attributes.color;
-  if (!col) return g;
-  for (let i = 0; i < pos.count; i++) {
-    const t = THREE.MathUtils.clamp((pos.getY(i) - y0) / (y1 - y0), 0, 1);
-    const f = dark + (1 - dark) * t;
-    col.setXYZ(i, col.getX(i) * f, col.getY(i) * f, col.getZ(i) * f);
-  }
-  col.needsUpdate = true;
-  return g;
-}
-
 /**
  * Add a soft rim light: surfaces turning away from the camera pick up a pale lavender edge,
  * like moonlight wrapping around the silhouette.
