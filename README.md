@@ -116,7 +116,7 @@ The simulation runs at a fixed 60 Hz step and never touches Phaser. The view rea
 
 Every word the player reads is in `src/view/i18n/en.ts` and `src/view/i18n/id.ts`, keyed the same way, so a string missing from either file fails the type check. The sim has no text at all: dishes, perks, events and traits are looked up by id. The Indonesian is written from the meaning of each English line, addresses the player as "kamu", and keeps the words Indonesian players already use in English (perk, streak, tips).
 
-A label built from a function (`label(scene, x, y, () => t().hud.guestsToCome, …)`) rewrites itself when the language changes, which is how Settings can switch languages without restarting a night.
+A label or chip built from a function (`chip(scene, x, y, () => t().hud.tipStreak, …)`) rewrites itself when the language changes, which is how Settings can switch languages without restarting a night.
 
 ## Art
 

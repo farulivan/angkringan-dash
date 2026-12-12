@@ -1,6 +1,6 @@
 # UI kit
 
-Every 2D screen in Angkringan Dash, from the HUD and coaching tips to modals and the night report, is built from one small kit: the tokens in `src/view/theme.ts`, the components in `src/view/ui.ts` and the decorations in `src/view/deco.ts`. A screen never draws its own chrome or picks its own colours, so everything looks like it came from the same set. `tests/ui-consistency.test.ts` enforces it.
+Every screen's interface in Angkringan Dash, from the HUD and coaching tips to modals and the night report, is built from one small kit: the tokens in `src/view/theme.ts`, the components in `src/view/ui.ts` and the decorations in `src/view/deco.ts`. A screen never draws its own chrome or picks its own colours, so everything looks like it came from the same set. `tests/ui-consistency.test.ts` enforces it.
 
 Run the dev server and open `/?uikit` to see every token and component on one sheet.
 
