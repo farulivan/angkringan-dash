@@ -77,7 +77,8 @@ These are set in the repository's settings on GitHub, not in any file:
 | Setting                         | Value                                                                                                   |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | Merging                         | merge commits only, titled after the pull request; the branch is deleted once merged                    |
-| Rule on `main`                  | changes only through a pull request whose Check and Dependency review pass; no force-push, no deletion |
+| Rule on `main`                  | changes only through a pull request whose Check and Dependency review pass; no force-push, no deletion  |
+| Actions                         | GitHub's own actions only, pinned to a commit; a pull request from a fork waits for approval            |
 | Dependabot                      | alerts, security updates and malware alerts                                                             |
 | Code scanning                   | CodeQL, default setup                                                                                   |
 | Secret scanning                 | on, with push protection: a push that contains a key or a token is refused                              |
