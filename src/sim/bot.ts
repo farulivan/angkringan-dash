@@ -1,0 +1,109 @@
+import { TABLE_DEFS, nodeAt, routeLength, tableNeighbors, tableSpot, KITCHEN_SPOT, TUB_SPOT } from './layout';
+import type { Group, ShiftSim, Target } from './shift';
+
+/** A walk this long, in centimetres, weighs as much as one point of urgency. */
+const WALK_PER_URGENCY = 400;
+
+/**
+ * A simple greedy player used for balancing. It reacts every `reaction` seconds,
+ * plans one hero task at a time, and seats guests with a basic mood heuristic.
+ * If this bot can't clear a night, a human on their first try probably can't either.
+ */
+export class Bot {
+  private cooldown = 0;
+
+  constructor(
+    private sim: ShiftSim,
+    private reaction = 0.45,
+    private useMoods = true,
+  ) {}
+
+  update(dt: number) {
+    this.cooldown -= dt;
+    if (this.cooldown > 0) return;
+    this.cooldown = this.reaction;
+    this.trySeat();
+    this.planHero();
+  }
+
+  private trySeat() {
+    const sim = this.sim;
+    for (const gid of sim.queue) {
+      const g = sim.groups.get(gid)!;
+      let best = -1;
+      let bestScore = -Infinity;
+      for (const t of TABLE_DEFS) {
+        if (!sim.canSeat(gid, t.id)) continue;
+        let score = -(t.seats - g.size) * 2;
+        if (this.useMoods) {
+          for (const nid of tableNeighbors(t.id)) {
+            const n = sim.groupAtTable(nid);
+            if (!n) continue;
+            if (g.mood === 'grumpy' && n.mood === 'sunny') score += 3;
+            if (g.mood === 'grumpy' && n.mood !== 'grumpy') score -= 1.5;
+            if (g.mood !== 'grumpy' && n.mood === 'grumpy') score -= 2;
+            if (g.mood === 'sunny' && n.mood === 'grumpy') score += 3;
+          }
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          best = t.id;
+        }
+      }
+      if (best >= 0) {
+        sim.seat(gid, best);
+        return;
+      }
+    }
+  }
+
+  private planHero() {
+    const sim = this.sim;
+    const h = sim.hero;
+    if (h.task || h.queue.length) return;
+    const free = sim.stats.capacity - h.hands.length;
+    const candidates: { target: Target; urgency: number; dist: number }[] = [];
+    const distTo = (p: { x: number; y: number }) => routeLength(h.node, nodeAt(p));
+
+    const seated = [...sim.groups.values()].filter((g) => g.tableId !== null && g.state !== 'leaving');
+    const byTable = (g: Group) => ({ kind: 'table', tableId: g.tableId! }) as Target;
+
+    for (const g of seated) {
+      const spot = tableSpot(g.tableId!);
+      // Impatient guests (and big tippers) jump the line.
+      const vip = g.trait === 'rushed' || g.trait === 'critic' || g.trait === 'star' ? 1 : 0;
+      const urgency = 6 - g.patience + vip;
+      if (g.state === 'waitingFood' && h.hands.some((it) => it.kind === 'dish' && it.groupId === g.id)) {
+        candidates.push({ target: byTable(g), urgency: urgency + 3, dist: distTo(spot) });
+      } else if (g.state === 'paying') {
+        candidates.push({ target: byTable(g), urgency: urgency + 2, dist: distTo(spot) });
+      } else if (g.state === 'ordering') {
+        candidates.push({ target: byTable(g), urgency: urgency + 1, dist: distTo(spot) });
+      }
+    }
+
+    const wantedReady = sim.ready.filter((d) => {
+      const g = sim.groups.get(d.groupId);
+      return g?.state === 'waitingFood';
+    });
+    if (h.tickets.length || (free > 0 && wantedReady.length)) {
+      candidates.push({ target: { kind: 'kitchen' }, urgency: 2 + h.tickets.length, dist: distTo(KITCHEN_SPOT) });
+    }
+
+    const holdingDirty = h.hands.some((it) => it.kind === 'dirty');
+    if (holdingDirty) {
+      candidates.push({ target: { kind: 'tub' }, urgency: free <= 0 ? 4 : 0.5, dist: distTo(TUB_SPOT) });
+    }
+    if (free > 0) {
+      for (const t of sim.tables) {
+        if (t.dirty && t.groupId === null) {
+          candidates.push({ target: { kind: 'table', tableId: t.id }, urgency: sim.queue.length ? 2.5 : 1, dist: distTo(tableSpot(t.id)) });
+        }
+      }
+    }
+
+    if (!candidates.length) return;
+    candidates.sort((a, b) => b.urgency - b.dist / WALK_PER_URGENCY - (a.urgency - a.dist / WALK_PER_URGENCY));
+    sim.enqueue(candidates[0].target);
+  }
+}
