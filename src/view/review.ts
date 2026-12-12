@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { DEPTH, TXT, label } from './theme';
 import { Bubble, chip, fitImage } from './ui';
 import { num, t } from './i18n';
+import { safe } from './size';
+import { hudLayout, markScale } from '../view3d/plan';
 import { TUNING, type DishId } from '../sim/content';
 
 /**
@@ -86,12 +88,15 @@ export class Reviews {
       coins.setPosition(cx + coins.chipW / 2, mid);
       b.container.add(coins);
     }
-    const ww = this.scene.scale.gameSize.width;
-    const cxScreen = Phaser.Math.Clamp(x, w / 2 + 12, ww - w / 2 - 12);
-    b.container.setPosition(cxScreen, Math.max(y, h + 160)).setVisible(true).setAlpha(0).setScale(0.85);
+    // Drawn as large as the other marks over the world, on screen and clear of the HUD.
+    const k = markScale();
+    const e = safe();
+    const cxScreen = Phaser.Math.Clamp(x, e.left + (w / 2) * k + 12, e.right - (w / 2) * k - 12);
+    const top = hudLayout().rects[0].y1 + 24 + (h + 15) * k;
+    b.container.setPosition(cxScreen, Math.max(y, top)).setVisible(true).setAlpha(0).setScale(0.85 * k);
     this.scene.tweens.killTweensOf(b.container);
-    this.scene.tweens.add({ targets: b.container, alpha: 1, scale: 1, duration: 200, ease: 'Back.easeOut' });
-    this.scene.tweens.add({ targets: b.container, alpha: 0, y: b.container.y - 18, duration: 300, delay: 2200, onComplete: () => b.container.setVisible(false) });
+    this.scene.tweens.add({ targets: b.container, alpha: 1, scale: k, duration: 200, ease: 'Back.easeOut' });
+    this.scene.tweens.add({ targets: b.container, alpha: 0, y: b.container.y - 18 * k, duration: 300, delay: 2200, onComplete: () => b.container.setVisible(false) });
     this.busyUntil = this.scene.time.now + 2500;
   }
 }

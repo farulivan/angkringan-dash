@@ -22,20 +22,29 @@ export const screen = {
   oy: 0,
   inset: { left: 0, right: 0, top: 0, bottom: 0 } as Edges,
   css: 1,
+  /** The Text size setting: how much larger than the screen alone asks for. */
+  text: 1,
   /** Bumped on every change, so cameras know to recompute. */
   version: 0,
 };
 
 export type Screen = Omit<typeof screen, 'version'>;
 
-export function setScreen(w: number, h: number, css: number, inset: Edges) {
+export function setScreen(w: number, h: number, css: number, inset: Edges, text = screen.text) {
   const ox = Math.max(0, (w - W) / 2);
   const oy = Math.max(0, (h - H) / 2);
   const s = screen;
   const same =
-    s.w === w && s.h === h && s.css === css && s.inset.left === inset.left && s.inset.right === inset.right && s.inset.top === inset.top && s.inset.bottom === inset.bottom;
+    s.w === w &&
+    s.h === h &&
+    s.css === css &&
+    s.text === text &&
+    s.inset.left === inset.left &&
+    s.inset.right === inset.right &&
+    s.inset.top === inset.top &&
+    s.inset.bottom === inset.bottom;
   if (same) return;
-  Object.assign(s, { w, h, ox, oy, css, inset: { ...inset } });
+  Object.assign(s, { w, h, ox, oy, css, text, inset: { ...inset } });
   s.version++;
 }
 
@@ -50,11 +59,23 @@ export function safe(s: Screen = screen): Edges {
   return { left: v.left + s.inset.left, top: v.top + s.inset.top, right: v.right - s.inset.right, bottom: v.bottom - s.inset.bottom };
 }
 
+/** The smallest text in the game, in game pixels (`TYPE.min`). */
+const SMALLEST = 20;
 /**
- * How much larger the HUD and tips are drawn. On a phone a game pixel is under half a CSS pixel,
- * so 20 px text would read at 8 px; growing the HUD keeps it legible and its buttons tappable.
- * Past 1.3 the HUD cards would reach the wash tub and the back table's hearts on a 16:9 phone.
+ * The CSS pixels the smallest text should take on screen. On a desktop monitor, where the game
+ * reads comfortably, it takes about 18; one more helps Retina laptops, whose CSS pixel looks a
+ * little smaller from where you sit.
  */
-export function uiScale(s: Screen = screen): number {
-  return Math.min(1.3, Math.max(1, 0.5 / s.css));
+const READS_AT = 19;
+
+/**
+ * How much larger than design size text, and the UI round it, should be drawn on this screen:
+ * enough for the smallest text to reach `READS_AT` CSS pixels, times the Text size setting.
+ * Devices size the CSS pixel for how far away they're held, so one target reads about the same
+ * on a phone, a tablet and a laptop: about 1.25 on a 13" laptop, 1.6 on an iPad mini, more than
+ * fits on a phone. Each piece of UI takes as much of it as fits: panels in `fitPanel`, the HUD
+ * in `hudLayout`, the marks over the world in `markScale`.
+ */
+export function textScale(s: Screen = screen): number {
+  return Math.max(1, READS_AT / (SMALLEST * s.css)) * s.text;
 }

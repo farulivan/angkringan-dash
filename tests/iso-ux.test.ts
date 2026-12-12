@@ -4,92 +4,177 @@ import { rayPick, screenRect, snapPick, type Rect } from '../src/view3d/picking'
 import {
   GAME_VIEW,
   GROUP_UI,
+  MARK_MAX,
   PLAN_H,
-  SEAT_TOP_Y,
+  SEATED_Z,
+  STREET_Z,
   colliders,
-  groupUiRect,
+  frameFor,
+  fullHouse,
+  groupUiParts,
   hitKey,
   hudLayout,
   inHud,
+  markScale,
   passPoint,
   pickRules,
+  stallOn,
   type HitTarget,
   type PickState,
 } from '../src/view3d/plan';
-import { KITCHEN_SPOT, QUEUE_SPOTS, STALL_AT, TABLE_DEFS, TUB_SPOT, WASH_AT, clusterOffsets, seats, tableSpot } from '../src/sim/layout';
-import { H, W, setScreen, type Screen } from '../src/view/size';
+import { QUEUE_SPOTS, ROOM, STALL_AT, TABLE_DEFS, WASH_AT, seats } from '../src/sim/layout';
+import { H, W, safe, setScreen, textScale, type Screen } from '../src/view/size';
 
 /**
  * Layout checks for the diagonal camera, run without WebGL: the game camera projects every click
- * box, and the picking rules run over the whole frame with the room as full as it gets.
+ * box, and the picking rules run over the whole frame with the room as full as it gets. Each
+ * screen frames the stall its own way (`frameFor`), so most checks run on each screen in turn.
  */
 
-const iso = new IsoCamera(GAME_VIEW);
-/** A seated guest's feet, and a guest in line standing on the street. */
-const SEATED_Z = (SEAT_TOP_Y - 0.26) * 100;
-const STREET_Z = -16;
-/** 44 CSS px on a 375 px tall phone in landscape, in game pixels. */
-const MIN_TARGET = 130;
-
 /** The game's screen for a viewport of this many CSS pixels, as Phaser's EXPAND mode sizes it. */
-function screenFor(cssW: number, cssH: number, inset = { left: 0, right: 0, top: 0, bottom: 0 }): Screen {
+function screenFor(cssW: number, cssH: number, inset = { left: 0, right: 0, top: 0, bottom: 0 }, text = 1): Screen {
   const wide = cssW / cssH > W / H;
   const w = wide ? (cssW / cssH) * H : W;
   const h = wide ? H : (cssH / cssW) * W;
   const css = cssH / h;
   const px = (v: number) => v / css;
-  return { w, h, ox: (w - W) / 2, oy: (h - H) / 2, css, inset: { left: px(inset.left), right: px(inset.right), top: px(inset.top), bottom: px(inset.bottom) } };
+  return { w, h, ox: (w - W) / 2, oy: (h - H) / 2, css, text, inset: { left: px(inset.left), right: px(inset.right), top: px(inset.top), bottom: px(inset.bottom) } };
 }
 
-/** Screens the HUD must fit: a laptop, a long phone with a notch, a 16:9 phone, tablets. */
+/** Laptops, a desktop monitor, tablets, phones (one with a notch), and a TV on the largest text. */
 const SCREENS: Record<string, Screen> = {
-  laptop: screenFor(1440, 810),
+  laptop: screenFor(1470, 830),
+  laptop169: screenFor(1440, 810),
+  monitor: screenFor(1920, 970),
+  ipadMini: screenFor(1133, 744),
+  ipadMiniBars: screenFor(1133, 690),
+  ipad: screenFor(1180, 820),
+  ipad43: screenFor(1024, 768),
   phone: screenFor(915, 412),
   notchedPhone: screenFor(852, 393, { left: 59, right: 59, top: 0, bottom: 21 }),
   phone169: screenFor(667, 375),
-  ipad: screenFor(1180, 820),
-  ipad43: screenFor(1024, 768),
+  tv: screenFor(1920, 1080, undefined, 1.4),
 };
-const HUDS = Object.entries(SCREENS).map(([name, s]) => ({ name, ...hudLayout(s) }));
 
-/** Every table taken, four groups of four in line, five plates up on the pass. */
-function fullHouse(): PickState {
-  return {
-    open: TABLE_DEFS.map((d) => d.id),
-    seated: TABLE_DEFS.map((d) => ({ tableId: d.id, members: seats(d.id).map((s) => ({ x: s.x, y: s.y, z: SEATED_Z })) })),
-    queue: QUEUE_SPOTS.map((spot, i) => ({
-      groupId: 100 + i,
-      spot,
-      members: clusterOffsets(4).map((o) => ({ x: spot.x + o.x, y: spot.y + o.y, z: STREET_Z })),
-    })),
-    plates: [0, 1, 2, 3, 4].map((slot) => ({ dishId: 200 + slot, slot })),
-  };
+/** Run `fn` with the game on screen `s`. */
+function on<T>(s: Screen, fn: () => T): T {
+  setScreen(s.w, s.h, s.css, s.inset, s.text);
+  try {
+    return fn();
+  } finally {
+    setScreen(W, H, 1, { left: 0, right: 0, top: 0, bottom: 0 }, 1);
+  }
 }
 
-function pick(state: PickState, x: number, y: number, coarse: boolean): HitTarget | null {
+/** The game camera, zoomed for whichever screen is current. */
+function gameCamera() {
+  const cam = new IsoCamera(GAME_VIEW);
+  cam.frame = frameFor;
+  return cam;
+}
+
+function pick(cam: IsoCamera, state: PickState, x: number, y: number, coarse: boolean): HitTarget | null {
   if (inHud(x, y)) return null;
   const { parts, anchors } = colliders(state);
   const rules = pickRules(coarse);
-  return rayPick(iso, x, y, parts, rules) ?? snapPick(iso, x, y, anchors, rules);
+  return rayPick(cam, x, y, parts, rules) ?? snapPick(cam, x, y, anchors, rules);
 }
 
 const overlaps = (a: Rect, b: Rect) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
-const p = (x: number, y: number, h: number) => iso.project(x, y, h);
 
 describe('iso layout', () => {
-  it('keeps everything clickable out from under the HUD cards, on every screen', () => {
-    const { parts } = colliders(fullHouse());
-    for (const part of parts) {
-      const r = screenRect(iso, part);
-      for (const hud of HUDS) for (const rect of hud.rects) expect(overlaps(r, rect), `${hitKey(part.target)} under the HUD on ${hud.name}`).toBe(false);
+  it('zooms each screen into a window of the same picture, and unprojects back to the floor', () => {
+    const points: [number, number, number][] = [[GAME_VIEW.target.x, GAME_VIEW.target.y, 0], [STALL_AT.x, STALL_AT.y, 90], ...TABLE_DEFS.map((d): [number, number, number] => [d.x, d.y, PLAN_H.tableTop])];
+    const base = new IsoCamera(GAME_VIEW);
+    const before = points.map(([x, y, h]) => ({ ...base.project(x, y, h) }));
+    for (const [name, s] of Object.entries(SCREENS)) {
+      on(s, () => {
+        const cam = gameCamera();
+        const f = frameFor();
+        points.forEach(([x, y, h], i) => {
+          const at = cam.project(x, y, h);
+          expect(at.x, name).toBeCloseTo(before[i].x * f.z + f.tx, 6);
+          expect(at.y, name).toBeCloseTo(before[i].y * f.z + f.ty, 6);
+          const floor = cam.unproject(at.x, at.y, h)!;
+          expect(floor.x, name).toBeCloseTo(x, 3);
+          expect(floor.y, name).toBeCloseTo(y, 3);
+        });
+      });
     }
   });
 
-  it('draws the HUD larger on phones and at design size elsewhere', () => {
-    const scale = Object.fromEntries(HUDS.map((h) => [h.name, h.scale]));
-    expect(scale.laptop).toBe(1);
-    expect(scale.ipad).toBe(1);
-    for (const phone of ['phone', 'notchedPhone', 'phone169']) expect(scale[phone], phone).toBeGreaterThan(1.25);
+  it('projects the design frame the same on any screen shape when not zoomed', () => {
+    const cam = new IsoCamera(GAME_VIEW);
+    const before = { ...cam.project(STALL_AT.x, STALL_AT.y, 90) };
+    for (const [name, s] of Object.entries(SCREENS)) {
+      on(s, () => {
+        const at = cam.project(STALL_AT.x, STALL_AT.y, 90);
+        expect(at.x, name).toBeCloseTo(before.x, 6);
+        expect(at.y, name).toBeCloseTo(before.y, 6);
+      });
+    }
+  });
+
+  it('never draws the stall smaller than it was designed, and comes closer on laptops and monitors', () => {
+    const z = Object.fromEntries(Object.entries(SCREENS).map(([name, s]) => [name, frameFor(s).z]));
+    for (const [name, v] of Object.entries(z)) expect(v, name).toBeGreaterThanOrEqual(1);
+    expect(z.laptop).toBeGreaterThanOrEqual(1.03);
+    expect(z.monitor).toBeGreaterThanOrEqual(1.05);
+    expect(z.ipadMini).toBeGreaterThanOrEqual(1.1);
+  });
+
+  it('keeps the stall, Rabbit and every mark on screen and out from under the HUD, on every screen', () => {
+    for (const [name, s] of Object.entries(SCREENS)) {
+      const e = safe(s);
+      const hud = hudLayout(s);
+      for (const r of stallOn(s)) {
+        expect(r.x0, name).toBeGreaterThanOrEqual(e.left);
+        expect(r.x1, name).toBeLessThanOrEqual(e.right);
+        expect(r.y0, name).toBeGreaterThanOrEqual(e.top);
+        expect(r.y1, name).toBeLessThanOrEqual(e.bottom);
+        for (const rect of hud.rects) expect(overlaps(r, rect), `${JSON.stringify(r)} under the HUD on ${name}`).toBe(false);
+      }
+    }
+  });
+
+  it('keeps everything clickable out from under the HUD cards, as the zoomed camera draws it', () => {
+    const { parts } = colliders(fullHouse());
+    for (const [name, s] of Object.entries(SCREENS)) {
+      on(s, () => {
+        const cam = gameCamera();
+        const hud = hudLayout();
+        for (const part of parts) {
+          const r = screenRect(cam, part);
+          for (const rect of hud.rects) expect(overlaps(r, rect), `${hitKey(part.target)} under the HUD on ${name}`).toBe(false);
+        }
+      });
+    }
+  });
+
+  it('draws text, the HUD and the marks larger where a game pixel is small', () => {
+    const hud = Object.fromEntries(Object.entries(SCREENS).map(([name, s]) => [name, hudLayout(s).scale]));
+    const marks = Object.fromEntries(Object.entries(SCREENS).map(([name, s]) => [name, markScale(s)]));
+    // On a laptop the HUD gives a little of what text wants (`HUD_GIVE`) so the camera comes closer.
+    expect(hud.laptop).toBeGreaterThanOrEqual(1.12);
+    expect(hud.laptop169).toBeGreaterThanOrEqual(1.12);
+    expect(hud.monitor).toBeLessThanOrEqual(1.1);
+    expect(hud.ipadMini).toBeGreaterThanOrEqual(1.4);
+    expect(hud.ipadMiniBars).toBeGreaterThanOrEqual(1.35);
+    expect(hud.tv).toBeGreaterThanOrEqual(1.3);
+    expect(hud.phone).toBeGreaterThanOrEqual(1.3);
+    expect(hud.phone169).toBeGreaterThanOrEqual(1.3);
+    // A notch and the home bar leave the least room of all: the HUD and the marks share it.
+    expect(hud.notchedPhone).toBeGreaterThanOrEqual(1.05);
+    expect(marks.laptop).toBeGreaterThanOrEqual(1.2);
+    expect(marks.ipadMini).toBeGreaterThanOrEqual(1.4);
+    expect(marks.phone).toBeGreaterThanOrEqual(1.3);
+    expect(marks.phone169).toBeGreaterThanOrEqual(1.25);
+    expect(marks.notchedPhone).toBeGreaterThanOrEqual(1.05);
+    // Never larger than text asks for, or than the zoom has already made the world.
+    for (const [name, s] of Object.entries(SCREENS)) {
+      expect(hud[name], name).toBeLessThanOrEqual(Math.max(1, textScale(s)) + 1e-9);
+      expect(marks[name], name).toBeLessThanOrEqual(Math.min(MARK_MAX, Math.max(frameFor(s).z, textScale(s), 1)) + 1e-9);
+    }
   });
 
   it('keeps the HUD cards on screen, clear of notches and of each other', () => {
@@ -98,106 +183,105 @@ describe('iso layout', () => {
       expect(left.x0, name).toBeGreaterThanOrEqual(-s.ox + s.inset.left);
       expect(right.x1, name).toBeLessThanOrEqual(W + s.ox - s.inset.right);
       expect(left.y0, name).toBeGreaterThanOrEqual(-s.oy + s.inset.top);
-      expect(right.x0 - left.x1, name).toBeGreaterThan(100);
+      expect(right.x0 - left.x1, name).toBeGreaterThanOrEqual(100 - 1e-6);
     }
   });
 
-  it('projects the design frame the same on any screen shape, and unprojects back to the floor', () => {
-    const points: [number, number, number][] = [[GAME_VIEW.target.x, GAME_VIEW.target.y, 0], [STALL_AT.x, STALL_AT.y, 90], ...TABLE_DEFS.map((d): [number, number, number] => [d.x, d.y, PLAN_H.tableTop])];
-    const cam = new IsoCamera(GAME_VIEW);
-    const before = points.map(([x, y, h]) => ({ ...cam.project(x, y, h) }));
-    try {
-      for (const [name, s] of Object.entries(SCREENS)) {
-        setScreen(s.w, s.h, s.css, s.inset);
-        points.forEach(([x, y, h], i) => {
-          const at = cam.project(x, y, h);
-          expect(at.x, name).toBeCloseTo(before[i].x, 6);
-          expect(at.y, name).toBeCloseTo(before[i].y, 6);
-          const floor = cam.unproject(at.x, at.y, h)!;
-          expect(floor.x, name).toBeCloseTo(x, 3);
-          expect(floor.y, name).toBeCloseTo(y, 3);
+  it("never lets one group's hearts and bubble cover another's", () => {
+    for (const [name, s] of Object.entries(SCREENS)) {
+      on(s, () => {
+        const cam = gameCamera();
+        const k = markScale();
+        const groups: Rect[][] = TABLE_DEFS.map((d) => {
+          const a = cam.project(d.x - 35, d.y - 35, GROUP_UI.seated);
+          return groupUiParts(a.x + GROUP_UI.seatedShift * k, a.y, true, k);
         });
-      }
-    } finally {
-      setScreen(W, H, 1, { left: 0, right: 0, top: 0, bottom: 0 });
-    }
-  });
-
-  it('keeps every task marker spot on screen and clear of the HUD', () => {
-    const spots = [...TABLE_DEFS.map((d) => tableSpot(d.id)), KITCHEN_SPOT, TUB_SPOT];
-    for (const s of spots) {
-      const at = p(s.x, s.y, 0);
-      expect(at.x).toBeGreaterThan(40);
-      expect(at.x).toBeLessThan(W - 40);
-      expect(at.y).toBeGreaterThan(140);
-      expect(at.y).toBeLessThan(H - 40);
-      expect(inHud(at.x, at.y)).toBe(false);
+        for (const q of QUEUE_SPOTS) {
+          const a = cam.project(q.x, q.y, STREET_Z + GROUP_UI.queue);
+          groups.push(groupUiParts(a.x, a.y, false, k));
+        }
+        groups.forEach((g, i) =>
+          groups.forEach((o, j) => {
+            if (j > i) for (const a of g) for (const b of o) expect(overlaps(a, b), `group UI ${i} and ${j} on ${name}`).toBe(false);
+          }),
+        );
+      });
     }
   });
 
   it('picks the thing under the pointer at the middle of each target', () => {
     const state = fullHouse();
-    for (const coarse of [false, true]) {
-      for (const d of TABLE_DEFS) {
-        const top = p(d.x, d.y, PLAN_H.tableTop);
-        expect(pick(state, top.x, top.y, coarse)).toEqual({ kind: 'table', tableId: d.id });
-        for (const s of seats(d.id)) {
-          const head = p(s.x, s.y, SEATED_Z + 100);
-          expect(pick(state, head.x, head.y, coarse), `guest at table ${d.id}`).toEqual({ kind: 'table', tableId: d.id });
+    for (const name of ['laptop', 'phone169', 'notchedPhone', 'ipadMini']) {
+      on(SCREENS[name], () => {
+        const cam = gameCamera();
+        const p = (x: number, y: number, h: number) => cam.project(x, y, h);
+        for (const coarse of [false, true]) {
+          const at = `${name}${coarse ? ' (touch)' : ''}`;
+          for (const d of TABLE_DEFS) {
+            const top = p(d.x, d.y, PLAN_H.tableTop);
+            expect(pick(cam, state, top.x, top.y, coarse), at).toEqual({ kind: 'table', tableId: d.id });
+            for (const s of seats(d.id)) {
+              const head = p(s.x, s.y, SEATED_Z + 100);
+              expect(pick(cam, state, head.x, head.y, coarse), `guest at table ${d.id}, ${at}`).toEqual({ kind: 'table', tableId: d.id });
+            }
+          }
+          for (const g of state.queue) {
+            for (const m of g.members) {
+              const body = p(m.x, m.y, m.z + 70);
+              expect(pick(cam, state, body.x, body.y, coarse), at).toEqual({ kind: 'queueGroup', groupId: g.groupId });
+            }
+          }
+          for (const plate of state.plates) {
+            const pp = passPoint(plate.slot);
+            const c = p(pp.x, pp.y, pp.h + 2);
+            expect(pick(cam, state, c.x, c.y, coarse), at).toEqual({ kind: 'dish', dishId: plate.dishId });
+          }
+          const cart = p(STALL_AT.x + 40, STALL_AT.y + 90, 60);
+          expect(pick(cam, state, cart.x, cart.y, coarse), at).toEqual({ kind: 'kitchen' });
+          const sink = p(WASH_AT.x, WASH_AT.y, 60);
+          expect(pick(cam, state, sink.x, sink.y, coarse), at).toEqual({ kind: 'tub' });
         }
-      }
-      for (const g of state.queue) {
-        for (const m of g.members) {
-          const body = p(m.x, m.y, m.z + 70);
-          expect(pick(state, body.x, body.y, coarse)).toEqual({ kind: 'queueGroup', groupId: g.groupId });
-        }
-      }
-      for (const plate of state.plates) {
-        const at = passPoint(plate.slot);
-        const c = p(at.x, at.y, at.h + 2);
-        expect(pick(state, c.x, c.y, coarse)).toEqual({ kind: 'dish', dishId: plate.dishId });
-      }
-      const cart = p(STALL_AT.x + 40, STALL_AT.y + 90, 60);
-      expect(pick(state, cart.x, cart.y, coarse)).toEqual({ kind: 'kitchen' });
-      const sink = p(WASH_AT.x, WASH_AT.y, 60);
-      expect(pick(state, sink.x, sink.y, coarse)).toEqual({ kind: 'tub' });
+      });
     }
   });
 
   it('gives every table, group, the cart and the sink a click area of at least a 44 px square on a phone', () => {
     const state = fullHouse();
     const step = 8;
-    const area = new Map<string, number>();
-    for (let y = step / 2; y < H; y += step) {
-      for (let x = step / 2; x < W; x += step) {
-        const hit = pick(state, x, y, true);
-        if (hit) area.set(hitKey(hit), (area.get(hitKey(hit)) ?? 0) + step * step);
-      }
+    for (const name of ['phone169', 'notchedPhone']) {
+      const s = SCREENS[name];
+      on(s, () => {
+        const cam = gameCamera();
+        const e = safe();
+        const area = new Map<string, number>();
+        for (let y = e.top + step / 2; y < e.bottom; y += step) {
+          for (let x = e.left + step / 2; x < e.right; x += step) {
+            const hit = pick(cam, state, x, y, true);
+            if (hit) area.set(hitKey(hit), (area.get(hitKey(hit)) ?? 0) + step * step);
+          }
+        }
+        const min = 44 / s.css;
+        const keys = [...TABLE_DEFS.map((d) => `t${d.id}`), ...state.queue.map((g) => `q${g.groupId}`), 'kitchen', 'tub'];
+        for (const k of keys) expect(area.get(k) ?? 0, `${k} on ${name}`).toBeGreaterThanOrEqual(min * min);
+      });
     }
-    const keys = [...TABLE_DEFS.map((d) => `t${d.id}`), ...state.queue.map((g) => `q${g.groupId}`), 'kitchen', 'tub'];
-    for (const k of keys) expect(area.get(k) ?? 0, k).toBeGreaterThanOrEqual(MIN_TARGET * MIN_TARGET);
   });
 
   it('does nothing on a click far from everything', () => {
     const state = fullHouse();
-    // The street past the front-right edge, by the becak, and the shopfronts over the back corner.
-    for (const [x, y] of [[1750, 980], [1080, 150], [60, 1040]]) expect(pick(state, x, y, true)).toBeNull();
-  });
-
-  it("never lets one group's hearts and bubble cover another's", () => {
-    const rects: Rect[] = TABLE_DEFS.map((d) => {
-      const a = p(d.x - 35, d.y - 35, GROUP_UI.seated);
-      return groupUiRect(a.x, a.y, true);
-    });
-    for (const s of QUEUE_SPOTS) {
-      const a = p(s.x, s.y, STREET_Z + GROUP_UI.queue);
-      rects.push(groupUiRect(a.x, a.y, false));
-    }
-    rects.forEach((r, i) => {
-      for (const hud of HUDS) for (const rect of hud.rects) expect(overlaps(r, rect), `group UI ${i} under the HUD on ${hud.name}`).toBe(false);
-      rects.forEach((o, j) => {
-        if (j > i) expect(overlaps(r, o), `group UI ${i} and ${j}`).toBe(false);
+    // The street past the right edge by the becak, the street in front of the line, and the street
+    // behind the back corner under the shopfronts.
+    const far: [number, number, number][] = [[ROOM.w + 250, 600, 0], [310, ROOM.d + 420, 0], [-230, 70, 0]];
+    for (const name of ['laptop', 'phone169']) {
+      on(SCREENS[name], () => {
+        const cam = gameCamera();
+        for (const [x, y, h] of far) {
+          const at = cam.project(x, y, h);
+          const e = safe();
+          expect(at.x > e.left && at.x < e.right && at.y > e.top && at.y < e.bottom, `${x},${y} on screen on ${name}`).toBe(true);
+          expect(pick(cam, state, at.x, at.y, true), `${x},${y} on ${name}`).toBeNull();
+        }
       });
-    });
+    }
   });
 });

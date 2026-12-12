@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { screen, setScreen, uiScale, visible, type Edges } from './size';
+import { screen, setScreen, textScale, visible, type Edges } from './size';
 
 /**
  * Phaser's side of `screen` (size.ts): it reads the game size Phaser's EXPAND mode chose, and
@@ -23,7 +23,7 @@ export function readScreen(game: Phaser.Game) {
 
 /**
  * Run `fn` whenever the screen changes size, until the scene shuts down or `owner` is destroyed.
- * Use it for anything pinned to a screen edge.
+ * Use it for anything pinned to a screen edge or sized to it.
  */
 export function onResize(scene: Phaser.Scene, fn: () => void, owner?: Phaser.GameObjects.GameObject) {
   const run = () => {
@@ -48,10 +48,10 @@ export function fitScene(scene: Phaser.Scene) {
 const OVERHANG = { top: 44, bottom: 52, side: 20 };
 
 /**
- * Draw a panel larger on a phone: `c` holds a panel laid out at design size, and it grows by up
- * to `uiScale` round its own middle, as far as it still fits the screen with a margin, then moves
- * back on screen if growing pushed an edge off. Desktops and tablets keep design size. `box` is
- * the panel's frame (or any box round its content), in design coordinates.
+ * Draw a panel as large as text needs: `c` holds a panel laid out at design size, and it grows by
+ * up to `textScale` round its own middle, as far as it still fits the screen with a margin, then
+ * moves back on screen if growing pushed an edge off. `box` is the panel's frame (or any box round
+ * its content), in design coordinates.
  */
 export function fitPanel(scene: Phaser.Scene, c: Phaser.GameObjects.Container, box: { top: number; bottom: number; left: number; right: number }) {
   const margin = 16;
@@ -69,7 +69,7 @@ export function fitPanel(scene: Phaser.Scene, c: Phaser.GameObjects.Container, b
   };
   const place = () => {
     const v = visible();
-    const k = Math.max(1, Math.min(uiScale(), (v.bottom - v.top - margin * 2) / (bottom - top), (v.right - v.left - margin * 2) / (right - left)));
+    const k = Math.max(1, Math.min(textScale(), (v.bottom - v.top - margin * 2) / (bottom - top), (v.right - v.left - margin * 2) / (right - left)));
     if (k === 1) {
       c.setScale(1).setPosition(0, 0);
       return;

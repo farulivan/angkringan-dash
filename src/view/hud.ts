@@ -8,7 +8,7 @@ import type { Run } from '../sim/run';
 import type { ShiftSim } from '../sim/shift';
 import { HUD_BOX, hudLayout } from '../view3d/plan';
 import { onResize } from './screen';
-import { safe, uiScale } from './size';
+import { safe } from './size';
 
 /**
  * Two paper plates pinned to the top corners, inside `hudLayout` (view3d/plan.ts):
@@ -17,10 +17,16 @@ import { safe, uiScale } from './size';
  * guests still to come. Each plate is laid out at design size in a 16:9 frame, then its
  * container moves it to its corner and scales it up on a phone.
  */
-const PLATE = { w: 488, h: 96, y: 66, left: 268, right: 1652 };
-const ROW1 = 44;
-const ROW2 = 90;
-const BAR = { x: 250, y: ROW1, w: 248, h: 20 };
+const PLATE = { w: 488, h: 112, y: 74, left: 268, right: 1652 };
+/** Room inside each plate, between its edge and what's on it. */
+const PAD = { x: 20, y: 11 };
+/** Sound and pause: their radius, and how far apart their middles are. */
+const BTN = { r: 22, apart: 80 };
+const TOP = PLATE.y - PLATE.h / 2;
+/** The first row is as tall as the buttons; the second as tall as a chip (`chip` at size 20). */
+const ROW1 = TOP + PAD.y + BTN.r;
+const ROW2 = TOP + PLATE.h - PAD.y - 35 / 2;
+const BAR = { x: 250, y: ROW1, w: 240, h: 20 };
 
 export class Hud {
   readonly coinIcon: Phaser.GameObjects.Image;
@@ -50,13 +56,13 @@ export class Hud {
     const d = DEPTH.hud;
     this.thresholds = sim.cfg.stars;
     this.max = this.thresholds[2] * 1.06;
-    const L = PLATE.left - PLATE.w / 2 + 22;
-    const R = PLATE.right - PLATE.w / 2 + 22;
+    const L = PLATE.left - PLATE.w / 2 + PAD.x;
+    const R = PLATE.right - PLATE.w / 2 + PAD.x;
 
     // Left: the money plate. Children draw in the order they're added.
     this.left = scene.add.container(0, 0).setDepth(d);
     this.left.add(card(scene, PLATE.left, PLATE.y, PLATE.w, PLATE.h, 'world'));
-    this.coinIcon = fitImage(scene.add.image(L + 18, ROW1, 'coin'), 34);
+    this.coinIcon = fitImage(scene.add.image(L + 17, ROW1, 'coin'), 34);
     this.coinsText = title(scene, L + 44, ROW1, '0', 34, { align: 'left' });
     this.meter = new Meter(scene, BAR.x + BAR.w / 2, BAR.y, BAR.w, BAR.h);
     this.left.add([this.coinIcon, this.coinsText, this.meter.container]);
@@ -79,7 +85,7 @@ export class Hud {
     this.guests = chip(scene, 0, ROW2, '', { tone: 'well', size: 20, icon: 'ui_guests' });
     this.right.add([nightLabel, ev, this.guests]);
     const placeRow = () => {
-      ev.x = R + ev.chipW / 2 - 4;
+      ev.x = R + ev.chipW / 2;
       this.guests.x = ev.x + ev.chipW / 2 + 10 + this.guests.chipW / 2;
     };
     bindLang(nightLabel, () => {
@@ -90,14 +96,15 @@ export class Hud {
     this.guests.setData('place', placeRow);
 
     // Far enough apart that each takes an 80 px square of presses, a fingertip's worth on a phone.
-    const sound = iconButton(scene, 1776, ROW1 + 2, settings().sfx > 0 || settings().music > 0 ? 'ui_sound' : 'ui_mute', () => {
+    const pauseX = PLATE.right + PLATE.w / 2 - PAD.x - BTN.r;
+    const sound = iconButton(scene, pauseX - BTN.apart, ROW1, settings().sfx > 0 || settings().music > 0 ? 'ui_sound' : 'ui_mute', () => {
       const s = settings();
       const muted = s.sfx <= 0 && s.music <= 0;
       if (muted) updateSettings({ sfx: s.sfxBeforeMute ?? 0.8, music: s.musicBeforeMute ?? 0.6 });
       else updateSettings({ sfx: 0, music: 0, sfxBeforeMute: s.sfx, musicBeforeMute: s.music });
       sound.setIcon(muted ? 'ui_sound' : 'ui_mute');
-    }, { r: 25, hit: 40 });
-    this.right.add([sound, iconButton(scene, 1856, ROW1 + 2, 'ui_pause', onPause, { r: 25, hit: 40 })]);
+    }, { r: BTN.r, hit: 40 });
+    this.right.add([sound, iconButton(scene, pauseX, ROW1, 'ui_pause', onPause, { r: BTN.r, hit: 40 })]);
 
     const place = () => {
       const { scale: k, rects } = hudLayout();
@@ -153,7 +160,7 @@ export class Hud {
       this.next.setVisible(next >= 0);
       if (next >= 0) {
         this.next.setText(num(next));
-        this.next.x = PLATE.left + PLATE.w / 2 - 22 - this.next.chipW / 2;
+        this.next.x = PLATE.left + PLATE.w / 2 - PAD.x - this.next.chipW / 2;
       }
     }
 
@@ -169,7 +176,7 @@ export class Hud {
       this.shownStreak = sim.streak;
       const active = sim.streak > 0;
       this.streak.setText(active ? t().hud.streakChip(num(sim.streakMult, 1), sim.streak) : t().hud.tipStreak);
-      this.streak.x = PLATE.left - PLATE.w / 2 + 18 + this.streak.chipW / 2;
+      this.streak.x = PLATE.left - PLATE.w / 2 + PAD.x + this.streak.chipW / 2;
       this.streak.setAlpha(active ? 1 : 0.7);
       if (active && grew) {
         const base = this.streakIcon.scale;
@@ -186,8 +193,8 @@ export class Hud {
 
 /**
  * Where coaching tips appear, in game pixels at design size: the centre of the card, its gap to
- * the bottom of the screen, and its widest and narrowest. A card drawn larger on a phone keeps
- * its left edge, so it grows away from the line of guests.
+ * the bottom of the screen, and its widest and narrowest. A card drawn larger keeps its left
+ * edge, so it grows away from the line of guests.
  */
 const HINT = { x: 1110, gap: 24, maxW: 820, minW: 440 };
 
@@ -234,7 +241,9 @@ export class HintBanner {
     const want = probe.width + 150;
     probe.destroy();
     const width = Phaser.Math.Clamp(want, HINT.minW, HINT.maxW);
-    const k = uiScale();
+    // The same size as the HUD's text, and never wider than the screen.
+    const e = safe();
+    const k = Math.min(hudLayout().scale, (e.right - e.left - 2 * HINT.gap) / width);
     const c = tipCard(this.scene, HINT.x - width / 2 + (k * width) / 2, 0, hintIcon(id), message, { width, role: 'world' });
     c.setDepth(DEPTH.hud).setScale(k);
     const restY = safe().bottom - HINT.gap - (k * c.cardH) / 2;

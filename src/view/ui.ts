@@ -594,6 +594,8 @@ export class Meter {
 export type BubbleTone = 'paper' | 'good' | 'bad';
 
 const BUBBLE_FACE: Record<BubbleTone, number> = { paper: PAL.paper, good: PAL.mintSoft, bad: PAL.coralSoft };
+/** Room between a bubble's edge and its text. */
+const BUBBLE_PAD = { x: 22, y: 12 };
 
 /** The tail under a bubble, drawn to cover the plate's outline where it joins. */
 function tailKey(scene: Phaser.Scene, face: number) {
@@ -640,7 +642,7 @@ export class Bubble {
   /** Set the text and tone, and size the bubble round it. */
   set(text: string, tone: BubbleTone = 'paper') {
     if (this.text.text !== text) this.text.setText(text);
-    this.size(this.text.width + 40, Math.max(46, this.text.height + 18), tone);
+    this.size(this.text.width + 2 * BUBBLE_PAD.x, Math.max(50, this.text.height + 2 * BUBBLE_PAD.y), tone);
     this.text.setPosition(0, -15 - this.h / 2);
     return this;
   }

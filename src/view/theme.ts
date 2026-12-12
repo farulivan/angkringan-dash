@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { bindLang, resolve, type Text } from './i18n';
+import { textScale } from './size';
 
 export { H, W } from './size';
 
@@ -153,6 +154,10 @@ export interface TextOpts {
 /**
  * A text object in the kit's type. Pass a function for `text` and the label rewrites itself
  * when the player switches language.
+ *
+ * Its texture is drawn at the size text grows to on this screen (`textScale`, at most 2x), so
+ * text a panel or the HUD scales up stays sharp. Past that the canvas, kept at game size, is
+ * what limits sharpness.
  */
 export function label(
   scene: Phaser.Scene,
@@ -174,6 +179,7 @@ export function label(
     align: opts.align ?? 'center',
     wordWrap: opts.wrap ? { width: opts.wrap, useAdvancedWrap: true } : undefined,
     lineSpacing: opts.lineSpacing ?? 0,
+    resolution: Math.min(2, textScale()),
   });
   t.setOrigin(opts.align === 'left' ? 0 : opts.align === 'right' ? 1 : 0.5, 0.5);
   if (typeof text === 'function') bindLang(t, () => t.setText(text()));

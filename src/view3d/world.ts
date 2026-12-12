@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import * as THREE from 'three';
 import { IsoCamera, M, type ScreenPoint } from './camera';
-import { GAME_VIEW, PLAN_H, passPoint } from './plan';
+import { GAME_VIEW, PLAN_H, frameFor, passPoint } from './plan';
 import { Stage } from './stage';
 import { bambooFan, buildStall, type StallParts } from './env/stall';
 import {
@@ -356,6 +356,7 @@ export class World3D {
     }
     if (opts.moon) rig.moon.intensity *= 1.45;
     this.baseTarget = { ...GAME_VIEW.target };
+    this.iso.frame = frameFor;
     const statics = new THREE.Group();
 
     const falloff = buildFalloff(15);
