@@ -52,6 +52,8 @@ async function boot() {
       // width on a long phone, more height on a 4:3 tablet. Scenes centre the frame (screen.ts).
       mode: Phaser.Scale.EXPAND,
       autoCenter: Phaser.Scale.CENTER_BOTH,
+      // Fullscreen takes the element holding both canvases, or the 3D world would be left behind.
+      fullscreenTarget: 'game',
     },
     render: { antialias: true, roundPixels: false },
     input: { activePointers: 2 },
@@ -65,6 +67,11 @@ async function boot() {
     game.scale.refresh();
   };
   window.visualViewport?.addEventListener('resize', remeasure);
+  // On a phone, going fullscreen also turns the game sideways where the browser allows it.
+  game.scale.on(Phaser.Scale.Events.ENTER_FULLSCREEN, () => {
+    const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+    orientation?.lock?.('landscape').catch(() => undefined);
+  });
 
   // Behind the fatal screen, stop the frames and the music (it runs on Phaser's AudioContext).
   onFatal(() => {
