@@ -612,8 +612,11 @@ export class ShiftScene extends Phaser.Scene {
   // Loop
   // ---------------------------------------------------------------------------
 
-  update(_time: number, deltaMs: number) {
-    const dt = Math.min(deltaMs / 1000, 0.1);
+  update() {
+    // The night runs on the real frame time. Phaser's own delta is capped at 1/60 s while it
+    // thinks the page is out of focus, and for a couple of seconds after the page comes back,
+    // so on a device drawing fewer frames than that it would slow the whole night down.
+    const dt = Math.min(this.game.loop.rawDelta / 1000, 0.1);
     const live = this.started && !this.paused && !this.ended;
     if (live) {
       this.acc += dt;
