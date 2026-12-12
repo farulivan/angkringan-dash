@@ -9,6 +9,7 @@ import {
   ENTRANCE,
   KITCHEN_SPOT,
   QUEUE_SPOTS,
+  ROOM,
   STALL_AT,
   TABLE_DEFS,
   TUB_SPOT,
@@ -117,7 +118,7 @@ const QUEUE_FACE = Math.PI / 2 - 0.35;
 /** Carried guests look at the camera. */
 const CARRIED_FACE = Math.PI / 4;
 /** Off screen past the front corner, where guests head when they leave. */
-const EXIT: Vec[] = [{ x: 960, y: 1000 }, { x: 1110, y: 1140 }];
+const EXIT: Vec[] = [{ x: ROOM.w + 80, y: ROOM.d + 20 }, { x: ROOM.w + 230, y: ROOM.d + 160 }];
 /** Floor colours for the rings round tables and guests. */
 const MINT = FX.floorMint;
 const HONEY = FX.floorHoney;

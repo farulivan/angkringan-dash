@@ -32,22 +32,22 @@ export interface Seat extends Vec {
   face: number;
 }
 
-export const ROOM = { w: 880, d: 980 };
+export const ROOM = { w: 830, d: 950 };
 /** The tiled staff strip along the back-left wall. */
 export const BOH = { w: 235 };
 /** The angkringan cart's centre, its counter facing the dining area. */
 export const STALL_AT: Vec = { x: 115, y: 760 };
-/** The wash station's centre, its back against the wall. */
-export const WASH_AT: Vec = { x: 45, y: 398 };
+/** The wash station's centre, its back against the wall, a step from the cart's back end. */
+export const WASH_AT: Vec = { x: 45, y: 430 };
 /** The woven mat guests wait on, on the street outside the front-left edge. */
-export const QUEUE_MAT = { x: 0, y: ROOM.d + 110, length: 640, width: 170 };
+export const QUEUE_MAT = { x: 0, y: ROOM.d + 100, length: 620, width: 150 };
 /** The street is a step below the deck. */
 export const STREET_DROP = 16;
 
 const TABLE_SIZE = { 2: 78, 4: 115 } as const;
 /** Grid rows run along x, columns along y: column 0 is the front row, nearest the cart and the door. */
-const ROW_X = [480, 730];
-const COL_Y = [810, 550, 290];
+const ROW_X = [465, 695];
+const COL_Y = [790, 545, 300];
 /** How far a bench sits out from the table's edge. */
 const BENCH_OUT = 26;
 
@@ -106,9 +106,9 @@ export function benches(id: number): { x: number; y: number; alongX: boolean }[]
 // ---------------------------------------------------------------------------
 
 /** Walkways along y, at a constant x: by the cart, between the two rows of tables, by the right edge. */
-export const AISLE_X = [310, 580, 832];
+export const AISLE_X = [305, 560, 790];
 /** Walkways along x, at a constant y: in front of each column of tables. */
-export const AISLE_Y = [398, 655, 922];
+export const AISLE_Y = [400, 650, 895];
 
 /**
  * At the pass, an arm's length from the cart's counter. A little toward the trays from the
@@ -116,7 +116,7 @@ export const AISLE_Y = [398, 655, 922];
  */
 export const KITCHEN_SPOT: Vec = { x: 234, y: 740 };
 /** In front of the wash station. */
-export const TUB_SPOT: Vec = { x: 130, y: AISLE_Y[0] };
+export const TUB_SPOT: Vec = { x: 130, y: WASH_AT.y };
 export const HERO_START: Vec = { ...KITCHEN_SPOT };
 
 /** The aisle in front of a table, the side the hero serves from. */
@@ -135,7 +135,7 @@ export function tableSpot(id: number): Vec {
 // ---------------------------------------------------------------------------
 
 /** Front of the line is index 0, nearest the dining area; newcomers join further out. */
-export const QUEUE_SPOTS: Vec[] = [560, 400, 240, 80].map((x) => ({ x, y: QUEUE_MAT.y }));
+export const QUEUE_SPOTS: Vec[] = [540, 400, 260, 120].map((x) => ({ x, y: QUEUE_MAT.y }));
 /** Off screen at the far end of the mat, where guests come from. */
 export const ENTRANCE: Vec = { x: -260, y: QUEUE_MAT.y };
 
@@ -186,10 +186,11 @@ function buildGraph(): Graph {
   };
 
   for (const x of AISLE_X) for (const y of AISLE_Y) add(x, y);
-  // The pass hangs off the aisle by the cart; the wash station sits at the end of the back aisle.
+  // The pass and the wash station each hang off the aisle by the cart.
   const pass = add(KITCHEN_SPOT.x, KITCHEN_SPOT.y);
   const passAisle = add(AISLE_X[0], KITCHEN_SPOT.y);
-  add(TUB_SPOT.x, TUB_SPOT.y);
+  const tub = add(TUB_SPOT.x, TUB_SPOT.y);
+  const tubAisle = add(AISLE_X[0], TUB_SPOT.y);
   // Each table's spot is a short step off the aisle in front of it.
   const spurs = TABLE_DEFS.map((t) => [add(tableSpot(t.id).x, tableSpot(t.id).y), add(t.x, aisleFor(t))] as const);
 
@@ -202,11 +203,15 @@ function buildGraph(): Graph {
     for (let i = 1; i < col.length; i++) link(col[i - 1], col[i]);
   }
   link(pass, passAisle);
+  link(tub, tubAisle);
   for (const [spot, aisle] of spurs) link(spot, aisle);
   return { nodes, edges };
 }
 
 const GRAPH = buildGraph();
+
+/** Every point on the walkways where the hero can stop or turn. */
+export const PATH_NODES: readonly Vec[] = GRAPH.nodes.map((n) => ({ x: n.x, y: n.y }));
 
 export function nodeAt(p: Vec): number {
   let best = 0;

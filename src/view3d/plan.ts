@@ -10,7 +10,7 @@ import { safe, screen, uiScale, type Screen } from '../view/size';
  */
 
 /** The game camera: the room's back corner at the top of the screen, the front corner at the bottom. */
-export const GAME_VIEW: IsoView = { yaw: 45, pitch: 35, fov: 16, target: { x: 430, y: 590 }, distance: 29.5 };
+export const GAME_VIEW: IsoView = { yaw: 45, pitch: 35, fov: 16, target: { x: 315, y: 585 }, distance: 29.5 };
 
 /** Top of a dining table, in metres. */
 export const TABLE_TOP_Y = 0.66;

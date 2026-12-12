@@ -121,7 +121,7 @@ export interface RunStats {
 }
 
 export const BASE_STATS: RunStats = {
-  heroSpeed: 370,
+  heroSpeed: 350,
   capacity: 2,
   burners: 2,
   cookMult: 1,
