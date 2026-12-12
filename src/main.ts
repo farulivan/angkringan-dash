@@ -67,6 +67,11 @@ async function boot() {
     game.scale.refresh();
   };
   window.visualViewport?.addEventListener('resize', remeasure);
+  // If the page loses focus and the browser never says it came back, Phaser keeps its clock
+  // capped and its audio suspended. A touch or click on the game means it has focus.
+  window.addEventListener('pointerdown', () => {
+    if (!game.loop.inFocus) game.events.emit(Phaser.Core.Events.FOCUS);
+  });
   // On a phone, going fullscreen also turns the game sideways where the browser allows it.
   game.scale.on(Phaser.Scale.Events.ENTER_FULLSCREEN, () => {
     const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
