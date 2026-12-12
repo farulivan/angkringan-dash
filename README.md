@@ -66,6 +66,12 @@ Cloudflare's builder comes with an older pnpm than the one `package.json` pins, 
 
 To serve a build locally the way Cloudflare will, headers included: `pnpm build && pnpm exec wrangler dev`.
 
+## Checks
+
+GitHub Actions (`.github/workflows/ci.yml`) runs `pnpm check` and `pnpm build` on every pull request and on `main` after each merge. On a pull request, dependency review also fails any new or upgraded package with a known vulnerability of moderate severity or worse.
+
+Dependabot (`.github/dependabot.yml`) opens update pull requests once a month, only for releases at least a week old, and right away for a security fix. pnpm runs no install scripts here and refuses a release published with less proof of origin than the ones before it (`pnpm-workspace.yaml`).
+
 ## Project structure
 
 ```
