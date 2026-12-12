@@ -17,7 +17,7 @@ CC0 doesn't require credit, but Kenney and rubberduck have earned it. The OFL do
 
 | Library | What it does here | License |
 |---|---|---|
-| [Phaser](https://phaser.io) | Input, the HUD, menus and the 2D screens | MIT |
+| [Phaser](https://phaser.io) | Input, and the HUD, bubbles and menus drawn over the 3D stall | MIT |
 | [three.js](https://threejs.org) | The 3D stall the nights are played in | MIT |
 | [postprocessing](https://github.com/pmndrs/postprocessing) | Bloom, the hover outline, tilt-shift and tone mapping | Zlib |
 | [N8AO](https://github.com/N8python/n8ao) | Soft ambient occlusion on the High graphics setting | ISC |

@@ -45,9 +45,7 @@ async function boot() {
     parent: 'game',
     width: W,
     height: H,
-    backgroundColor: '#140d24',
     // The 3D world draws on a canvas underneath, so Phaser's canvas must let it show through.
-    // The 2D screens paint their own backdrop over it.
     transparent: true,
     scale: {
       mode: Phaser.Scale.FIT,

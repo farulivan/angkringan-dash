@@ -287,7 +287,7 @@ export const MODIFIERS: ModifierDef[] = [
   { id: 'drizzle', icon: 'event_drizzle', minNight: 3, grumpyBonus: 0.15, tipMult: 1.25, rain: true },
   { id: 'newYear', icon: 'event_newyear', minNight: 6, groupsMult: 1.3, spawnMult: 0.85, sunnyBonus: 0.15, goalMult: 1.3, fireworks: true },
   { id: 'critic', icon: 'event_critic', minNight: 10, critic: true },
-  { id: 'dampCharcoal', icon: 'event_flicker', minNight: 4, cookMult: 1.25 },
+  { id: 'dampCharcoal', icon: 'event_dampcharcoal', minNight: 4, cookMult: 1.25 },
   { id: 'moon', icon: 'event_moon', minNight: 3, drainMult: 0.85 },
   { id: 'rush', icon: 'event_rush', minNight: 8, waves: true, tipMult: 1.15 },
   { id: 'tour', icon: 'event_tour', minNight: 9, bigGroups: 2.4, goalMult: 1.12 },

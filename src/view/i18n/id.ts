@@ -89,16 +89,12 @@ export const id: Strings = {
     night: (n) => `Malam ${n}`,
     nightOf: (n, total) => `Malam ${n} dari ${total}`,
     tutorial: 'Tutorial',
-    guestsToCome: 'tamu akan datang',
     tipStreak: 'streak tip',
-    tipStreakN: (n) => `streak tip · ${n}`,
     guestsLeft: (n) => `${n} tamu lagi`,
     streakChip: (mult, n) => `x${mult} · streak tip ${n}`,
   },
 
   world: {
-    lineUp: 'ANTRE DI SINI',
-    washUp: 'Tempat cuci',
     closed: 'Tutup',
     opensNight: (n) => `Buka malam ke-${n}`,
     seatHere: (n) => `Duduk di sini · ${n} kursi`,

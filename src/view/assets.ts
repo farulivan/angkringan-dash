@@ -17,12 +17,12 @@ interface SvgAsset {
 
 const FOOD = [...Object.values(DISHES).map((d) => d.icon), 'dirty', 'ticket'];
 const EMOTES = [
-  'emote_heart', 'emote_hearts', 'emote_anger', 'emote_happy', 'emote_angry', 'emote_dots', 'emote_music',
-  'emote_sparkle', 'emote_broken', 'emote_sweat', 'emote_zzz', 'emote_exclaim', 'mood_sunny', 'mood_grumpy',
+  'emote_hearts', 'emote_anger', 'emote_happy', 'emote_angry', 'emote_dots', 'emote_music', 'emote_sparkle',
+  'emote_sweat', 'mood_sunny', 'mood_grumpy',
 ];
 const UI = [
-  'ui_sound', 'ui_mute', 'ui_music', 'ui_music_off', 'ui_pause', 'ui_play', 'ui_settings', 'ui_fullscreen',
-  'ui_close', 'ui_home', 'ui_retry', 'ui_guests', 'ui_check', 'ui_lock', 'ui_table', 'ui_next', 'star', 'star_empty', 'flame', 'arrow',
+  'ui_sound', 'ui_mute', 'ui_pause', 'ui_play', 'ui_settings', 'ui_fullscreen', 'ui_close', 'ui_home',
+  'ui_retry', 'ui_guests', 'ui_check', 'ui_table', 'ui_next', 'star', 'star_empty', 'flame', 'arrow',
   'logo',
 ];
 

@@ -33,7 +33,7 @@ export function addFireworks(scene: Phaser.Scene) {
     alpha: { start: 1, end: 0 },
     blendMode: Phaser.BlendModes.ADD,
     emitting: false,
-  }).setDepth(DEPTH.lights - 1);
+  }).setDepth(DEPTH.weather);
   const colors = [0xff7eb6, 0x7bdff2, 0xffd166, 0x9cff8a, 0xff8a5a];
   const fire = () => {
     const x = 120 + Math.random() * (W - 240);

@@ -42,7 +42,7 @@ export function vgrad(ctx: Ctx, y0: number, y1: number, stops: [number, string][
   return g;
 }
 
-/** Seeded so the backdrop looks the same every boot. */
+/** Seeded so a procedural texture comes out the same every boot. */
 export function seeded(seed: number) {
   let s = seed;
   return () => {
