@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { DEPTH, H, TXT, W, label } from './theme';
 import { button, card, chip, choice, dimmer, frame, iconButton, slider, tipCard, toggle, type Frame, type FrameOpts } from './ui';
 import { settings, updateSettings } from './settings';
+import { fitPanel } from './screen';
 import { sfx } from './audio';
 import { LANGS, bindLang, lang, setLang, stringsFor, t, type Lang, type Text } from './i18n';
 import { TRAITS } from '../sim/content';
@@ -38,6 +39,7 @@ export function modal(scene: Phaser.Scene, w: number, h: number, title: Text, on
     c.add(iconButton(scene, f.right - 40, f.top + 40, 'ui_close', close, { r: 24 }));
     dim.on('pointerup', close);
   }
+  fitPanel(scene, c, f);
   c.setAlpha(0);
   scene.tweens.add({ targets: c, alpha: 1, duration: 180 });
   return { container: c, frame: f, top: f.top, body: f.body, bottom: f.bottom, close };

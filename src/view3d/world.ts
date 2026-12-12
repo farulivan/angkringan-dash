@@ -578,6 +578,8 @@ export class World3D {
   }
 
   private update(dt: number, now: number) {
+    // After a resize the camera widens or heightens to the new screen before this frame draws.
+    this.iso.sync();
     for (const s of this.strings) s.update(now);
     this.stall.update(now);
     this.cook.fanning = this.cooking;

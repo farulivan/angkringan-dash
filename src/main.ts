@@ -48,13 +48,23 @@ async function boot() {
     // The 3D world draws on a canvas underneath, so Phaser's canvas must let it show through.
     transparent: true,
     scale: {
-      mode: Phaser.Scale.FIT,
+      // The design frame stays whole and the canvas grows past it to fill any screen shape: more
+      // width on a long phone, more height on a 4:3 tablet. Scenes centre the frame (screen.ts).
+      mode: Phaser.Scale.EXPAND,
       autoCenter: Phaser.Scale.CENTER_BOTH,
     },
     render: { antialias: true, roundPixels: false },
     input: { activePointers: 2 },
     scene: scenes,
   });
+
+  // Mobile browsers change the visible area without a window resize (toolbars sliding away, a
+  // rotation that settles late), so measure again whenever it changes.
+  const remeasure = () => {
+    game.scale.getParentBounds();
+    game.scale.refresh();
+  };
+  window.visualViewport?.addEventListener('resize', remeasure);
 
   // Behind the fatal screen, stop the frames and the music (it runs on Phaser's AudioContext).
   onFatal(() => {

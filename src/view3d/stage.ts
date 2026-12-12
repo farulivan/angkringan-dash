@@ -55,7 +55,8 @@ export class Stage {
     this.canvas = document.createElement('canvas');
     this.canvas.setAttribute('aria-hidden', 'true');
     Object.assign(this.canvas.style, { position: 'absolute', left: '0px', top: '0px', pointerEvents: 'none', zIndex: '0' });
-    host.style.position = 'relative';
+    // The 3D canvas is placed against the host, so the host needs to be positioned.
+    if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
     host.insertBefore(this.canvas, game.canvas);
     // A positioned canvas paints above static siblings, so Phaser's canvas needs its own layer on top.
     game.canvas.style.position = 'relative';

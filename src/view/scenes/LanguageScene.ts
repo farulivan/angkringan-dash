@@ -3,6 +3,7 @@ import { Diorama } from '../diorama';
 import { DEPTH, FLOAT, TXT, W, label, title } from '../theme';
 import { button, dimmer, frame, goTo } from '../ui';
 import { LANGS, setLang, stringsFor } from '../i18n';
+import { fitPanel, fitScene } from '../screen';
 
 /**
  * First launch: pick a language before the title screen. Nothing is chosen yet, so the card
@@ -14,6 +15,7 @@ export class LanguageScene extends Phaser.Scene {
   }
 
   create() {
+    fitScene(this);
     this.cameras.main.fadeIn(450, 18, 10, 30);
     this.input.enabled = true;
     new Diorama(this);
@@ -44,5 +46,7 @@ export class LanguageScene extends Phaser.Scene {
     LANGS.forEach((l, i) => {
       root.add(label(this, W / 2, f.bottom - 76 + i * 30, stringsFor(l).language.later, 20, { color: TXT.faint, weight: '500' }));
     });
+    // The name over the card counts as part of the panel when it grows on a phone.
+    fitPanel(this, root, { top: 210 - kettle.displayHeight / 2, bottom: f.bottom, left: Math.min(f.left, left), right: Math.max(f.right, name.x + name.width) });
   }
 }

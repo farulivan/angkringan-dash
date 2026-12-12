@@ -21,7 +21,7 @@ import {
 } from '../../sim/layout';
 import { HEIGHT, World3D, groundAt, type Actor, type TableHandle } from '../../view3d/world';
 import { rayPick, snapPick } from '../../view3d/picking';
-import { GROUP_UI, colliders, hitKey, inHud, pickRules, type HitTarget, type PickState } from '../../view3d/plan';
+import { GROUP_UI, colliders, hitKey, hudLayout, inHud, pickRules, type HitTarget, type PickState } from '../../view3d/plan';
 import { addFireworks, addRain } from '../weather';
 import { DEPTH, H, W, label, PAL, TXT, FX, title, FLOAT } from '../theme';
 import { Bubble, badge, button, card, chip, dimmer, fitImage, frame, goTo, iconWell, pinKey, pinOrigin, tipCard, type Badge, type Chip } from '../ui';
@@ -30,6 +30,8 @@ import { music } from '../music';
 import { Hud, HintBanner } from '../hud';
 import { newNightLog, showReport, type NightLog, type ReportAction } from '../report';
 import { Fx } from '../fx';
+import { fitPanel, fitScene } from '../screen';
+import { safe, screen, visible } from '../size';
 import { Reviews } from '../review';
 import { openSettings } from '../overlays';
 import { settings } from '../settings';
@@ -204,6 +206,7 @@ export class ShiftScene extends Phaser.Scene {
     this.run.ensureModifier();
     saveRun(this.run);
     this.sim = new ShiftSim(this.run.shiftConfig());
+    fitScene(this);
     this.cameras.main.fadeIn(350, 18, 10, 30);
     this.input.enabled = true;
     this.input.mouse?.disableContextMenu();
@@ -353,10 +356,11 @@ export class ShiftScene extends Phaser.Scene {
         emitting: false,
       })
       .setDepth(DEPTH.fx);
+    const v = visible();
     this.add
       .particles(0, 0, 'spark', {
-        x: { min: 0, max: W },
-        y: { min: 140, max: H },
+        x: { min: v.left, max: v.right },
+        y: { min: v.top + 140, max: v.bottom },
         lifespan: { min: 4000, max: 7000 },
         speedY: { min: -18, max: -6 },
         speedX: { min: -8, max: 8 },
@@ -464,6 +468,7 @@ export class ShiftScene extends Phaser.Scene {
     const heading = first ? t().intro.tutorial : run.mode === 'endless' ? t().intro.nightEndless(run.night) : t().intro.night(run.night);
     const f = frame(this, W / 2, Math.min(H / 2 + 10, 40 + h / 2), FW, h, { title: heading, awning: true, garland: true });
     c.add(f.container);
+    fitPanel(this, c, f);
     body.y = f.body + 40;
     c.add(body);
 
@@ -501,6 +506,7 @@ export class ShiftScene extends Phaser.Scene {
       c.add(dimmer(this));
       const f = frame(this, W / 2, H / 2, 620, 560, { title: () => t().pause.title });
       c.add(f.container);
+      fitPanel(this, c, f);
       // Settings can switch the language under this card, so every line is a function.
       const coins = this.sim.coins;
       const status = chip(this, W / 2, f.body + 14, () => t().pause.status(this.run.isTutorial ? t().hud.tutorial : t().hud.night(this.run.night), num(coins)), { tone: 'honey', icon: 'coin', size: 22 });
@@ -712,7 +718,7 @@ export class ShiftScene extends Phaser.Scene {
         }
         const p = this.overTable(e.tableId);
         const total = e.amount + e.tip + e.streakBonus;
-        this.fx.flyCoins(p.x, p.y + 40, Math.min(9, 2 + Math.floor(total / 8)), { x: this.hud.coinIcon.x, y: this.hud.coinIcon.y }, () => this.hud.bump());
+        this.fx.flyCoins(p.x, p.y + 40, Math.min(9, 2 + Math.floor(total / 8)), this.hud.coinAt(), () => this.hud.bump());
         // The guests' review carries the coins; when one is already up, the coins float on their own.
         const reviewed = payer ? this.reviews.paid(p.x, p.y + 40, payer.patience, payer.dish, total) : false;
         if (!reviewed) {
@@ -975,7 +981,7 @@ export class ShiftScene extends Phaser.Scene {
       const p = this.sp(a.x, a.y, a.h);
       if (!v.uiShown) {
         v.uiAt = { x: p.x, y: p.y };
-        if (p.x > 40) {
+        if (p.x > visible().left + 40) {
           v.uiShown = true;
           this.tweens.add({ targets: v.ui, alpha: 1, duration: 300 });
         }
@@ -1539,7 +1545,7 @@ export class ShiftScene extends Phaser.Scene {
   /** What a click at this game-frame pixel would act on. */
   private pick(x: number, y: number): HitTarget | null {
     // A press on a HUD card belongs to the HUD, never to whatever is drawn under it.
-    if (inHud(x, y)) return null;
+    if (inHud(x, y, hudLayout())) return null;
     const ui = this.uiPick(x, y);
     if (ui) return ui;
     const { parts, anchors } = colliders(this.pickState());
@@ -1564,9 +1570,15 @@ export class ShiftScene extends Phaser.Scene {
     return this.drag?.moved ? this.drag.groupId : this.selected;
   }
 
-  private onPointerDown(p: Phaser.Input.Pointer) {
+  /** A pointer's position in the design frame, where picking and the 3D camera work. */
+  private framePoint(p: Phaser.Input.Pointer): { x: number; y: number; isDown: boolean } {
+    return { x: p.x - screen.ox, y: p.y - screen.oy, isDown: p.isDown };
+  }
+
+  private onPointerDown(ptr: Phaser.Input.Pointer) {
     if (!this.started || this.paused || this.ended) return;
-    if (p.rightButtonDown()) {
+    const p = this.framePoint(ptr);
+    if (ptr.rightButtonDown()) {
       this.clearSelection();
       return;
     }
@@ -1579,8 +1591,9 @@ export class ShiftScene extends Phaser.Scene {
     if (!hit && this.selected !== null) this.clearSelection();
   }
 
-  private onPointerMove(p: Phaser.Input.Pointer) {
+  private onPointerMove(ptr: Phaser.Input.Pointer) {
     if (!this.drag) return;
+    const p = this.framePoint(ptr);
     const dx = p.x - this.drag.startX;
     const dy = p.y - this.drag.startY;
     if (!this.drag.moved && Math.hypot(dx, dy) > 12) {
@@ -1613,7 +1626,8 @@ export class ShiftScene extends Phaser.Scene {
     });
   }
 
-  private onPointerUp(p: Phaser.Input.Pointer) {
+  private onPointerUp(ptr: Phaser.Input.Pointer) {
+    const p = this.framePoint(ptr);
     if (this.drag) {
       const { groupId, moved } = this.drag;
       this.drag = null;
@@ -1737,7 +1751,7 @@ export class ShiftScene extends Phaser.Scene {
   // ---------------------------------------------------------------------------
 
   private syncHover() {
-    const p = this.input.activePointer;
+    const p = this.framePoint(this.input.activePointer);
     if (!this.started || this.paused || this.ended) {
       this.hover = null;
       this.setCursor('default');
@@ -1891,8 +1905,10 @@ export class ShiftScene extends Phaser.Scene {
     }
     // Keep it on screen and clear of the HUD. The bubble's position is its tail's tip, 32 px under
     // where the old pill's centre was.
-    const cx = Phaser.Math.Clamp(x, b.w / 2 + 12, W - b.w / 2 - 12);
-    const cy = Phaser.Math.Clamp(y + 32, 150 + b.h, H - 8);
+    const e = safe();
+    const hudBottom = hudLayout().rects[0].y1;
+    const cx = Phaser.Math.Clamp(x, e.left + b.w / 2 + 12, e.right - b.w / 2 - 12);
+    const cy = Phaser.Math.Clamp(y + 32, hudBottom + 24 + b.h, e.bottom - 8);
     b.container.setPosition(cx, cy).setVisible(true);
   }
 
@@ -1943,7 +1959,8 @@ export class ShiftScene extends Phaser.Scene {
     if (label_.text.text !== step.text) label_.set(step.text);
     // Keep the label on screen.
     const half = label_.w / 2;
-    label_.container.x = Math.max(0, half - step.x + 20) - Math.max(0, step.x + half - W + 20);
+    const e = safe();
+    label_.container.x = Math.max(0, e.left + half - step.x + 20) - Math.max(0, step.x + half - e.right + 20);
   }
 
   private coachTarget(): { x: number; y: number; text: string } | null {

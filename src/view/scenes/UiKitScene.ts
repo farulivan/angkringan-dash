@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { DEPTH, PAL, TXT, TYPE, W, label, title } from '../theme';
-import { Bubble, Meter, badge, button, card, chip, choice, divider, frame, iconButton, iconWell, slider, tile, tipCard, toggle } from '../ui';
+import { Bubble, Meter, badge, button, card, chip, choice, dimmer, divider, frame, iconButton, iconWell, slider, tile, tipCard, toggle } from '../ui';
+import { fitScene } from '../screen';
 import { ribbon } from '../deco';
 import { Diorama } from '../diorama';
 import { NightRoad } from '../road';
@@ -16,8 +17,9 @@ export class UiKitScene extends Phaser.Scene {
   }
 
   create() {
+    fitScene(this);
     new Diorama(this);
-    this.add.rectangle(W / 2, 540, W, 1080, PAL.night, 0.5).setDepth(DEPTH.overlay - 1);
+    dimmer(this, 0.5).setDepth(DEPTH.overlay - 1);
     const root = this.add.container(0, 0).setDepth(DEPTH.overlay);
     const f = frame(this, W / 2, 556, 1840, 980, { title: 'UI kit', awning: true });
     root.add(f.container);

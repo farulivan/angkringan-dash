@@ -5,7 +5,8 @@ import { GAME_VIEW, passPoint } from '../view3d/plan';
 import type { IsoView } from '../view3d/camera';
 import type { Food } from '../view3d/env/props';
 import { KITCHEN_SPOT, QUEUE_SPOTS, TABLE_DEFS, TUB_SPOT, WASH_AT, clusterOffsets, seats, tableSpot, walkway, type Vec } from '../sim/layout';
-import { DEPTH, W, H } from './theme';
+import { DEPTH } from './theme';
+import { visible } from './size';
 import { t } from './i18n';
 
 /**
@@ -158,10 +159,11 @@ export class Diorama {
         emitting: false,
       })
       .setDepth(DEPTH.fx);
+    const v = visible();
     scene.add
       .particles(0, 0, 'spark', {
-        x: { min: 0, max: W },
-        y: { min: 140, max: H },
+        x: { min: v.left, max: v.right },
+        y: { min: v.top + 140, max: v.bottom },
         lifespan: { min: 4000, max: 7000 },
         speedY: { min: -18, max: -6 },
         speedX: { min: -8, max: 8 },

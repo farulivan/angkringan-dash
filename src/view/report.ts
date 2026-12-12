@@ -3,6 +3,7 @@ import { DEPTH, PAL, TXT, W, css, label, title } from './theme';
 import { bake } from './paint';
 import { Bubble, button, card, chip, dimmer, divider, fitImage, frame, iconWell, type ButtonOpts } from './ui';
 import { NightRoad } from './road';
+import { fitPanel } from './screen';
 import { sfx } from './audio';
 import { num, t } from './i18n';
 import { DISHES, type DishId } from '../sim/content';
@@ -64,6 +65,7 @@ export function showReport(scene: Phaser.Scene, o: ReportOpts): Phaser.GameObjec
   const cy = o.road ? 556 : 540;
   const f = frame(scene, W / 2, cy, FRAME_W, h, { title: o.heading, awning: true, sprigs: r.passed });
   root.add(f.container);
+  fitPanel(scene, root, f);
 
   let y = f.body;
   if (o.road) {

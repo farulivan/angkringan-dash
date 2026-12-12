@@ -3,6 +3,7 @@ import { Diorama } from '../diorama';
 import { DEPTH, H, TXT, W, label, title } from '../theme';
 import { badge, button, card, chip, dimmer, fitImage, frame, goTo, iconWell, tile, type Tile } from '../ui';
 import { NightRoad } from '../road';
+import { fitPanel, fitScene } from '../screen';
 import { sfx } from '../audio';
 import { music } from '../music';
 import { saveRun } from '../save';
@@ -30,6 +31,7 @@ export class UpgradeScene extends Phaser.Scene {
   }
 
   create() {
+    fitScene(this);
     this.cameras.main.fadeIn(350, 18, 10, 30);
     this.input.enabled = true;
     // The stall carries on behind the perk choice, dimmed.
@@ -42,6 +44,7 @@ export class UpgradeScene extends Phaser.Scene {
     const result = run.results[run.night];
     const f = frame(this, W / 2, H / 2 + 14, 1700, 930, { title: t().upgrade.cleared(run.night), sprigs: true });
     root.add(f.container);
+    fitPanel(this, root, f);
 
     // The night's stars, then the run so far.
     const stars = result?.stars ?? 1;

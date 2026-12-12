@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
-import { DEPTH, H, W } from './theme';
+import { DEPTH } from './theme';
+import { visible } from './size';
+import { onResize } from './screen';
 
 /**
  * Event weather drawn over the 3D stall: rain streaks on a drizzly night and fireworks over the
@@ -8,9 +10,10 @@ import { DEPTH, H, W } from './theme';
 
 /** Drizzle: rain streaks and a cooler tint. */
 export function addRain(scene: Phaser.Scene) {
+  const v = visible();
   scene.add
-    .particles(0, -40, 'raindrop', {
-      x: { min: -200, max: W },
+    .particles(0, v.top - 40, 'raindrop', {
+      x: { min: v.left - 200, max: v.right },
       speedY: { min: 900, max: 1200 },
       speedX: { min: 140, max: 200 },
       rotate: -9,
@@ -20,7 +23,13 @@ export function addRain(scene: Phaser.Scene) {
       frequency: 14,
     })
     .setDepth(DEPTH.weather);
-  scene.add.rectangle(W / 2, H / 2, W, H, 0x5070b0, 0.08).setDepth(DEPTH.weather);
+  const tint = scene.add.rectangle(0, 0, 1, 1, 0x5070b0, 0.08).setOrigin(0).setDepth(DEPTH.weather);
+  const fill = () => {
+    const e = visible();
+    tint.setPosition(e.left, e.top).setSize(e.right - e.left, e.bottom - e.top);
+  };
+  fill();
+  onResize(scene, fill, tint);
 }
 
 /** New Year's Eve: fireworks bursting over the skyline now and then. */
@@ -36,8 +45,9 @@ export function addFireworks(scene: Phaser.Scene) {
   }).setDepth(DEPTH.weather);
   const colors = [0xff7eb6, 0x7bdff2, 0xffd166, 0x9cff8a, 0xff8a5a];
   const fire = () => {
-    const x = 120 + Math.random() * (W - 240);
-    const y = 60 + Math.random() * 180;
+    const v = visible();
+    const x = v.left + 120 + Math.random() * (v.right - v.left - 240);
+    const y = v.top + 60 + Math.random() * 180;
     burst.setParticleTint(colors[Math.floor(Math.random() * colors.length)]);
     burst.explode(46, x, y);
     scene.time.delayedCall(2200 + Math.random() * 3200, fire);

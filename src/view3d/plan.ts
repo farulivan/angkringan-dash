@@ -1,6 +1,7 @@
 import type { IsoView } from './camera';
 import { STALL_AT, TABLE_DEFS, WASH_AT, KITCHEN_SPOT, benches, type Vec } from '../sim/layout';
-import { boxAt, type Anchor, type Part, type PickRules } from './picking';
+import { boxAt, type Anchor, type Part, type PickRules, type Rect } from './picking';
+import { safe, screen, uiScale, type Screen } from '../view/size';
 
 /**
  * Numbers the 3D kit, the shift scene and the layout tests share: the camera, the heights things
@@ -107,16 +108,41 @@ export interface PickState {
 }
 
 /**
- * Screen rectangles the HUD cards cover, in game pixels. A press there belongs to the HUD, and
- * nothing that can be clicked in the world may sit under them.
+ * The box each HUD card takes at design size, in game pixels: the left one at (16, 10) on a 16:9
+ * screen, the right one mirrored. On other screens they stay pinned to the top corners.
  */
-export const HUD_RECTS = [
-  { x0: 16, y0: 10, x1: 520, y1: 126 },
-  { x0: 1400, y0: 10, x1: 1904, y1: 126 },
-];
+export const HUD_BOX = { w: 504, h: 116, x: 16, y: 10 };
 
-export function inHud(x: number, y: number): boolean {
-  return HUD_RECTS.some((r) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1);
+export interface HudLayout {
+  /** How much larger than design size the cards are drawn (see `uiScale`). */
+  scale: number;
+  /** Left card, then right card, in design coordinates. */
+  rects: [Rect, Rect];
+}
+
+/**
+ * Where the HUD cards sit on a screen. A press inside belongs to the HUD, and nothing that can be
+ * clicked in the world may sit under them.
+ */
+export function hudLayout(s: Screen = screen): HudLayout {
+  const k = uiScale(s);
+  const e = safe(s);
+  const w = HUD_BOX.w * k;
+  const h = HUD_BOX.h * k;
+  const top = e.top + HUD_BOX.y;
+  const left = e.left + HUD_BOX.x;
+  const right = e.right - HUD_BOX.x;
+  return {
+    scale: k,
+    rects: [
+      { x0: left, y0: top, x1: left + w, y1: top + h },
+      { x0: right - w, y0: top, x1: right, y1: top + h },
+    ],
+  };
+}
+
+export function inHud(x: number, y: number, layout: HudLayout = hudLayout()): boolean {
+  return layout.rects.some((r) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1);
 }
 
 /** Boxes round everything clickable in the world, and the points a click can snap to. */
