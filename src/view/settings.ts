@@ -6,13 +6,18 @@ export interface Settings {
   sfx: number;
   shake: boolean;
   hints: boolean;
+  /** Text size: 0 sizes text for the screen, 1 and 2 go larger (`TEXT_SIZES`). */
+  textSize: 0 | 1 | 2;
   /** Volumes to restore when the HUD mute button is pressed again. */
   musicBeforeMute?: number;
   sfxBeforeMute?: number;
 }
 
 const KEY = 'angkringandash:settings';
-const DEFAULTS: Settings = { music: 0.6, sfx: 0.8, shake: true, hints: true };
+const DEFAULTS: Settings = { music: 0.6, sfx: 0.8, shake: true, hints: true, textSize: 0 };
+
+/** How much each Text size step grows text and the UI past what the screen alone asks for. */
+export const TEXT_SIZES = [1, 1.2, 1.4] as const;
 
 type Listener = (s: Settings) => void;
 const listeners = new Set<Listener>();
