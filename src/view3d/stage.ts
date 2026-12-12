@@ -45,12 +45,21 @@ export class Stage {
   private view: StageView | null = null;
   private post: Post | null = null;
   private styleKey = '';
+  /**
+   * Device pixels per CSS pixel the world renders at. High quality takes up to 2. Low (phones and
+   * tablets) starts at up to 1.5, sharp enough for their dense screens, and steps down toward 1
+   * if the device can't keep up (see `govern`).
+   */
+  private pixelRatio: number;
+  private sampled = 0;
+  private slow = 0;
   private last = performance.now();
   private frames = 0;
   private frameTime = 0;
 
   private constructor(private readonly game: Phaser.Game) {
     this.quality = pickQuality();
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, this.quality === 'high' ? 2 : 1.5);
     const host = game.canvas.parentElement ?? document.body;
     this.canvas = document.createElement('canvas');
     this.canvas.setAttribute('aria-hidden', 'true');
@@ -137,10 +146,28 @@ export class Stage {
       width: `${w}px`,
       height: `${h}px`,
     });
-    const cap = this.quality === 'high' ? 2 : 1;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
+    this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(w, h, false);
     this.post?.setSize(w, h);
+  }
+
+  /**
+   * On low quality, render fewer pixels when frames run slow: after a couple of seconds where
+   * most frames came in under 40 fps, a quarter step lower, down to 1. A single long frame (a
+   * world being built) doesn't count; it never steps back up, so it can't flicker between sizes.
+   */
+  private govern(dt: number) {
+    if (this.quality !== 'low' || this.pixelRatio <= 1) return;
+    this.sampled++;
+    if (dt > 1 / 40) this.slow++;
+    if (this.sampled < 150) return;
+    if (this.slow > this.sampled / 2) {
+      this.pixelRatio = Math.max(1, this.pixelRatio - 0.25);
+      // Makes syncSize resize the buffers on this frame.
+      this.styleKey = '';
+    }
+    this.sampled = 0;
+    this.slow = 0;
   }
 
   private render() {
@@ -155,6 +182,7 @@ export class Stage {
       this.frames = 0;
       this.frameTime = 0;
     }
+    this.govern(dt);
     this.syncSize();
     this.view.update?.(dt, now);
     this.renderer.info.reset();
