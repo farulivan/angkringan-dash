@@ -30,6 +30,9 @@ On a phone or tablet, tap wherever these steps say click. You can queue up to si
 | --- | --- |
 | Right-click or `Esc` | Drop the selected group |
 | `Esc` or `P` | Pause |
+| `Q` and `E` | Switch tabs in the menu |
+| `Enter` | The menu's main button (Start, Resume, Next night) |
+| `1`, `2`, `3` | Take a perk |
 
 ## Getting started
 
@@ -106,7 +109,9 @@ src/
     weather.ts         Rain and fireworks for the Drizzle and New Year's Eve events.
     i18n/              English and Indonesian strings, and the live language switch.
     hud.ts, fx.ts      Top bar, hint banner, floating text, coins, particles.
-    ui.ts, overlays.ts Buttons, sliders, panels; settings and how-to-play dialogs.
+    ui.ts, deco.ts     The UI kit: buttons, rows, tabs, tags, panels, and the ribbon and awning.
+    menu.ts            The tabbed menu panel the title, the pause and the perk pick share.
+    menuTabs.ts        The Settings and How to play tabs, on the title and in the pause.
     size.ts, screen.ts The design frame, what the screen shows around it, and UI pinned to its edges.
     theme.ts           Resolution, palette, font stack and draw depths.
     audio.ts           Sound effect volumes and pitch variation.

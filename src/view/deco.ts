@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
-import { PAL, SHAPE, css, title } from './theme';
-import { bake, flatShadow, roundShape, type Ctx } from './paint';
+import { PAL, SHAPE, TXT, css, title } from './theme';
+import { bake, flatShadow, roundShape, tintTo, type Ctx } from './paint';
 import { bindLang, resolve, type Text } from './i18n';
 
 /**
@@ -9,35 +9,33 @@ import { bindLang, resolve, type Text } from './i18n';
  * the deck (garland) and the banana leaves (sprigs). Only frames carry them, at most two per frame.
  */
 
-/** The cart banner's woven pinstripes, along both long edges. */
+/** The cart banner's woven pinstripes, a thin paper line along both long edges. */
 function lurik(ctx: Ctx, x: number, w: number, top: number, bottom: number) {
-  const lines: [number, number, number][] = [
-    [6, 2, PAL.paper],
-    [10, 3, PAL.sage],
-  ];
-  for (const [off, lw, c] of lines) {
-    ctx.fillStyle = css(c);
-    ctx.globalAlpha = c === PAL.paper ? 0.85 : 1;
-    ctx.fillRect(x, top + off, w, lw);
-    ctx.fillRect(x, bottom - off - lw, w, lw);
-  }
+  ctx.fillStyle = css(PAL.paper);
+  ctx.globalAlpha = 0.45;
+  ctx.fillRect(x, top + 5, w, 2);
+  ctx.fillRect(x, bottom - 7, w, 2);
   ctx.globalAlpha = 1;
 }
 
 export type Ribbon = Phaser.GameObjects.Container & { ribbonW: number; ribbonH: number };
 
 /**
- * A cloth banner with notched tails carrying a title, like the one tied under the cart's beam.
- * Coral is the stall's colour; the title is ink.
+ * A cloth banner carrying a title, like the one tied under the cart's beam: a coral band whose
+ * ends fold back behind it into notched tails, leaning a little. The title is paper on the
+ * deep coral, so it reads like the stall's own painted banner.
  */
-export function ribbon(scene: Phaser.Scene, x: number, y: number, text: Text, opts: { size?: number; minW?: number } = {}): Ribbon {
+export function ribbon(scene: Phaser.Scene, x: number, y: number, text: Text, opts: { size?: number; minW?: number; tilt?: number } = {}): Ribbon {
   const size = opts.size ?? 44;
   const h = Math.round(size * 1.5);
   const c = scene.add.container(x, y) as Ribbon;
   const pad = 2;
   const sy = SHAPE.shadowY;
-  const r = SHAPE.sm;
+  const r = 6;
   const corner = r + pad;
+  const band = PAL.coralDeep;
+  const back = tintTo(PAL.coralDeep, -0.18);
+  const fold = tintTo(PAL.coralDeep, -0.4);
   // The body stretches sideways; its height is baked.
   const bodyKey = bake(scene, `ribbon:body:${h}`, corner * 2 + 4, h + pad * 2 + sy, (ctx) => {
     const w = corner * 2 + 4 - pad * 2;
@@ -45,44 +43,48 @@ export function ribbon(scene: Phaser.Scene, x: number, y: number, text: Text, op
       ctx.beginPath();
       ctx.rect(pad, pad, w, h);
     });
-    roundShape(ctx, pad, pad, w, h, r, PAL.coral);
+    roundShape(ctx, pad, pad, w, h, r, band);
     lurik(ctx, pad, w, pad, pad + h);
-    roundShape(ctx, pad, pad, w, h, r, null, PAL.ink);
   });
-  const tw = Math.round(h * 0.85);
-  const tailKey = bake(scene, `ribbon:tail:${h}`, tw + 4, h + 4, (ctx) => {
-    const path = () => {
-      ctx.beginPath();
-      ctx.moveTo(2, 2);
-      ctx.lineTo(tw + 2, 2);
-      ctx.lineTo(tw + 2, h + 2);
-      ctx.lineTo(2, h + 2);
-      ctx.lineTo(2 + tw * 0.38, h / 2 + 2);
-      ctx.closePath();
-    };
-    path();
-    ctx.fillStyle = css(PAL.coralDeep);
+  // A tail sits lower than the band and tucks behind it; a dark fold shows where the cloth turns.
+  const drop = Math.round(h * 0.26);
+  const tw = Math.round(h * 0.9);
+  const tailKey = bake(scene, `ribbon:tail:${h}`, tw + 4, h + drop + 4, (ctx) => {
+    ctx.beginPath();
+    ctx.moveTo(2, drop + 2);
+    ctx.lineTo(tw + 2, drop + 2);
+    ctx.lineTo(tw + 2, drop + h + 2);
+    ctx.lineTo(2, drop + h + 2);
+    ctx.lineTo(2 + tw * 0.34, drop + h / 2 + 2);
+    ctx.closePath();
+    ctx.fillStyle = css(back);
     ctx.fill();
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = SHAPE.outline;
-    ctx.strokeStyle = css(PAL.ink);
-    ctx.stroke();
+    // The fold: a small triangle from the band's bottom corner down to the tail.
+    ctx.beginPath();
+    ctx.moveTo(tw + 2, drop + 2);
+    ctx.lineTo(tw + 2, drop + h + 2);
+    ctx.lineTo(tw + 2 - Math.round(h * 0.28), drop + h + 2);
+    ctx.closePath();
+    ctx.fillStyle = css(fold);
+    ctx.fill();
   });
-  const left = scene.add.image(0, 10, tailKey);
-  const right = scene.add.image(0, 10, tailKey).setFlipX(true);
+  const tailY = drop / 2 + 4;
+  const left = scene.add.image(0, tailY, tailKey);
+  const right = scene.add.image(0, tailY, tailKey).setFlipX(true);
   const body = scene.add.nineslice(0, 0, bodyKey, undefined, 100, h + pad * 2 + sy, corner, corner, 0, 0);
   body.setOrigin(0.5, (pad + h / 2) / (h + pad * 2 + sy));
-  const t = title(scene, 0, -1, resolve(text), size);
+  const t = title(scene, 0, -1, resolve(text), size, { color: TXT.paper });
   c.add([left, right, body, t]);
   const layout = () => {
     const w = Math.max(opts.minW ?? 0, t.width + size * 1.4);
     body.setSize(w + pad * 2, h + pad * 2 + sy);
-    left.x = -w / 2 - tw * 0.32;
-    right.x = w / 2 + tw * 0.32;
-    c.ribbonW = w + tw * 1.3;
+    left.x = -w / 2 - tw / 2 + Math.round(h * 0.28);
+    right.x = w / 2 + tw / 2 - Math.round(h * 0.28);
+    c.ribbonW = w + (tw - Math.round(h * 0.28)) * 2;
     c.ribbonH = h;
   };
   layout();
+  c.setAngle(opts.tilt ?? SHAPE.tilt.ribbon);
   if (typeof text === 'function') {
     bindLang(c, () => {
       t.setText(text());
@@ -116,7 +118,7 @@ export function awning(scene: Phaser.Scene, x: number, y: number, w: number): Ph
       }
       ctx.closePath();
     };
-    flatShadow(ctx, path);
+    flatShadow(ctx, path, SHAPE.worldShadowAlpha);
     path();
     ctx.fillStyle = css(PAL.paper);
     ctx.fill();
@@ -126,11 +128,6 @@ export function awning(scene: Phaser.Scene, x: number, y: number, w: number): Ph
     ctx.fillStyle = css(PAL.coral);
     for (let i = 0; i < count; i += 2) ctx.fillRect(pad + sw * i, 0, sw, th);
     ctx.restore();
-    path();
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = SHAPE.outline;
-    ctx.strokeStyle = css(PAL.ink);
-    ctx.stroke();
   });
   return scene.add.image(x, y, key).setOrigin(0.5, pad / th);
 }
@@ -157,19 +154,16 @@ export function garland(scene: Phaser.Scene, x: number, y: number, w: number, sa
     ctx.beginPath();
     ctx.moveTo(pad, pad);
     ctx.quadraticCurveTo(pad + w / 2, pad + sag * 2, pad + w, pad);
-    ctx.strokeStyle = css(PAL.ink);
+    ctx.strokeStyle = css(PAL.plum);
     ctx.lineWidth = 2;
     ctx.stroke();
     for (const b of bulbs) {
-      ctx.fillStyle = css(PAL.plumDeep);
+      ctx.fillStyle = css(PAL.plum);
       ctx.fillRect(b.x - 4, b.y, 8, 6);
       ctx.beginPath();
       ctx.ellipse(b.x, b.y + 13, 7, 8.5, 0, 0, Math.PI * 2);
       ctx.fillStyle = css(PAL.bulb);
       ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = css(PAL.ink);
-      ctx.stroke();
     }
   });
   const litKey = bake(scene, 'garland:lit', 18, 20, (ctx) => {
@@ -218,11 +212,6 @@ function leafKey(scene: Phaser.Scene) {
       ctx.lineTo(vx + 10, h / 2 + 9 - i);
       ctx.stroke();
     }
-    path();
-    ctx.lineWidth = 2.5;
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = css(PAL.ink);
-    ctx.stroke();
   });
 }
 

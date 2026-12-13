@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { DEPTH, PAL, TXT, TYPE, W, label, title } from '../theme';
-import { Bubble, Meter, badge, button, card, chip, choice, dimmer, divider, frame, iconButton, iconWell, slider, tile, tipCard, toggle } from '../ui';
+import { Bubble, Meter, badge, button, card, chip, choice, dimmer, divider, frame, iconButton, iconWell, pager, row, sectionHead, slider, tabs, tag, tipCard, toggle } from '../ui';
 import { fitScene } from '../screen';
 import { ribbon } from '../deco';
 import { Diorama } from '../diorama';
@@ -28,10 +28,10 @@ export class UiKitScene extends Phaser.Scene {
 
     // Colour tokens.
     root.add(label(this, L, y, 'Colour', 24, { align: 'left', color: TXT.soft }));
-    const swatches: (keyof typeof PAL)[] = ['paper', 'well', 'keyline', 'ink', 'inkSoft', 'inkFaint', 'plum', 'night', 'honey', 'honeySoft', 'mint', 'mintSoft', 'coral', 'coralSoft', 'lilac', 'sage', 'leaf'];
+    const swatches: (keyof typeof PAL)[] = ['paper', 'well', 'paperDeep', 'keyline', 'tan', 'ink', 'inkSoft', 'plum', 'night', 'honey', 'honeySoft', 'mint', 'mintSoft', 'coral', 'coralSoft', 'stitch', 'lilac'];
     swatches.forEach((k, i) => {
       const x = L + 150 + i * 92;
-      root.add(card(this, x, y, 64, 40, 'world', { face: PAL[k], r: 10, shadow: false }));
+      root.add(card(this, x, y, 64, 40, 'well', { face: PAL[k], r: 10 }));
       root.add(label(this, x, y + 38, k, 20, { color: TXT.faint, weight: '500' }));
     });
     y += 84;
@@ -46,8 +46,8 @@ export class UiKitScene extends Phaser.Scene {
 
     // Buttons and controls.
     root.add(label(this, L, y, 'Actions', 24, { align: 'left', color: TXT.soft }));
-    const vs = ['primary', 'secondary', 'plum', 'danger'] as const;
-    vs.forEach((v, i) => root.add(button(this, L + 290 + i * 300, y, v === 'primary' ? 'Buka warung' : v, () => undefined, { w: 270, h: 72, variant: v, icon: v === 'primary' ? 'ui_play' : undefined })));
+    const vs = ['primary', 'secondary', 'danger', 'soft'] as const;
+    vs.forEach((v, i) => root.add(button(this, L + 290 + i * 300, y, v === 'primary' ? 'Buka warung' : v, () => undefined, { w: 270, h: 72, variant: v, icon: v === 'primary' ? 'ui_play' : v === 'secondary' ? 'ui_home' : undefined })));
     root.add(iconButton(this, L + 1480, y, 'ui_pause', () => undefined));
     root.add(iconButton(this, L + 1550, y, 'ui_sound', () => undefined));
     y += 92;
@@ -95,17 +95,16 @@ export class UiKitScene extends Phaser.Scene {
     root.add([b1.container, b2.container, b3.container]);
     root.add(tipCard(this, L + 1510, y + 6, 'menuIcon', 'A menu bubble means they want to order. Click their table.', { width: 520, role: 'world' }));
     y += 126;
-    root.add(label(this, L, y, 'Inside frames', 24, { align: 'left', color: TXT.soft, wrap: 140 }));
-    const t1 = tile(this, L + 330, y + 20, 300, 140);
-    t1.add(iconWell(this, -90, 0, 'perk_bell', 80));
-    t1.add(title(this, 30, 0, 'Bell', 30));
-    const t2 = tile(this, L + 660, y + 20, 300, 140, { selected: true });
-    t2.add(iconWell(this, -90, 0, 'perk_tea', 80, { face: PAL.paper }));
-    t2.add(title(this, 30, 0, 'Teh', 30));
-    root.add([t1, t2]);
-    root.add(tipCard(this, L + 1160, y + 20, 'trait_rushed', 'Runs out of patience fast and eats quickly, but tips big.', { width: 560, heading: 'New guests: In a hurry' }));
-    root.add(ribbon(this, L + 1640, y + 20, 'Ribbon', { size: 36 }));
-    y += 120;
+    root.add(label(this, L, y, 'Menu panel', 24, { align: 'left', color: TXT.soft, wrap: 140 }));
+    root.add(tabs(this, L + 360, y + 4, [{ id: 'play', icon: 'ui_play' }, { id: 'help', icon: 'ui_help' }, { id: 'set', icon: 'ui_settings' }], 'play', () => undefined, { size: 72 }));
+    root.add(sectionHead(this, L + 360, y + 76, 420, 'Pick a perk', { size: 26 }));
+    root.add(row(this, L + 920, y - 4, 'Teh Nasgitel', { w: 520, h: 64, icon: 'perk_tea', count: '×1', value: '60', valueIcon: 'coin', selected: true }));
+    root.add(row(this, L + 920, y + 70, 'Kipas Bambu', { w: 520, h: 64, icon: 'perk_fan', count: '×2', chevron: true }));
+    root.add(tag(this, L + 1330, y - 4, '600', { icon: 'coin' }));
+    root.add(tag(this, L + 1490, y - 4, 'Baru!', { tone: 'mint', size: 24 }));
+    root.add(pager(this, L + 1620, y + 70, 3, 1, () => undefined));
+    root.add(ribbon(this, L + 1180, y + 150, 'Ribbon', { size: 36 }));
+    y += 210;
 
     // The road.
     const run = Run.fromSave({ v: 2, seed: 1, rng: 1, mode: 'classic', difficulty: 'normal', night: 6, perks: [], results: [null, ...[1, 2, 3, 2, 1].map((s) => ({ coins: 400, goal: 300, passed: true, stars: s, served: 10, lost: 0, cheered: 1, guests: 20, bestStreak: 3, earned: { food: 1, tips: 1, streak: 1, cheer: 1 } }))], modifier: 'clear', modifierNight: 6, lastModifier: null });

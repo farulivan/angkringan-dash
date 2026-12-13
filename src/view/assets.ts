@@ -22,7 +22,7 @@ const EMOTES = [
 ];
 const UI = [
   'ui_sound', 'ui_mute', 'ui_pause', 'ui_play', 'ui_settings', 'ui_fullscreen', 'ui_close', 'ui_home',
-  'ui_retry', 'ui_guests', 'ui_check', 'ui_table', 'ui_next', 'star', 'star_empty', 'flame', 'arrow',
+  'ui_retry', 'ui_guests', 'ui_check', 'ui_table', 'ui_next', 'ui_help', 'star', 'star_empty', 'flame', 'arrow',
   'logo',
 ];
 

@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { Diorama } from '../diorama';
 import { DEPTH, FX, H, PAL, TXT, W, css, label, title } from '../theme';
 import { bake } from '../paint';
-import { Bubble, button, card, chip, dimmer, divider, fitImage, frame, goTo, iconWell } from '../ui';
+import { Bubble, PLATES, button, card, chip, dimmer, divider, fitImage, frame, goTo, iconWell, tag } from '../ui';
 import { NightRoad } from '../road';
 import { fitPanel, fitScene } from '../screen';
 import { visible } from '../size';
@@ -42,8 +42,8 @@ export class RunEndScene extends Phaser.Scene {
     const subText = label(this, W / 2, subY, sub, 26, { color: TXT.soft, weight: '500' });
     root.add(subText);
     if (data.record) {
-      const best = chip(this, 0, subY, s.newBest, { tone: 'honey', icon: 'star', size: 22, weight: '700' });
-      best.x = W / 2 + subText.width / 2 + 24 + best.chipW / 2;
+      const best = tag(this, 0, subY, s.newBest, { icon: 'star', size: 24 });
+      best.x = W / 2 + subText.width / 2 + 24 + best.tagW / 2;
       root.add(best);
       this.tweens.add({ targets: best, scale: { from: 1, to: 1.06 }, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
@@ -209,7 +209,7 @@ export class RunEndScene extends Phaser.Scene {
     const tileW = (b.right - b.left - 68 - 20) / 2;
     const figY = b.top + 120;
     const figure = (x: number, icon: string, value: string, caption: string) => {
-      root.add(card(this, x, figY, tileW, 104, 'well'));
+      root.add(card(this, x, figY, tileW, 104, 'inset'));
       const v = title(this, 0, figY - 14, value, 40, { align: 'left' });
       const img = fitImage(this.add.image(0, figY - 14, icon), 36);
       const w = 36 + 10 + v.width;
@@ -247,7 +247,7 @@ export class RunEndScene extends Phaser.Scene {
       if (!u) return;
       const col = i % perRow;
       const r = Math.floor(i / perRow);
-      root.add(iconWell(this, b.left + 34 + d / 2 + col * (d + 6), dy + 70 + r * (d + 6), u.icon, d, { fill: 0.8 }));
+      root.add(iconWell(this, b.left + 34 + d / 2 + col * (d + 6), dy + 70 + r * (d + 6), u.icon, d, { face: PLATES.inset.face, fill: 0.8 }));
     });
   }
 }

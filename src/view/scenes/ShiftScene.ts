@@ -24,9 +24,10 @@ import { HEIGHT, World3D, groundAt, type Actor, type TableHandle } from '../../v
 import { rayPick, snapPick } from '../../view3d/picking';
 import { GROUP_UI, MARK, colliders, hitKey, hudLayout, inHud, markScale, pickRules, type HitTarget, type PickState } from '../../view3d/plan';
 import { addFireworks, addRain } from '../weather';
-import { DEPTH, H, W, label, PAL, TXT, FX, title, FLOAT } from '../theme';
-import { Bubble, badge, button, card, chip, dimmer, fitImage, frame, goTo, iconWell, pinKey, pinOrigin, tipCard, type Badge, type Chip } from '../ui';
+import { DEPTH, H, W, label, PAL, SHAPE, TXT, FX, title, FLOAT } from '../theme';
+import { Bubble, badge, button, card, chip, dimmer, fitImage, frame, goTo, iconWell, pinKey, pinOrigin, plate, row, tag, tipCard, type Badge, type Chip } from '../ui';
 import { sfx } from '../audio';
+import { BUBBLE_RES } from '../art';
 import { music } from '../music';
 import { Hud, HintBanner } from '../hud';
 import { newNightLog, showReport, type NightLog, type ReportAction } from '../report';
@@ -34,7 +35,8 @@ import { Fx } from '../fx';
 import { fitPanel, fitScene, onResize } from '../screen';
 import { safe, screen, visible } from '../size';
 import { Reviews } from '../review';
-import { openSettings } from '../overlays';
+import { howToTab, settingsTab } from '../menuTabs';
+import { MENU, MenuSheet, type MenuTab } from '../menu';
 import { settings } from '../settings';
 import { clearRun, markSeen, recordRun, saveRun } from '../save';
 import { headTexture } from '../../view3d/portraits';
@@ -332,7 +334,7 @@ export class ShiftScene extends Phaser.Scene {
     this.world.hero.rest = this.heroRest;
     this.world.hero.face = this.heroRest;
     // Order slips in hand: a paper chip over Rabbit's head with how many.
-    this.ticketBadge = chip(this, 0, 0, '0', { icon: 'ticket', tone: 'paper', outline: true, size: 22, weight: '700' }).setDepth(DEPTH.groupUi + 5).setVisible(false);
+    this.ticketBadge = chip(this, 0, 0, '0', { icon: 'ticket', tone: 'paper', world: true, size: 22, weight: '700' }).setDepth(DEPTH.groupUi + 5).setVisible(false);
   }
 
   /** Steam off the kettles, smoke off the grill, bubbles at the wash station and fireflies. */
@@ -526,29 +528,74 @@ export class ShiftScene extends Phaser.Scene {
       this.cancelDrag();
       this.press = null;
       music(this)?.setIntensity(0.1);
+      this.hints.hide();
+      // The same tabbed panel as the title's menu, so settings and the rules are a tab away.
+      // Esc is the scene's own pause key, so the panel doesn't bind it a second time.
       const c = this.add.container(0, 0).setDepth(DEPTH.overlay);
-      c.add(dimmer(this));
-      const f = frame(this, W / 2, H / 2, 620, 560, { title: () => t().pause.title });
-      c.add(f.container);
-      fitPanel(this, c, f);
-      // Settings can switch the language under this card, so every line is a function.
-      const coins = this.sim.coins;
-      const status = chip(this, W / 2, f.body + 14, () => t().pause.status(this.run.isTutorial ? t().hud.tutorial : t().hud.night(this.run.night), num(coins)), { tone: 'honey', icon: 'coin', size: 22 });
-      c.add(status);
-      const y0 = f.body + 100;
-      c.add(button(this, W / 2, y0, () => t().pause.settings, () => openSettings(this), { w: 420, h: 72, variant: 'secondary', icon: 'ui_settings' }));
-      c.add(button(this, W / 2, y0 + 92, () => t().pause.restart, () => goTo(this, 'Shift', { run: this.run }), { w: 420, h: 72, variant: 'secondary', icon: 'ui_retry' }));
-      c.add(button(this, W / 2, y0 + 184, () => t().pause.quit, () => goTo(this, 'Title'), { w: 420, h: 72, variant: 'secondary', icon: 'ui_home' }));
-      c.add(label(this, W / 2, y0 + 262, () => t().pause.saved, 20, { color: TXT.faint, weight: '500', wrap: 520 }));
-      c.add(button(this, W / 2, f.bottom, () => t().pause.resume, () => this.togglePause(), { w: 420, icon: 'ui_play' }));
+      c.add(dimmer(this, 0.4));
+      const menu = new MenuSheet(this, {
+        tabs: [this.pauseTab(), howToTab(this), settingsTab(this)],
+        depth: DEPTH.overlay,
+        main: { text: () => t().pause.resume, icon: 'ui_play', w: 260, onClick: () => this.togglePause() },
+      });
+      c.once('destroy', () => menu.destroy());
       c.setAlpha(0);
       this.tweens.add({ targets: c, alpha: 1, duration: 160 });
       this.overlay = c;
+      this.hud.fadeRight(true);
     } else {
       this.overlay?.destroy();
       this.overlay = undefined;
+      this.hud.fadeRight(false);
       music(this)?.setIntensity(0.3);
     }
+  }
+
+  /** The pause's own tab: where the night stands and what's left to reach, then starting over or leaving. */
+  private pauseTab(): MenuTab {
+    const coins = this.sim.coins;
+    return {
+      id: 'pause',
+      icon: 'ui_pause',
+      head: () => t().pause.title,
+      build: (b) => {
+        const x = MENU.w / 2;
+        const status = tag(this, x, b.top + 30, t().pause.status(this.run.isTutorial ? t().hud.tutorial : t().hud.night(this.run.night), num(coins)), { icon: 'coin', size: 26 });
+        b.c.add(status);
+        // The star goals, as on the night's card; the ones already reached turn mint.
+        let y = b.top + 86;
+        b.c.add(label(this, b.left, y, t().intro.goals, 22, { color: TXT.soft, align: 'left' }));
+        y += 26;
+        const gap = 14;
+        const goalW = (b.w - 2 * gap) / 3;
+        const goalH = 80;
+        this.sim.cfg.stars.forEach((goal, i) => {
+          const gx = b.left + goalW / 2 + i * (goalW + gap);
+          const reached = coins >= goal;
+          b.c.add(reached ? plate(this, gx, y + goalH / 2, goalW, goalH, { face: PAL.mintSoft, r: SHAPE.md }) : card(this, gx, y + goalH / 2, goalW, goalH, 'well'));
+          for (let k = 0; k <= i; k++) b.c.add(fitImage(this.add.image(gx + (k - i / 2) * 24, y + 22, reached ? 'star' : 'star_empty'), 22));
+          const amount = title(this, 0, y + 56, num(goal), 26, { align: 'left' });
+          const coin = fitImage(this.add.image(0, y + 56, 'coin'), 24);
+          const w = 24 + 8 + amount.width;
+          coin.x = gx - w / 2 + 12;
+          amount.x = coin.x + 12 + 8;
+          b.c.add([coin, amount]);
+        });
+        const rowH = 72;
+        y += goalH + 28 + rowH / 2;
+        const rows: [() => string, string, () => void][] = [
+          [() => t().pause.restart, 'ui_retry', () => goTo(this, 'Shift', { run: this.run })],
+          [() => t().pause.quit, 'ui_home', () => goTo(this, 'Title')],
+        ];
+        for (const [text, icon, onClick] of rows) {
+          b.c.add(row(this, x, y, text, { w: b.w, h: rowH, icon, size: 26, chevron: true, onClick }));
+          y += rowH + 12;
+        }
+        const note = label(this, x, 0, () => t().pause.saved, 21, { color: TXT.soft, weight: '500', wrap: b.w - 40, lineSpacing: 2 });
+        note.setY(y + 14 + note.height / 2);
+        b.c.add(note);
+      },
+    };
   }
 
   private showResults() {
@@ -876,7 +923,7 @@ export class ShiftScene extends Phaser.Scene {
     const influenceIcon = fitImage(this.add.image(traitIcon ? H.next : H.trait, -4, 'emote_anger'), 30).setVisible(false);
     const B = GROUP_UI.bubble;
     const bubble = this.add.container(B.x, B.y).setVisible(false);
-    const bubbleBg = this.add.image(0, 0, 'bubbleL').setScale(B.scale);
+    const bubbleBg = this.add.image(0, 0, 'bubbleL').setScale(B.scale / BUBBLE_RES);
     const bubbleIcon = this.add.image(0, 0, 'menuIcon');
     const ring = this.add.graphics();
     bubble.add([ring, bubbleBg, bubbleIcon]);
@@ -1054,10 +1101,15 @@ export class ShiftScene extends Phaser.Scene {
         v.ring.clear();
         if (ringLeft > 0) {
           const R = GROUP_UI.bubble.ring;
+          const end = -Math.PI / 2 + Math.PI * 2 * ringLeft;
           v.ring.lineStyle(R.w, PAL.honey, 1);
           v.ring.beginPath();
-          v.ring.arc(R.x, R.y, R.r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ringLeft, false);
+          v.ring.arc(R.x, R.y, R.r, -Math.PI / 2, end, false);
           v.ring.strokePath();
+          // Round ends, so the ring reads as one soft band as it runs down.
+          v.ring.fillStyle(PAL.honey, 1);
+          v.ring.fillCircle(R.x, R.y - R.r, R.w / 2);
+          v.ring.fillCircle(R.x + Math.cos(end) * R.r, R.y + Math.sin(end) * R.r, R.w / 2);
         }
       }
       v.bubble.setAngle(urgent ? Math.sin(now / 70) * 8 : 0);
