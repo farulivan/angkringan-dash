@@ -499,8 +499,7 @@ export class ShiftScene extends Phaser.Scene {
     c.add(body);
 
     const open = () => {
-      sfx(this, 'gong');
-      sfx(this, 'jingle_start');
+      music(this)?.sting('open');
       this.tweens.add({ targets: c, alpha: 0, duration: 250, onComplete: () => c.destroy() });
       this.overlay = undefined;
       this.started = true;
@@ -624,7 +623,8 @@ export class ShiftScene extends Phaser.Scene {
     this.preview.container.setVisible(false);
     this.world.outline([]);
     music(this)?.setIntensity(0.15);
-    sfx(this, r.passed ? 'jingle_win' : 'jingle_lose');
+    if (r.passed) music(this)?.sting('win');
+    else sfx(this, 'jingle_lose');
 
     const endless = run.mode === 'endless';
     const s = t().results;

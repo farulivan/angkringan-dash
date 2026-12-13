@@ -6,8 +6,8 @@ Every third-party asset in Angkringan Dash is free to use commercially. The lice
 |---|---|---|---|
 | Interface Sounds | Clicks, pops, errors (`assets/sfx`) | [Kenney](https://kenney.nl/assets/interface-sounds) | CC0 |
 | RPG Audio | Coins, paper, cloth (`assets/sfx`) | [Kenney](https://opengameart.org/content/50-rpg-sound-effects) | CC0 |
-| Music Jingles | Night start, win and lose stings (`assets/sfx`) | [Kenney](https://opengameart.org/content/85-short-music-jingles) | CC0 |
-| 100 CC0 SFX | Bell, dishes, splash, gong (`assets/sfx`) | [rubberduck on OpenGameArt](https://opengameart.org/content/100-cc0-sfx) | CC0 |
+| Music Jingles | The sting for a missed night (`assets/sfx`) | [Kenney](https://opengameart.org/content/85-short-music-jingles) | CC0 |
+| 100 CC0 SFX | Bell, dishes, splash (`assets/sfx`) | [rubberduck on OpenGameArt](https://opengameart.org/content/100-cc0-sfx) | CC0 |
 | Fredoka | Titles, the logo, big numbers and buttons | [Google Fonts](https://fonts.google.com/specimen/Fredoka) | SIL OFL 1.1 |
 | Barlow | All other text | [Google Fonts](https://fonts.google.com/specimen/Barlow) | SIL OFL 1.1 |
 

@@ -151,7 +151,7 @@ The screens around the nights (title, language, perks, run end) show the same st
 
 ## Music and sound
 
-The music is generated live in `src/view/music.ts`: a lo-fi loop in D major pentatonic with a pad, a kalimba-style melody, bass and soft percussion. Bass, shaker and drums fade in as the stall gets busier. It runs on Phaser's AudioContext, so it starts on the first click like the sound effects. Sound effects are CC0 files listed in `CREDITS.md`.
+The music is generated live in `src/view/music.ts`: a lo-fi loop in D major pentatonic with a pad, a kalimba-style melody, bass and soft percussion. Bass, shaker and drums fade in as the stall gets busier. The stings that open a night and win one are played on the same voices in the same key: a rising run up the D major chord that rings out like a bell, and a higher one that lands on a soft Dmaj9. It runs on Phaser's AudioContext, so it starts on the first click like the sound effects. The other sound effects are CC0 files listed in `CREDITS.md`.
 
 ## Balance
 
