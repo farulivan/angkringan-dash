@@ -8,6 +8,9 @@ import { onSettingsChange, settings } from './settings';
  *
  * Everything is scheduled a little ahead on the AudioContext clock, so timing stays
  * tight even when the main thread is busy.
+ *
+ * The short stings that open and win a night are played on the same voices and in the
+ * same key, so they ring over the loop instead of against it.
  */
 
 const BPM = 84;
@@ -15,6 +18,14 @@ const STEP = 60 / BPM / 4; // one 16th note
 const LOOKAHEAD = 0.15;
 
 type Chord = { pad: number[]; bass: number; tones: number[] };
+
+/** Where a voice plays: straight out, and into the reverb. */
+type Bus = { dry: AudioNode; wet: AudioNode };
+
+export type Sting = 'open' | 'win';
+
+/** How loud the stings play against the sound effects' volume. */
+const STING_GAIN = 1.3;
 
 const n = (midi: number) => 440 * Math.pow(2, (midi - 69) / 12);
 
@@ -52,6 +63,11 @@ export class Music {
   private master: GainNode;
   private dry: GainNode;
   private wet: GainNode;
+  /** The music's own output, under the master volume. */
+  private bus: Bus;
+  /** The stings' own output, at the sound effects' volume rather than the music's. */
+  private fx: GainNode;
+  private fxBus: Bus;
   private noise: AudioBuffer;
   private timer: number | null = null;
   private nextTime = 0;
@@ -89,6 +105,18 @@ export class Music {
     this.wet.gain.value = 0.32;
     this.wet.connect(reverb);
     reverb.connect(comp);
+    this.bus = { dry: this.dry, wet: this.wet };
+
+    this.fx = ctx.createGain();
+    this.fx.gain.value = 0;
+    this.fx.connect(ctx.destination);
+    const fxReverb = ctx.createConvolver();
+    fxReverb.buffer = reverb.buffer;
+    fxReverb.connect(this.fx);
+    const fxWet = ctx.createGain();
+    fxWet.gain.value = 0.25;
+    fxWet.connect(fxReverb);
+    this.fxBus = { dry: this.fx, wet: fxWet };
 
     this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const data = this.noise.getChannelData(0);
@@ -99,6 +127,33 @@ export class Music {
   setVolume(v: number) {
     this.volume = v;
     if (this.playing) this.rampMaster(this.gainFor(v), 0.3);
+  }
+
+  /** The stings' loudness, 0..1: the sound effects' volume, since they stand in for sound effects. */
+  setEffectsVolume(v: number) {
+    this.fx.gain.value = STING_GAIN * v;
+  }
+
+  /**
+   * A short phrase over the loop. `open` climbs the D major chord and rings it like a bell, as
+   * the stall opens for the night; `win` climbs higher and lands on a soft Dmaj9 swell.
+   */
+  sting(kind: Sting) {
+    if (this.ctx.state !== 'running') return;
+    this.playSting(kind, this.ctx.currentTime + 0.02);
+  }
+
+  /** The sting's notes, from time `t`. */
+  private playSting(kind: Sting, t: number) {
+    const b = this.fxBus;
+    if (kind === 'open') {
+      [62, 66, 69, 74].forEach((m, i) => this.pluck(n(m), t + i * 0.1, 0.6 + i * 0.1, b));
+      for (const m of [74, 78, 81]) this.bell(n(m), t + 0.42, 0.45, b);
+    } else {
+      [69, 74, 78, 81].forEach((m, i) => this.pluck(n(m), t + i * 0.11, 0.65 + i * 0.1, b));
+      this.pad([62, 66, 69, 73, 76], t + 0.4, 1.3, b);
+      this.bell(n(86), t + 0.44, 0.55, b);
+    }
   }
 
   /** How busy the music is, 0 (calm menu) to 1 (packed stall). Eases over a few bars. */
@@ -167,7 +222,7 @@ export class Music {
     const chord = CHORDS[FORM[this.bar]];
     if (step === 0) {
       this.level += (this.target - this.level) * 0.5;
-      this.pad(chord, t);
+      this.pad(chord.pad, t);
       this.barRhythm = this.pickRhythm();
     }
     const L = this.level;
@@ -230,8 +285,7 @@ export class Music {
     return g;
   }
 
-  private pad(chord: Chord, t: number) {
-    const dur = STEP * 16;
+  private pad(notes: number[], t: number, dur = STEP * 16, bus: Bus = this.bus) {
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.frequency.value = 900 + this.level * 500;
@@ -242,9 +296,9 @@ export class Music {
     g.gain.setValueAtTime(0.036, t + dur - 0.2);
     g.gain.linearRampToValueAtTime(0.0001, t + dur + 1.4);
     filter.connect(g);
-    g.connect(this.dry);
-    g.connect(this.wet);
-    for (const m of chord.pad) {
+    g.connect(bus.dry);
+    g.connect(bus.wet);
+    for (const m of notes) {
       for (const [type, detune, gain] of [['triangle', -6, 1], ['sawtooth', 7, 0.35]] as const) {
         const o = this.ctx.createOscillator();
         o.type = type;
@@ -259,15 +313,15 @@ export class Music {
     }
   }
 
-  private pluck(freq: number, t: number, vel: number) {
+  private pluck(freq: number, t: number, vel: number, bus: Bus = this.bus) {
     // Kalimba-ish: a sine with a quick, bright attack partial.
-    const body = this.env(t, 0.2 * vel, 0.004, 1.1, this.dry);
-    body.connect(this.wet);
+    const body = this.env(t, 0.2 * vel, 0.004, 1.1, bus.dry);
+    body.connect(bus.wet);
     const o = this.ctx.createOscillator();
     o.type = 'sine';
     o.frequency.value = freq;
     o.connect(body);
-    const tine = this.env(t, 0.06 * vel, 0.002, 0.18, this.dry);
+    const tine = this.env(t, 0.06 * vel, 0.002, 0.18, bus.dry);
     const o2 = this.ctx.createOscillator();
     o2.type = 'sine';
     o2.frequency.value = freq * 4.07;
@@ -276,6 +330,21 @@ export class Music {
     o2.start(t);
     o.stop(t + 1.3);
     o2.stop(t + 0.3);
+  }
+
+  private bell(freq: number, t: number, vel: number, bus: Bus) {
+    // A small struck bar: the note, and two quieter overtones at a bell's stretched ratios that
+    // die away first, so it rings bright and settles round.
+    for (const [ratio, peak, decay] of [[1, 0.16, 1.6], [2.76, 0.05, 0.5], [5.4, 0.025, 0.22]] as const) {
+      const g = this.env(t, peak * vel, 0.003, decay, bus.dry);
+      g.connect(bus.wet);
+      const o = this.ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = freq * ratio;
+      o.connect(g);
+      o.start(t);
+      o.stop(t + decay + 0.1);
+    }
   }
 
   private bass(freq: number, t: number, vel: number, dur: number) {
@@ -362,6 +431,10 @@ export function music(scene: Phaser.Scene): Music | null {
   if (!ctx || typeof ctx.createOscillator !== 'function') return null;
   instance = new Music(ctx);
   instance.setVolume(settings().music);
-  onSettingsChange((s) => instance?.setVolume(s.music));
+  instance.setEffectsVolume(settings().sfx);
+  onSettingsChange((s) => {
+    instance?.setVolume(s.music);
+    instance?.setEffectsVolume(s.sfx);
+  });
   return instance;
 }
