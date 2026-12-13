@@ -12,7 +12,7 @@ export const id: Strings = {
     name: 'Angkringan Dash',
     logo: ['Angkringan', 'Dash'],
     stall: 'Sareh Dahar',
-    tagline: 'Sareh Dahar, buka sampai larut',
+    hours: 'Buka sampai larut',
   },
 
   boot: {

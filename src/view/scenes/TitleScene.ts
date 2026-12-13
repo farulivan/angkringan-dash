@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
-import { DEPTH, FLOAT, TXT, label, title } from '../theme';
+import { DEPTH, FLOAT, TXT, label } from '../theme';
 import { button, card, chip, choice, goTo, placeRight, row, tag, type Button } from '../ui';
-import { ribbon } from '../deco';
+import { logo, ribbon, sign } from '../deco';
 import { Run, type RunMode } from '../../sim/run';
 import { CLASSIC_NIGHTS, type Difficulty } from '../../sim/content';
 import { loadBest, loadRun, savedRunSummary, seen } from '../save';
@@ -181,36 +181,20 @@ export class TitleScene extends Phaser.Scene {
   }
 
   /**
-   * The kettle and the two words of the name, flat honey with an ink edge, and the tagline, centred
-   * in `w`. Returns where it ends. It stands over the stall, so the tagline gets the world's shadow.
+   * The name, and the stall's sign hanging under it on two cords, centred in `w`. Returns where
+   * the sign ends.
    */
   private buildLogo(c: Phaser.GameObjects.Container, w: number): number {
-    const y = 128;
-    const cx = w / 2;
-    // The kettle bobs as if the water is on the boil, with steam curling off the spout.
-    const kettle = this.add.image(0, y, 'logo').setScale(0.5);
-    this.tweens.add({ targets: kettle, y: y - 6, angle: { from: -2, to: 2 }, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    const words = t().brand.logo.map((word, i) => title(this, 0, y - 42 + i * 84, word, 84, { align: 'left', color: FLOAT.honey, stroke: TXT.ink, strokeW: 10 }));
-    // Kettle and words centred together, shrunk if a long name would run past the column.
-    const wordsW = Math.max(...words.map((wd) => wd.width));
-    const fit = Math.min(1, (w - 60 - kettle.displayWidth - 18) / wordsW);
-    words.forEach((wd) => wd.setScale(fit));
-    const total = kettle.displayWidth + 18 + wordsW * fit;
-    kettle.x = cx - total / 2 + kettle.displayWidth / 2;
-    words.forEach((wd) => (wd.x = kettle.x + kettle.displayWidth / 2 + 18));
-    const steam = this.add.particles(kettle.x + 30, y - 54, 'puff', {
-      x: { min: -6, max: 6 },
-      speedY: { min: -40, max: -24 },
-      speedX: { min: 4, max: 14 },
-      lifespan: 1500,
-      scale: { start: 0.26, end: 0.7 },
-      alpha: { start: 0.45, end: 0 },
-      frequency: 260,
-    });
-    const tagline = chip(this, cx, y + 106, () => t().brand.tagline, { tone: 'paper', size: 22, world: true });
-    // Steam first, so it curls up behind the kettle.
-    c.add([steam, kettle, ...words, tagline]);
-    return y + 106 + tagline.chipH / 2;
+    const top = 20;
+    const name = logo(this, w / 2, top, t().brand.logo, w - 40);
+    // The cords start behind the last line of the name and show for a short drop below it.
+    const hangY = top + name.hang.y - 30;
+    const boardY = top + name.logoH + 40;
+    // The sign stays centred on the column, its cords both under the last line.
+    const tie = name.hang.w / 2 - Math.abs(name.hang.x) - 34;
+    const board = sign(this, w / 2, hangY, () => t().brand.stall, () => t().brand.hours, { cord: boardY - hangY, tie });
+    c.add([board, name]);
+    return hangY + board.signH;
   }
 
   /**
