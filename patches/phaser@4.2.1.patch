@@ -1,0 +1,79 @@
+diff --git a/dist/phaser.esm.js b/dist/phaser.esm.js
+index 8c6521ac895c8ba041b6990573cdb38e7210fec6..62202f3bc05fa6e38c151546ed9bf6b9d9fc8813 100644
+--- a/dist/phaser.esm.js
++++ b/dist/phaser.esm.js
+@@ -206303,7 +206303,7 @@ module.exports = [
+     '    #if TEXTURE_COUNT == 1',
+     '    float texId = 0.0;',
+     '    #else',
+-    '    float texId = outTexDatum;',
++    '    float texId = floor(outTexDatum + 0.5);',
+     '    #endif',
+     '    #pragma phaserTemplate(texIdProcess)',
+     '    vec2 texRes = vec2(0.0);',
+@@ -206332,8 +206332,9 @@ module.exports = [
+     '    #if TEXTURE_COUNT == 1',
+     '    return texture2D(uMainSampler[0], texCoord);',
+     '    #else',
+-    '    if (outTexDatum == 0.0) return texture2D(uMainSampler[0], texCoord);',
+-    '    #define ELSE_TEX_CASE(INDEX) else if (outTexDatum == float(INDEX)) return texture2D(uMainSampler[INDEX], texCoord);',
++    '    float texId = floor(outTexDatum + 0.5);',
++    '    if (texId == 0.0) return texture2D(uMainSampler[0], texCoord);',
++    '    #define ELSE_TEX_CASE(INDEX) else if (texId == float(INDEX)) return texture2D(uMainSampler[INDEX], texCoord);',
+     '    #pragma phaserTemplate(texIdProcess)',
+     '    else return vec4(0.0, 0.0, 0.0, 0.0);',
+     '    #endif',
+diff --git a/dist/phaser.js b/dist/phaser.js
+index d5f7d60dd067d6a5b9d1fc2518b216f821f16e0c..9a2aed0e028e46ee0e7dc4f235e6fea40e9e58ea 100644
+--- a/dist/phaser.js
++++ b/dist/phaser.js
+@@ -206413,7 +206413,7 @@ module.exports = [
+     '    #if TEXTURE_COUNT == 1',
+     '    float texId = 0.0;',
+     '    #else',
+-    '    float texId = outTexDatum;',
++    '    float texId = floor(outTexDatum + 0.5);',
+     '    #endif',
+     '    #pragma phaserTemplate(texIdProcess)',
+     '    vec2 texRes = vec2(0.0);',
+@@ -206442,8 +206442,9 @@ module.exports = [
+     '    #if TEXTURE_COUNT == 1',
+     '    return texture2D(uMainSampler[0], texCoord);',
+     '    #else',
+-    '    if (outTexDatum == 0.0) return texture2D(uMainSampler[0], texCoord);',
+-    '    #define ELSE_TEX_CASE(INDEX) else if (outTexDatum == float(INDEX)) return texture2D(uMainSampler[INDEX], texCoord);',
++    '    float texId = floor(outTexDatum + 0.5);',
++    '    if (texId == 0.0) return texture2D(uMainSampler[0], texCoord);',
++    '    #define ELSE_TEX_CASE(INDEX) else if (texId == float(INDEX)) return texture2D(uMainSampler[INDEX], texCoord);',
+     '    #pragma phaserTemplate(texIdProcess)',
+     '    else return vec4(0.0, 0.0, 0.0, 0.0);',
+     '    #endif',
+diff --git a/src/renderer/webgl/shaders/GetTexRes-glsl.js b/src/renderer/webgl/shaders/GetTexRes-glsl.js
+index 3f304a8624a2bf34245ab168f75b9b0f5e28130f..76733dcecd08bd3068c7502f0b2e60e37ca4bc6a 100644
+--- a/src/renderer/webgl/shaders/GetTexRes-glsl.js
++++ b/src/renderer/webgl/shaders/GetTexRes-glsl.js
+@@ -5,7 +5,7 @@ module.exports = [
+     '    #if TEXTURE_COUNT == 1',
+     '    float texId = 0.0;',
+     '    #else',
+-    '    float texId = outTexDatum;',
++    '    float texId = floor(outTexDatum + 0.5);',
+     '    #endif',
+     '    #pragma phaserTemplate(texIdProcess)',
+     '    vec2 texRes = vec2(0.0);',
+diff --git a/src/renderer/webgl/shaders/GetTexture-glsl.js b/src/renderer/webgl/shaders/GetTexture-glsl.js
+index 4a7660d4103bc8660f67a2efd76490980d47702d..1e3b81ebfecacd1f42f6b59d7683d55469e63ff5 100644
+--- a/src/renderer/webgl/shaders/GetTexture-glsl.js
++++ b/src/renderer/webgl/shaders/GetTexture-glsl.js
+@@ -5,8 +5,9 @@ module.exports = [
+     '    #if TEXTURE_COUNT == 1',
+     '    return texture2D(uMainSampler[0], texCoord);',
+     '    #else',
+-    '    if (outTexDatum == 0.0) return texture2D(uMainSampler[0], texCoord);',
+-    '    #define ELSE_TEX_CASE(INDEX) else if (outTexDatum == float(INDEX)) return texture2D(uMainSampler[INDEX], texCoord);',
++    '    float texId = floor(outTexDatum + 0.5);',
++    '    if (texId == 0.0) return texture2D(uMainSampler[0], texCoord);',
++    '    #define ELSE_TEX_CASE(INDEX) else if (texId == float(INDEX)) return texture2D(uMainSampler[INDEX], texCoord);',
+     '    #pragma phaserTemplate(texIdProcess)',
+     '    else return vec4(0.0, 0.0, 0.0, 0.0);',
+     '    #endif',

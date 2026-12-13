@@ -1,3 +1,9 @@
+# Phaser 4.2.1's multi-texture shaders match the interpolated texture ID exactly, so on some GPUs a
+# rotated sprite late in a busy batch draws a transparent wedge or another texture. The patch rounds
+# the ID first, as Phaser 4.3.0 does (phaserjs/phaser#7372). Drop it when Phaser is upgraded.
+patchedDependencies:
+  phaser@4.2.1: patches/phaser@4.2.1.patch
+
 permissions:
   # Phaser ships agent skills (instructions for coding assistants) inside its package. Nothing here uses
   # them, and instructions that arrive with a dependency update shouldn't reach an agent unreviewed.
