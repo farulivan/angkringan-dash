@@ -76,7 +76,7 @@ export const id: Strings = {
   howTo: {
     title: 'Cara menjalankan angkringan',
     seat: 'Seret rombongan dari antrean ke meja kosong yang kursinya cukup (atau klik rombongannya, lalu klik mejanya).',
-    order: 'Gelembung menu artinya mereka siap memesan. Klik mejanya untuk mencatat pesanan.',
+    order: 'Gelembung menu artinya tamu siap memesan. Klik mejanya untuk mencatat pesanan.',
     cook: 'Klik gerobak untuk menyerahkan pesanan ke Panda. Kalau makanannya sudah siap, klik gerobak (atau piringnya) untuk mengambilnya.',
     serve: 'Klik meja untuk menyajikan. Saat gelembung koin muncul, klik sekali lagi untuk menerima bayaran.',
     wash: 'Bawa piring kotor ke tempat cuci. Kelinci hanya punya dua tangan, jadi atur bolak-baliknya.',
@@ -173,11 +173,21 @@ export const id: Strings = {
   },
 
   review: {
-    delighted: ['Malam ini menyenangkan sekali!', 'Cepat, hangat, dan ramah. Sempurna!', 'Besok kami ke sini lagi!'],
+    delighted: ['Malam ini menyenangkan sekali!', 'Cepat, hangat, dan ramah. Sempurna!'],
     happy: ['Makanannya enak, terima kasih!', 'Tempatnya nyaman sekali.', 'Cocok sekali untuk malam seperti ini.'],
     okay: ['Makanannya enak, tapi agak lama menunggu.', 'Lumayan juga.', 'Malam ini ramai sekali.'],
-    weary: ['Lama sekali menunggunya…', 'Lain kali bisa lebih cepat?', 'Tadi kami hampir pulang.'],
-    stormed: ['Kami pergi saja!', 'Terlalu lama, maaf.', 'Sudahlah, kami makan di tempat lain.'],
+    weary: ['Lama sekali menunggunya…', 'Lain kali bisa lebih cepat?'],
+    stormed: ['Terlalu lama, maaf.'],
+    solo: {
+      delighted: ['Besok saya ke sini lagi!'],
+      weary: ['Tadi saya hampir pulang.'],
+      stormed: ['Saya pergi saja!', 'Sudahlah, saya makan di tempat lain.'],
+    },
+    group: {
+      delighted: ['Besok kami ke sini lagi!'],
+      weary: ['Tadi kami hampir pulang.'],
+      stormed: ['Kami pergi saja!', 'Sudahlah, kami makan di tempat lain.'],
+    },
     dish: {
       sate: 'Satenya empuk dan bumbunya meresap!',
       jagungBakar: 'Jagung bakarnya manis dan wangi!',
@@ -192,14 +202,14 @@ export const id: Strings = {
 
   hints: {
     welcome: 'Ikuti tanda panah untuk melayani tamu pertamamu.',
-    arrive: 'Tamu sudah datang! Seret mereka dari antrean ke meja yang kosong.',
+    arrive: () => 'Tamu sudah datang! Seret dari antrean ke meja yang kosong.',
     grumpy: 'Tamu yang cemberut membuat meja di sekitarnya ikut tegang. Dudukkan mereka di dekat tamu yang ceria supaya ikut ceria!',
     sunny: 'Tamu yang ceria menenangkan semua orang di dekatnya, baik di antrean maupun di meja sebelah.',
     trait: (name, desc) => `${name}: ${desc}`,
-    order: 'Gelembung menu artinya mereka mau memesan. Klik mejanya.',
+    order: 'Gelembung menu artinya tamu mau memesan. Klik mejanya.',
     ticket: 'Pesanan sudah dicatat! Klik gerobak untuk menyerahkannya ke Panda.',
     ready: 'Makanan siap! Klik piringnya (atau gerobaknya) untuk mengambil, lalu klik meja tamunya.',
-    pay: 'Gelembung koin artinya mereka sudah selesai makan. Klik mejanya untuk menerima bayaran.',
+    pay: 'Gelembung koin artinya tamu sudah selesai makan. Klik mejanya untuk menerima bayaran.',
     bus: 'Piring kotor dibawa ke tempat cuci. Meja harus bersih dulu sebelum tamu baru bisa duduk.',
     storm: 'Kalau ada rombongan yang pergi dengan kesal, meja di sekitarnya ikut kesal. Perhatikan ikon hatinya!',
     hands: 'Bawaan Kelinci ada batasnya. Taruh piring kotor di tempat cuci atau sajikan dulu yang sedang dibawa.',
@@ -226,10 +236,10 @@ export const id: Strings = {
     grumpy: 'Cemberut: membuat meja sebelah tegang',
     stressed: 'tegang karena meja sebelah',
     soothed: 'jadi tenang karena meja sebelah',
-    party: (n) => `Rombongan ${n} orang`,
-    willCheer: 'Meja sebelah yang ceria akan menghibur mereka',
-    willStress: 'Mereka akan membuat meja sebelah tegang',
-    goodSpot: 'Pas: mereka akan menenangkan meja yang cemberut',
+    party: (n) => (n === 1 ? 'Datang sendirian' : `Rombongan ${n} orang`),
+    willCheer: (solo) => `Meja sebelah yang ceria akan ${solo ? 'menghiburnya' : 'menghibur mereka'}`,
+    willStress: (solo) => `${solo ? 'Ia' : 'Mereka'} akan membuat meja sebelah tegang`,
+    goodSpot: (solo) => `Pas: ${solo ? 'ia' : 'mereka'} akan menenangkan meja yang cemberut`,
     grumpyNear: 'Ada meja yang cemberut di dekat sini',
     sunnyNear: 'Bagus, meja sebelahnya ceria',
   },
@@ -256,7 +266,7 @@ export const id: Strings = {
     wash: 'Cuci piringnya',
     clear: 'Bereskan mejanya',
     freeTable: 'Sekarang klik meja yang kosong',
-    drag: 'Seret mereka ke meja',
+    drag: 'Seret tamunya ke meja',
   },
 
   upgrade: {

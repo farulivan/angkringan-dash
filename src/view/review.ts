@@ -9,8 +9,8 @@ import { TUNING, type DishId } from '../sim/content';
 /**
  * Guest reviews: when a group pays, a short bubble over their table says how the night went for
  * them, with the coins they left. How happy they are follows the patience they had left, which is
- * also what their tip is made of, so the words and the tip agree. The tip's breakdown is in the
- * night report, so the bubble stays one short row.
+ * also what their tip is made of, so the words and the tip agree. A guest who came alone speaks as
+ * "I", a group as "we". The tip's breakdown is in the night report, so the bubble stays one short row.
  */
 
 export type Mood = 'delighted' | 'happy' | 'okay' | 'weary';
@@ -29,6 +29,13 @@ export function moodFor(patience: number): Mood {
 }
 
 const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)];
+
+/** What a group of `size` might say: the lines anyone could, and those in their own voice. */
+function lines(mood: Mood | 'stormed', size: number): string[] {
+  const r = t().review;
+  const own: Partial<Record<Mood | 'stormed', string[]>> = size === 1 ? r.solo : r.group;
+  return [...r[mood], ...(own[mood] ?? [])];
+}
 
 export class Reviews {
   private bubble: Bubble;
@@ -52,19 +59,18 @@ export class Reviews {
   }
 
   /** A paying group's review, with the coins they left. `x, y` is where the tail points. */
-  paid(x: number, y: number, patience: number, dish: DishId, total: number): boolean {
+  paid(x: number, y: number, patience: number, dish: DishId, total: number, size: number): boolean {
     if (this.busy) return false;
     const mood = moodFor(patience);
-    const r = t().review;
-    const text = mood === 'delighted' && Math.random() < 0.5 ? r.dish[dish] : pick(r[mood]);
+    const text = mood === 'delighted' && Math.random() < 0.5 ? t().review.dish[dish] : pick(lines(mood, size));
     this.show(x, y, EMOTE[mood], text, chip(this.scene, 0, 0, `+${num(total)}`, { tone: 'honey', icon: 'coin', size: 22, weight: '700' }));
     return true;
   }
 
-  /** A group that gave up and left. */
-  stormed(x: number, y: number) {
+  /** A group of `size` that gave up and left. */
+  stormed(x: number, y: number, size: number) {
     if (this.busy) return;
-    this.show(x, y, EMOTE.stormed, pick(t().review.stormed), null, 'bad');
+    this.show(x, y, EMOTE.stormed, pick(lines('stormed', size)), null, 'bad');
   }
 
   /** One compact row, so it hides as little of the floor as it can: emote, what they said, coins. */

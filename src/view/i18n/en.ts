@@ -129,7 +129,7 @@ export const en = {
     resume: 'Resume',
     settings: 'Settings',
     restart: 'Restart night',
-    quit: 'Quit to title',
+    quit: 'Quit to main menu',
     saved: 'Your run is saved. Continue picks up at the start of this night.',
   },
 
@@ -178,11 +178,22 @@ export const en = {
   },
 
   review: {
-    delighted: ['Best night out in ages!', 'Fast, warm and friendly. Perfect.', "We'll be back tomorrow!"],
+    delighted: ['Best night out in ages!', 'Fast, warm and friendly. Perfect.'],
     happy: ['Lovely food, thank you!', 'Nice and cosy here.', 'That hit the spot.'],
-    okay: ['Good food, a bit of a wait.', 'Not bad at all.', 'Busy night tonight.'],
-    weary: ['That took forever…', 'A bit quicker next time?', 'We nearly gave up.'],
-    stormed: ["We're leaving!", 'Too slow, sorry.', "Never mind, we'll eat elsewhere."],
+    okay: ['Good food, a bit of a wait.', 'Not bad at all.', 'Busy one tonight.'],
+    weary: ['That took forever…', 'A bit quicker next time?'],
+    stormed: ['Too slow, sorry.'],
+    /** Lines a guest says about themself: as "I" when they came alone, as "we" for their group. */
+    solo: {
+      delighted: ["I'll be back tomorrow!"],
+      weary: ['I nearly gave up.'],
+      stormed: ["I'm leaving!", "Never mind, I'll eat elsewhere."],
+    },
+    group: {
+      delighted: ["We'll be back tomorrow!"],
+      weary: ['We nearly gave up.'],
+      stormed: ["We're leaving!", "Never mind, we'll eat elsewhere."],
+    },
     dish: {
       sate: 'The satay is perfect!',
       jagungBakar: 'Sweet, smoky corn. Lovely!',
@@ -197,7 +208,7 @@ export const en = {
 
   hints: {
     welcome: 'Follow the arrow to serve your first guests.',
-    arrive: 'Guests are here! Drag them from the line onto a free table.',
+    arrive: (solo: boolean) => `${solo ? 'A guest is' : 'Guests are'} here! Drag them from the line onto a free table.`,
     grumpy: 'Grumpy guests stress the tables around them. Seat them next to sunny guests to cheer them up!',
     sunny: 'Sunny guests calm everyone next to them, in line and at nearby tables.',
     trait: (name: string, desc: string) => `${name}: ${desc}`,
@@ -231,10 +242,11 @@ export const en = {
     grumpy: 'Grumpy: stresses neighbors',
     stressed: 'stressed by a neighbor',
     soothed: 'soothed by a neighbor',
-    party: (n: number) => `Party of ${n}`,
-    willCheer: 'Sunny neighbors will cheer them up',
-    willStress: 'They will stress the neighbors',
-    goodSpot: 'Good spot: they will calm the grumpy table',
+    party: (n: number) => (n === 1 ? 'Table for one' : `Party of ${n}`),
+    // English says "they" for one guest as well, so only the Indonesian reads `solo`.
+    willCheer: (_solo: boolean) => 'Sunny neighbors will cheer them up',
+    willStress: (_solo: boolean) => 'They will stress the neighbors',
+    goodSpot: (_solo: boolean) => 'Good spot: they will calm the grumpy table',
     grumpyNear: 'Grumpy neighbor nearby',
     sunnyNear: 'Nice, sunny neighbors',
   },
@@ -301,7 +313,7 @@ export const en = {
     bestStreak: 'Best tip streak',
     perks: 'Perks',
     playAgain: 'Play again',
-    title: 'Title',
+    title: 'Main menu',
   },
 
   dish: {
