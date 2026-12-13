@@ -400,42 +400,6 @@ export function choice<T extends string>(
   return c;
 }
 
-export type Tile = Phaser.GameObjects.Container & { setSelected: (on: boolean) => void; tileW: number; tileH: number };
-
-/**
- * A selectable card, filled like the cards round it; picked, its face goes honey-soft and a tick
- * badge sits on its corner. Children are added at the tile's centre.
- */
-export function tile(scene: Phaser.Scene, x: number, y: number, w: number, h: number, opts: { onClick?: () => void; selected?: boolean; role?: 'card' | 'world' } = {}): Tile {
-  const c = scene.add.container(x, y) as Tile;
-  c.tileW = w;
-  c.tileH = h;
-  const base = card(scene, 0, 0, w, h, opts.role ?? 'card', { shadow: true });
-  const picked = plate(scene, 0, 0, w, h, { face: PAL.honeySoft, r: SHAPE.md, shadow: true }).setVisible(false);
-  const tick = badge(scene, w / 2 - 12, -h / 2 + 12, '', { tone: 'mint', r: 20, icon: 'ui_check' }).setVisible(false);
-  c.add([base, picked, tick]);
-  c.setSelected = (on: boolean) => {
-    base.setVisible(!on);
-    picked.setVisible(on);
-    tick.setVisible(on);
-    c.bringToTop(tick);
-  };
-  c.setSelected(!!opts.selected);
-  if (opts.onClick) {
-    c.setSize(w, h);
-    c.setInteractive({ useHandCursor: true });
-    c.on('pointerover', () => scene.tweens.add({ targets: c, scale: 1.02, duration: 120 }));
-    c.on('pointerout', () => scene.tweens.add({ targets: c, scale: 1, duration: 120 }));
-    c.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, e: EventData) => e.stopPropagation());
-    c.on('pointerup', (_p: Phaser.Input.Pointer, _x: number, _y: number, e: EventData) => {
-      e.stopPropagation();
-      sfx(scene, 'click');
-      opts.onClick?.();
-    });
-  }
-  return c;
-}
-
 // ---------------------------------------------------------------------------
 // Rows, tabs and the menu panel
 // ---------------------------------------------------------------------------
@@ -452,6 +416,8 @@ export interface RowOpts {
   valueIcon?: string;
   /** A forward arrow at the end, for a row that opens something. */
   chevron?: boolean;
+  /** The key that picks this row, on a keycap at the end; left out on touch screens. */
+  key?: string;
   selected?: boolean;
   disabled?: boolean;
   size?: number;
@@ -504,6 +470,10 @@ export function row(scene: Phaser.Scene, x: number, y: number, text: Text, opts:
     const arrow = glyph(scene.add.image(end - 12, 0, 'ui_next'), 26, PAL.inkSoft);
     c.add(arrow);
     end -= 40;
+  }
+  if (opts.key && !coarsePointer) {
+    c.add(keycap(scene, end - 19, 0, opts.key));
+    end -= 58;
   }
   if (opts.value !== undefined) {
     const v = title(scene, end, -1, resolve(opts.value), size, { align: 'right' });
