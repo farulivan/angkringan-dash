@@ -736,7 +736,7 @@ export class ShiftScene extends Phaser.Scene {
         sfx(this, 'pop', { rate: 0.9, volume: 0.6 });
         const g = this.sim.groups.get(e.groupId);
         if (!g) break;
-        if (this.run.night === 0) this.hints.show('arrive', () => t().hints.arrive);
+        if (this.run.night === 0) this.hints.show('arrive', () => t().hints.arrive(g.size === 1));
         if (g.mood === 'grumpy') this.hints.show('grumpy', () => t().hints.grumpy, 9000);
         else if (g.mood === 'sunny' && g.trait === 'none') this.hints.show('sunny', () => t().hints.sunny, 8000);
         if (g.trait !== 'none' && !this.seenTraits.has(g.trait)) {
@@ -794,7 +794,7 @@ export class ShiftScene extends Phaser.Scene {
         const total = e.amount + e.tip + e.streakBonus;
         this.fx.flyCoins(p.x, p.y + 40, Math.min(9, 2 + Math.floor(total / 8)), this.hud.coinAt(), () => this.hud.bump());
         // The guests' review carries the coins; when one is already up, the coins float on their own.
-        const reviewed = payer ? this.reviews.paid(p.x, p.y + 40, payer.patience, payer.dish, total) : false;
+        const reviewed = payer ? this.reviews.paid(p.x, p.y + 40, payer.patience, payer.dish, total, payer.size) : false;
         if (!reviewed) {
           this.fx.floatText(p.x, p.y, `+${num(total)}`, FLOAT.honey, 50);
           if (e.tip > 0 || e.streakBonus > 0) this.fx.floatText(p.x, p.y + 48, tr().float.includes(e.tip, e.streakBonus), FLOAT.paper, 24, 120);
@@ -816,7 +816,7 @@ export class ShiftScene extends Phaser.Scene {
         if (v) {
           this.fx.emote(v.uiAt.x, v.uiAt.y, 'emote_anger', 70);
           if (this.reviews.busy) this.fx.floatText(v.uiAt.x, v.uiAt.y - 40, t().float.stormedOff, FLOAT.coral, 36);
-          else this.reviews.stormed(v.uiAt.x, v.uiAt.y - 30);
+          else this.reviews.stormed(v.uiAt.x, v.uiAt.y - 30, v.members.length);
         }
         this.shake(200, 0.005);
         this.hints.show('storm', () => t().hints.storm);
@@ -2034,9 +2034,10 @@ export class ShiftScene extends Phaser.Scene {
     const sunny = neighbors.filter((n) => n.mood === 'sunny').length;
     const grumpy = neighbors.filter((n) => n.mood === 'grumpy').length;
     const p = t().preview;
-    if (g.mood === 'grumpy' && sunny) return { text: p.willCheer, good: true };
-    if (g.mood === 'grumpy' && neighbors.length) return { text: p.willStress, good: false };
-    if (g.mood === 'sunny' && grumpy) return { text: p.goodSpot, good: true };
+    const solo = g.size === 1;
+    if (g.mood === 'grumpy' && sunny) return { text: p.willCheer(solo), good: true };
+    if (g.mood === 'grumpy' && neighbors.length) return { text: p.willStress(solo), good: false };
+    if (g.mood === 'sunny' && grumpy) return { text: p.goodSpot(solo), good: true };
     if (grumpy) return { text: p.grumpyNear, good: false };
     if (sunny) return { text: p.sunnyNear, good: true };
     return null;
