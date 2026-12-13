@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { DEPTH, FLOAT, TXT, label } from '../theme';
-import { button, card, chip, choice, goTo, placeRight, row, tag, type Button } from '../ui';
+import { button, card, choice, goTo, placeRight, row, tag, type Button } from '../ui';
 import { logo, ribbon, sign } from '../deco';
 import { Run, type RunMode } from '../../sim/run';
 import { CLASSIC_NIGHTS, type Difficulty } from '../../sim/content';
@@ -100,22 +100,21 @@ export class TitleScene extends Phaser.Scene {
       const run = loadRun();
       if (run) goTo(this, run.results[run.night]?.passed ? 'Upgrade' : 'Shift', { run });
     };
+    // The saved run's night rides on a tab under Continue, so it reads as what Continue resumes.
+    const saved = summary && {
+      text: () => (night === 0 ? t().hud.tutorial : summary.mode === 'endless' ? t().intro.nightEndless(night) : t().hud.nightOf(night, CLASSIC_NIGHTS)),
+      icon: summary.mode === 'endless' ? 'event_rush' : 'logo',
+    };
     this.main = button(this, x, y + HOME.main.h / 2, () => (summary ? t().title.continue : t().title.play), summary ? resume : () => this.open('newRun'), {
       w: HOME.main.w,
       h: HOME.main.h,
       size: HOME.main.size,
       icon: 'ui_play',
       world: true,
+      note: saved || undefined,
     });
     c.add(this.main);
-    y += HOME.main.h;
-    if (summary) {
-      const name = () => (night === 0 ? t().hud.tutorial : summary.mode === 'endless' ? t().intro.nightEndless(night) : t().hud.nightOf(night, CLASSIC_NIGHTS));
-      const saved = chip(this, x, 0, name, { tone: 'paper', size: 22, world: true });
-      saved.y = y + 14 + saved.chipH / 2;
-      c.add(saved);
-      y += 14 + saved.chipH;
-    }
+    y += HOME.main.h + this.main.noteH;
     y += HOME.gap + 12;
 
     // The rest, each named, under the main pill. A new run only needs its own button when
