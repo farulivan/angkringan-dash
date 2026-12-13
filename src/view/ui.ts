@@ -153,6 +153,27 @@ function buttonKey(scene: Phaser.Scene, v: Variant, shape: Shape, w: number, h: 
   });
 }
 
+/** A button's note: honey's soft tone, square on top where the pill covers it, round below. */
+function noteKey(scene: Phaser.Scene, w: number, h: number) {
+  const pad = 2;
+  const sy = SHAPE.shadowY;
+  return bake(scene, `note:${w}x${h}`, w + pad * 2, h + sy + pad, (ctx) => {
+    const r = SHAPE.md;
+    const path = () => {
+      ctx.beginPath();
+      ctx.moveTo(pad, 0);
+      ctx.lineTo(pad + w, 0);
+      ctx.arcTo(pad + w, h, pad, h, r);
+      ctx.arcTo(pad, h, pad, 0, r);
+      ctx.closePath();
+    };
+    flatShadow(ctx, path, SHAPE.worldShadowAlpha, PAL.night, 0, sy);
+    path();
+    ctx.fillStyle = css(PAL.honeySoft);
+    ctx.fill();
+  });
+}
+
 function discKey(scene: Phaser.Scene, color: number, d: number) {
   return bake(scene, `disc:${color}:${d}`, d + 2, d + 2, (ctx) => {
     ctx.beginPath();
@@ -174,9 +195,16 @@ export interface ButtonOpts {
   shape?: Shape;
   /** Straight over the 3D world, with the world's stronger shadow (the title's buttons). */
   world?: boolean;
+  /**
+   * What the button acts on, on a tab tucked under the pill (the saved run Continue resumes), so
+   * the two read as one control. The tab takes presses too.
+   */
+  note?: { text: Text; icon?: string };
 }
 
 export type Button = Phaser.GameObjects.Container & {
+  /** How far a note's tab reaches below the pill; 0 without one. */
+  noteH: number;
   setLabel: (t: string) => void;
   setEnabled: (on: boolean) => void;
   setVariant: (v: Variant, icon?: string) => void;
@@ -204,6 +232,7 @@ export function button(scene: Phaser.Scene, x: number, y: number, text: Text, on
   const size = opts.size ?? TYPE.button;
   const t = title(scene, 0, -1, resolve(text), size, { color: VARIANTS[variant].text });
   c.add([face, t]);
+  c.noteH = opts.note ? addNote(scene, c, w, h, opts.note) : 0;
   // Pills hold their icon in a disc; tiles show it inline.
   const d = shape === 'pill' ? Math.max(34, h - 18) : 0;
   let disc: Phaser.GameObjects.Image | undefined;
@@ -317,6 +346,44 @@ export function button(scene: Phaser.Scene, x: number, y: number, text: Text, on
     paint();
   };
   return c;
+}
+
+/** The note's room below the pill, and its type. */
+const NOTE = { h: 52, size: 22, icon: 36 };
+
+/**
+ * A note's tab under a button's pill: as wide as the pill's straight run, its top hidden under the
+ * pill, with an icon and a line of text below. Presses on it go to the button. Returns how far it
+ * reaches below the pill.
+ */
+function addNote(scene: Phaser.Scene, c: Button, w: number, h: number, note: { text: Text; icon?: string }): number {
+  const nw = Math.round(w - h);
+  const nh = Math.round(h / 2 + NOTE.h);
+  const tab = scene.add.image(0, 0, noteKey(scene, nw, nh)).setOrigin(0.5, 0);
+  c.addAt(tab, 0);
+  const cy = h / 2 + NOTE.h / 2;
+  const line = label(scene, 0, cy, resolve(note.text), NOTE.size, { weight: '600' });
+  const well = note.icon ? iconWell(scene, 0, cy, note.icon, NOTE.icon, { face: PAL.paper, fill: 0.74 }) : undefined;
+  const layout = () => {
+    const iw = well ? NOTE.icon + 10 : 0;
+    const left = -(iw + line.width) / 2;
+    well?.setPosition(left + NOTE.icon / 2, cy);
+    line.setX(left + iw + line.width / 2);
+  };
+  if (well) c.add(well);
+  c.add(line);
+  layout();
+  if (typeof note.text === 'function') {
+    const text = note.text;
+    bindLang(c, () => {
+      line.setText(text());
+      layout();
+    });
+  }
+  // The tab is part of the button: hovering or pressing it does what the pill does.
+  tab.setInteractive({ useHandCursor: true });
+  for (const ev of ['pointerover', 'pointerout', 'pointerdown', 'pointerup']) tab.on(ev, (...args: unknown[]) => c.emit(ev, ...args));
+  return NOTE.h;
 }
 
 export type IconButton = Phaser.GameObjects.Container & { setIcon: (key: string) => void };

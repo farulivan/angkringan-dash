@@ -17,7 +17,8 @@ export const en = {
     logo: ['Angkringan', 'Dash'],
     /** The angkringan Rabbit works at, painted on the cart's banner. */
     stall: 'Sareh Dahar',
-    tagline: 'Sareh Dahar, open till late',
+    /** Under the stall's name on the title's hanging sign. */
+    hours: 'Open till late',
   },
 
   boot: {

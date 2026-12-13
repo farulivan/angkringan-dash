@@ -38,14 +38,14 @@ Text on a card has no stroke and no shadow. Only text drawn straight over the 3D
 | A good outcome | `mint`, `mintDeep`, `mintSoft` |
 | The stall's own colour; anything that needs you or went wrong | `coral`, `coralDeep`, `coralSoft` |
 | Neutral tags, tracks | `lilac`, `lilacDeep` |
-| Decoration only | `sage` (ribbon stripes), `leaf`, `leafDeep`, `bulb` |
+| Decoration only | `sage` (ribbon stripes), `leaf`, `leafDeep`, `bulb`; `wood`, `woodLight`, `woodDeep` (the title's sign, in the benches' wood) |
 
 Each accent means one thing. A honey chip is about money or a goal, a honey row or option is the one picked, a mint one is good news, and a coral one is bad news or a task. A new screen shouldn't use honey for something that isn't money or a pick just because it looks nice.
 
 ## Shape
 
 - Radii: `SHAPE.sm` 12 (tags), `md` 20 (cards, rows), `lg` 32 (frames, the menu panel). Buttons and chips are pills.
-- No outlines on chrome. `SHAPE.outline` (3 px) is only for the few marks drawn as lines.
+- No outlines on chrome. `SHAPE.outline` (3 px) is only for the few marks drawn as lines. The logo is the one exception (see Decoration).
 - One shadow: offset 0, 6 in `night`, no blur. Alpha 0.18 inside menus, 0.3 for anything straight over the world, where the shadow is its only edge.
 - The stitch: 9 px dashes with 7 px gaps, 2.5 px wide, 14 px inside a frame's edge. A stitched plate repeats a middle strip one stitch long, so the dashes never stretch.
 - Tilt: ribbons -2°, sticker tags 4°.
@@ -58,7 +58,7 @@ Each accent means one thing. A honey chip is about money or a goal, a honey row 
 | `MenuSheet` | The pause, the perk pick and the title's New run, How to play and Settings: a paper panel on the right with the stitch, icon tabs along the top, the open tab's name between two rules, its body, and up to two pills in the bottom corners. Q and E switch tabs, Enter presses the right-hand pill and Esc goes back. With one tab there is no tab bar, as on the title, where each button opens the panel on one tab. The Settings and How to play tabs live in `src/view/menuTabs.ts`, shared by the title and the pause. |
 | `sheet()` | The panel under `MenuSheet`, for a screen that lays out its own. `placeRight()` gives its place and scale, which the title's buttons share so the panel opens where they stood. |
 | `card(role)` | `world` over the stall (HUD plates, the perk pick's night card): paper with the world's shadow. `card` and `well` inside a frame or the panel: a filled well. `inset` for anything inside those: paper again. |
-| `button()` | Every action: a pill with its icon in a round disc. `primary` (honey, plum disc) is the one thing to do next; `secondary` (plum, paper disc) for the rest. Over the 3D world, as on the title, the rest are `paper` instead, since plum sinks into the evening, and `world` gives them the world's shadow. `danger` and `soft` exist but are rare. A `ui_next` disc trails the label, and other icons lead. |
+| `button()` | Every action: a pill with its icon in a round disc. `primary` (honey, plum disc) is the one thing to do next; `secondary` (plum, paper disc) for the rest. Over the 3D world, as on the title, the rest are `paper` instead, since plum sinks into the evening, and `world` gives them the world's shadow. `danger` and `soft` exist but are rare. A `ui_next` disc trails the label, and other icons lead. A `note` hangs a honey-soft tab under the pill for what the button acts on, as Continue shows the saved night, so the two read as one control; the tab takes presses too. |
 | `iconButton()` | Rounded-square plum tiles: sound, pause, close. |
 | `row()` | A line in a list: an icon in a round well, an optional count, a label, and a value, an arrow or a key's cap at the end. The picked row is honey. Settings, play modes, the pause's actions, perks. |
 | `choice()` | Picking one of a few options: language, difficulty, text size. The picked one is honey with a tick. |
@@ -85,6 +85,8 @@ All of it comes from the stall, so the menus read as the same place as the game,
 - **Awning**: the tarp's coral and paper stripes with a scalloped edge.
 - **Garland**: a string of warm bulbs, like the ones over the deck.
 - **Sprigs**: banana leaves either side of the ribbon.
+- **Logo** (`logo()`, built on `lettering()`): the name as sticker lettering, paper "Angkringan" over a larger honey "Dash", with the kettle beside it as a sticker too. It is the one thing in the UI with a thick ink edge, a block of ink under it and letters that lean their own way, because it stands straight over the stall and has to read against whatever is behind it. Only the title and the language screen use it.
+- **Sign** (`sign()`): a board in the benches' wood on two cords, with the stall's name painted on it and its hours under that. It hangs under the logo on the title and sways a little. It takes no presses and has no pill shape, so nobody mistakes it for a menu button.
 
 The awning, garland and sprigs are only for frames, at most two pieces per frame. The awning and garland are for big moments (night intro, night report, run end), and sprigs only for celebrations (a night cleared, a run won). Kawung stays on cloth in the 3D world and is never used in the UI.
 

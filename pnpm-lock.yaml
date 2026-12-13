@@ -181,6 +181,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  phaser@4.2.1: a97872080bd97f0aca8b03a82aa8d7c55fcab630dc8647adcc5f92e640abf373
+
 importers:
 
   .:
@@ -190,7 +193,7 @@ importers:
         version: 2.1.0(postprocessing@6.39.6(three@0.187.0))(three@0.187.0)
       phaser:
         specifier: ^4.2.1
-        version: 4.2.1
+        version: 4.2.1(patch_hash=a97872080bd97f0aca8b03a82aa8d7c55fcab630dc8647adcc5f92e640abf373)
       postprocessing:
         specifier: ^6.39.6
         version: 6.39.6(three@0.187.0)
@@ -2357,7 +2360,7 @@ snapshots:
 
   pathe@2.0.3: {}
 
-  phaser@4.2.1:
+  phaser@4.2.1(patch_hash=a97872080bd97f0aca8b03a82aa8d7c55fcab630dc8647adcc5f92e640abf373):
     dependencies:
       eventemitter3: 5.0.4
 

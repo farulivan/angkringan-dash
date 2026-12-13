@@ -59,6 +59,10 @@ export const PAL = {
   leafDeep: 0x6ca47f,
   /** Warm bulbs of the garland. */
   bulb: 0xffe3a3,
+  /** The benches' wood, for the title's hanging sign: its face, its lit top edge, its underside. */
+  wood: 0x9a7663,
+  woodLight: 0xbe9774,
+  woodDeep: 0x7a6058,
 } as const;
 
 /** A palette colour as a CSS string, for text and canvas drawing. */
