@@ -136,19 +136,19 @@ const VARIANTS: Record<Variant, { face: number; text: string; disc: number; glyp
   plum: { face: PAL.plum, text: TXT.paper, disc: PAL.paper, glyph: PAL.plum },
   danger: { face: PAL.coralDeep, text: TXT.paper, disc: PAL.paper, glyph: PAL.coralDeep },
   soft: { face: PAL.paperDeep, text: TXT.ink, disc: PAL.paper, glyph: PAL.ink },
-  /** An idle option on a tan row, where a tan tile would vanish. */
+  /** An idle option on a tan row, where a tan tile would vanish, and the title's buttons over the evening stall. */
   paper: { face: PAL.paper, text: TXT.ink, disc: PAL.paperDeep, glyph: PAL.ink },
 };
 
 type Shape = 'pill' | 'tile';
 
-function buttonKey(scene: Phaser.Scene, v: Variant, shape: Shape, w: number, h: number, over: boolean) {
+function buttonKey(scene: Phaser.Scene, v: Variant, shape: Shape, w: number, h: number, over: boolean, world = false) {
   const pad = 2;
   const sy = 4;
   const r = shape === 'pill' ? h / 2 : Math.min(SHAPE.md, h / 2);
-  return bake(scene, `btn:${v}:${shape}:${w}x${h}:${over ? 'o' : 'u'}`, w + pad * 2, h + sy + pad * 2, (ctx) => {
+  return bake(scene, `btn:${v}:${shape}:${w}x${h}:${over ? 'o' : 'u'}${world ? ':w' : ''}`, w + pad * 2, h + sy + pad * 2, (ctx) => {
     const s = VARIANTS[v];
-    flatShadow(ctx, () => rr(ctx, pad, pad, w, h, r), SHAPE.shadowAlpha, PAL.night, 0, sy);
+    flatShadow(ctx, () => rr(ctx, pad, pad, w, h, r), world ? SHAPE.worldShadowAlpha : SHAPE.shadowAlpha, PAL.night, 0, sy);
     roundShape(ctx, pad, pad, w, h, r, over ? tintTo(s.face, 0.16) : s.face);
   });
 }
@@ -172,6 +172,8 @@ export interface ButtonOpts {
   swallow?: boolean;
   /** `pill` (actions, the default) or `tile` (a rounded square, for picking one of a few). */
   shape?: Shape;
+  /** Straight over the 3D world, with the world's stronger shadow (the title's buttons). */
+  world?: boolean;
 }
 
 export type Button = Phaser.GameObjects.Container & {
@@ -195,7 +197,7 @@ export function button(scene: Phaser.Scene, x: number, y: number, text: Text, on
   let variant: Variant = opts.variant ?? 'primary';
   const c = scene.add.container(x, y) as Button;
   const pad = 2;
-  const face = scene.add.image(0, 0, buttonKey(scene, variant, shape, w, h, false));
+  const face = scene.add.image(0, 0, buttonKey(scene, variant, shape, w, h, false, opts.world));
   face.setOrigin(0.5, (pad + h / 2) / (h + 4 + pad * 2));
   let enabled = true;
   let over = false;
@@ -257,7 +259,7 @@ export function button(scene: Phaser.Scene, x: number, y: number, text: Text, on
     }
   };
   const paint = () => {
-    face.setTexture(buttonKey(scene, variant, shape, w, h, over));
+    face.setTexture(buttonKey(scene, variant, shape, w, h, over, opts.world));
     t.setColor(VARIANTS[variant].text);
     paintIcon();
     layout();
@@ -698,11 +700,30 @@ export interface Sheet {
   destroy: () => void;
 }
 
+/** The gap kept between the menu panel and the screen's edges, at design size. */
+const SHEET_MARGIN = 18;
+
+/**
+ * Where something `w` by `h` at design size sits along the screen's right edge, and its scale:
+ * the menu panel's place, shared with the title's buttons so both stand in the same column.
+ * It is drawn as large as text needs on this screen (`textScale`), as far as the height and
+ * `share` of the width allow (by default 42%, or half on a squarer screen).
+ */
+export function placeRight(w: number, h: number, share?: number): { k: number; x: number; y: number } {
+  const v = visible();
+  const e = safe();
+  // On a squarer screen (a tablet) it may take half the width, since the stall needs less.
+  const room = share ?? ((v.right - v.left) / (v.bottom - v.top) < 1.6 ? 0.5 : 0.42);
+  const fitH = (e.bottom - e.top) / (h + SHEET_MARGIN * 2);
+  const fitW = Math.max(1, (room * (v.right - v.left)) / (w + SHEET_MARGIN));
+  const k = Math.min(textScale(), fitH, fitW);
+  return { k, x: e.right - (SHEET_MARGIN + w) * k, y: e.top + (e.bottom - e.top - h * k) / 2 };
+}
+
 /**
  * The menu panel: one paper card along the screen's right edge, with the frames' coral stitch as
  * its only sewn edge. Its content is laid out at design size, `w` by `h`, and the paper is exactly
- * that box. Both are drawn as large as text needs on this screen (`textScale`), as far as the
- * height and `share` of the width allow (by default 42%, or half on a squarer screen).
+ * that box. Both are placed and scaled by `placeRight`.
  */
 export function sheet(scene: Phaser.Scene, opts: { w: number; h?: number; share?: number; depth?: number }): Sheet {
   const w = opts.w;
@@ -732,18 +753,8 @@ export function sheet(scene: Phaser.Scene, opts: { w: number; h?: number; share?
       content.destroy();
     },
   };
-  /** The gap kept between the panel and the screen's edges, at design size. */
-  const margin = 18;
   const place = () => {
-    const v = visible();
-    const e = safe();
-    // On a squarer screen (a tablet) the panel may take half the width, since the stall needs less.
-    const share = opts.share ?? ((v.right - v.left) / (v.bottom - v.top) < 1.6 ? 0.5 : 0.42);
-    const fitH = (e.bottom - e.top) / (h + margin * 2);
-    const fitW = Math.max(1, (share * (v.right - v.left)) / (w + margin));
-    const k = Math.min(textScale(), fitH, fitW);
-    const x = e.right - (margin + w) * k;
-    const y = e.top + (e.bottom - e.top - h * k) / 2;
+    const { k, x, y } = placeRight(w, h, opts.share);
     content.setScale(k).setPosition(x, y);
     bg.setScale(k).setPosition(x, y);
     s.scale = k;
