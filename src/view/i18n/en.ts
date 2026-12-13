@@ -35,10 +35,9 @@ export const en = {
   },
 
   title: {
-    pitch: (n: number) => `${n} nights to make your name.`,
-    continueClassic: (night: number, total: number) => `Continue (Night ${night} of ${total})`,
-    continueTutorial: 'Continue the tutorial',
-    continueEndless: (night: number) => `Continue (Endless · night ${night})`,
+    play: 'Play',
+    continue: 'Continue',
+    back: 'Back',
     newRun: 'New run',
     open: 'Open the stall',
     howToPlay: 'How to play',
@@ -55,6 +54,7 @@ export const en = {
     classicDesc: (n: number) => `${n} nights that start gentle and slowly get busier. Retry a night as often as you like.`,
     endless: 'Endless',
     endlessDesc: 'Nights keep getting busier. One failed night ends the run.',
+    replaces: 'Starting a new run replaces the one you saved.',
     difficulty: 'Difficulty',
     start: 'Start',
   },

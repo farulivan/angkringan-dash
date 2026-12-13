@@ -66,8 +66,10 @@ export class Diorama {
   /**
    * `view` is the camera, the game's own unless given. A view of its own is composed for a 16:9
    * screen; `frame` says how other screens show it, or else they show it at design size.
+   * `diners` names the tables where guests eat (all three by default), so a screen can keep the
+   * one under its buttons empty.
    */
-  constructor(scene: Phaser.Scene, opts: { view?: IsoView; frame?: (s: Screen) => Zoom; drift?: boolean } = {}) {
+  constructor(scene: Phaser.Scene, opts: { view?: IsoView; frame?: (s: Screen) => Zoom; drift?: boolean; diners?: number[] } = {}) {
     this.view = opts.view ?? GAME_VIEW;
     this.drift = opts.drift ?? true;
     this.world = new World3D(scene.game, { name: t().brand.stall, open: TABLE_DEFS.map((d) => d.id) });
@@ -77,6 +79,7 @@ export class Diorama {
 
     // Guests at their tables, eating.
     for (const d of DINERS) {
+      if (opts.diners && !opts.diners.includes(d.table)) continue;
       const ss = seats(d.table);
       d.guests.forEach(([animal, outfit], i) => {
         const a = this.world.addGuest(animal, outfit, ss[i].x, ss[i].y);

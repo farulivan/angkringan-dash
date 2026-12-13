@@ -30,10 +30,9 @@ export const id: Strings = {
   },
 
   title: {
-    pitch: (n) => `${n} malam untuk membuat angkringanmu terkenal.`,
-    continueClassic: (night, total) => `Lanjutkan (Malam ${night} dari ${total})`,
-    continueTutorial: 'Lanjutkan tutorial',
-    continueEndless: (night) => `Lanjutkan (Tanpa Batas · malam ${night})`,
+    play: 'Main',
+    continue: 'Lanjutkan',
+    back: 'Kembali',
     newRun: 'Permainan baru',
     open: 'Buka angkringan',
     howToPlay: 'Cara bermain',
@@ -50,6 +49,7 @@ export const id: Strings = {
     classicDesc: (n) => `${n} malam yang dimulai santai, lalu pelan-pelan makin ramai. Malam yang gagal boleh diulang berkali-kali.`,
     endless: 'Tanpa Batas',
     endlessDesc: 'Setiap malam makin ramai. Gagal satu malam saja, permainan berakhir.',
+    replaces: 'Permainan baru akan menggantikan permainan yang tersimpan.',
     difficulty: 'Tingkat kesulitan',
     start: 'Mulai',
   },
