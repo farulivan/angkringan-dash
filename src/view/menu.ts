@@ -4,10 +4,10 @@ import { button, sectionHead, sheet, tabs, type Button, type Sheet, type Tabs, t
 import { bindLang, type Text } from './i18n';
 
 /**
- * The tabbed menu the title and the pause share: a paper panel on the right with icon tabs along
- * the top, the open tab's name between two rules, its body, and up to two pills in the bottom
- * corners (back on the left, the main action on the right). Q and E switch tabs, Enter presses the
- * main pill and Esc goes back.
+ * The tabbed menu the title, the pause and the perk pick share: a paper panel on the right with
+ * icon tabs along the top (none when there's one tab), the open tab's name between two rules, its
+ * body, and up to two pills in the bottom corners (back on the left, the main action on the right).
+ * Q and E switch tabs, Enter presses the main pill and Esc goes back.
  */
 
 /** The panel's content width at design size, and the room kept clear inside its edges. */
@@ -56,18 +56,22 @@ export interface MenuOpts {
   depth?: number;
   /** The most of the screen's width the panel may take (see `sheet`). */
   share?: number;
+  /** The main pill, bottom right, on every tab that doesn't put its own there (the pause's Resume). */
+  main?: MenuPill;
+  /** The body's height, for a panel that holds less than the title's tabs (`BODY_H`). */
+  bodyH?: number;
 }
 
 /** The corner pills: their size, and how far their bottom edge sits inside the panel's. */
 const PILL = { h: 76, w: 300, inset: 36 };
 /** The tab's name: how far under the tabs it sits, and the gap from it to the body. */
 const HEAD = { y: 24, gap: 40 };
-/** The tab body's height, the same on every tab, so switching tabs doesn't move the pills. */
+/** The tab body's usual height, the same on every tab, so switching tabs doesn't move the pills. */
 const BODY_H = 550;
 
 export class MenuSheet {
   readonly sheet: Sheet;
-  private tabsBar: Tabs<string>;
+  private tabsBar?: Tabs<string>;
   private body?: Phaser.GameObjects.Container;
   private pillL?: Button;
   private pillR?: Button;
@@ -83,15 +87,19 @@ export class MenuSheet {
     // The header first, so the panel is exactly as tall as what it holds.
     const head = scene.add.container(0, 0);
     const headerEnd = opts.header ? opts.header(head, MENU.w) : 0;
+    // With one tab there's nothing to switch to, so the bar is left out and the name moves up.
+    const single = opts.tabs.length === 1;
     const tabsY = headerEnd + (opts.header ? 54 : 80);
-    this.top = tabsY + 42 + 26;
-    this.pillY = this.top + HEAD.y + HEAD.gap + BODY_H + 16 + PILL.h / 2;
+    this.top = single ? headerEnd + 16 : tabsY + 42 + 26;
+    this.pillY = this.top + HEAD.y + HEAD.gap + (opts.bodyH ?? BODY_H) + 16 + PILL.h / 2;
     this.sheet = sheet(scene, { w: MENU.w, h: this.pillY + PILL.h / 2 + PILL.inset, depth, share: opts.share });
     const c = this.sheet.content;
     c.add(head);
     this.current = opts.start ?? opts.tabs[0].id;
-    this.tabsBar = tabs(scene, MENU.w / 2, tabsY, opts.tabs.map((t) => ({ id: t.id, icon: t.icon })), this.current, (id) => this.open(id));
-    c.add(this.tabsBar);
+    if (!single) {
+      this.tabsBar = tabs(scene, MENU.w / 2, tabsY, opts.tabs.map((t) => ({ id: t.id, icon: t.icon })), this.current, (id) => this.open(id));
+      c.add(this.tabsBar);
+    }
     this.build();
     // Every label re-lays itself when the language changes, so the open tab is laid out again.
     let first = true;
@@ -120,12 +128,21 @@ export class MenuSheet {
   open(id: string) {
     if (!this.opts.tabs.some((t) => t.id === id)) return;
     this.current = id;
-    this.tabsBar.select(id);
+    this.tabsBar?.select(id);
     this.build();
   }
 
   destroy() {
     this.sheet.destroy();
+  }
+
+  /** A pill in a bottom corner: left (-1) is secondary by default, right (1) primary. */
+  private pill(p: MenuPill, side: -1 | 1) {
+    const w = p.w ?? PILL.w;
+    const x = side < 0 ? MENU.pad + w / 2 : MENU.w - MENU.pad - w / 2;
+    const btn = button(this.scene, x, this.pillY, p.text, p.onClick, { w, h: PILL.h, icon: p.icon, variant: p.variant ?? (side > 0 ? 'primary' : 'secondary') });
+    this.sheet.content.add(btn);
+    return btn;
   }
 
   private build() {
@@ -153,19 +170,13 @@ export class MenuSheet {
       pills: (left, right) => {
         this.pillL?.destroy();
         this.pillR?.destroy();
-        const mk = (p: MenuPill, side: -1 | 1) => {
-          const w = p.w ?? PILL.w;
-          const x = side < 0 ? MENU.pad + w / 2 : MENU.w - MENU.pad - w / 2;
-          const btn = button(scene, x, pillY, p.text, p.onClick, { w, h: PILL.h, icon: p.icon, variant: p.variant ?? (side > 0 ? 'primary' : 'secondary') });
-          c.add(btn);
-          return btn;
-        };
-        this.pillL = left ? mk(left, -1) : undefined;
-        this.pillR = right ? mk(right, 1) : undefined;
+        this.pillL = left ? this.pill(left, -1) : undefined;
+        this.pillR = right ? this.pill(right, 1) : undefined;
       },
       rebuild: () => this.build(),
     };
     tab.build(b);
+    if (!this.pillR && this.opts.main) this.pillR = this.pill(this.opts.main, 1);
     body.setAlpha(0).setY(10);
     scene.tweens.add({ targets: body, alpha: 1, y: 0, duration: 180, ease: 'Quad.easeOut' });
   }

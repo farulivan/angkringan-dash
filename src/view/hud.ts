@@ -136,6 +136,11 @@ export class Hud {
     this.scene.tweens.add({ targets: [this.left, this.right], alpha: 1, duration: 300 });
   }
 
+  /** Fade the right plate out from under a menu panel on that side, or back in. */
+  fadeRight(out: boolean) {
+    this.scene.tweens.add({ targets: this.right, alpha: out ? 0 : 1, duration: 200 });
+  }
+
   update(sim: ShiftSim, dt: number) {
     const target = sim.coins;
     this.shown += (target - this.shown) * Math.min(1, dt * 8);

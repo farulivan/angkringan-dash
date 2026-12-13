@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
  */
 
 const SOURCES = import.meta.glob('../src/view/**/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-const CHECKED = /^\.\.\/src\/view\/(scenes\/[^/]+|hud|menu|overlays|fx|report|road|review)\.ts$/;
+const CHECKED = /^\.\.\/src\/view\/(scenes\/[^/]+|hud|menu|menuTabs|fx|report|road|review)\.ts$/;
 const FILES = Object.keys(SOURCES)
   .filter((f) => CHECKED.test(f))
   .map((f) => f.replace('../src/view/', ''));

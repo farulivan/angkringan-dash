@@ -809,14 +809,14 @@ export type Chip = Phaser.GameObjects.Container & { chipW: number; chipH: number
 
 /**
  * A small pill: an event, a stat, a tag. Its tone says what it means (honey money, mint good,
- * coral bad, lilac neutral). `outline` for chips that sit straight over the world: they get the
- * world's stronger shadow, since the kit draws no outlines.
+ * coral bad, lilac neutral). `world` for chips that sit straight over the 3D world: they get its
+ * stronger shadow, since the kit draws no outlines.
  */
-export function chip(scene: Phaser.Scene, x: number, y: number, text: Text, opts: { icon?: string; tone?: ChipTone; size?: number; outline?: boolean; weight?: '500' | '600' | '700' } = {}): Chip {
+export function chip(scene: Phaser.Scene, x: number, y: number, text: Text, opts: { icon?: string; tone?: ChipTone; size?: number; world?: boolean; weight?: '500' | '600' | '700' } = {}): Chip {
   const c = scene.add.container(x, y) as Chip;
   const size = Math.max(TYPE.min, opts.size ?? 22);
   const h = Math.round(size * 1.75);
-  const shadow = opts.outline ? SHAPE.worldShadowAlpha : undefined;
+  const shadow = opts.world ? SHAPE.worldShadowAlpha : undefined;
   const bgs = new Map<ChipTone, Plate>();
   const bgFor = (tone: ChipTone) => {
     let p = bgs.get(tone);

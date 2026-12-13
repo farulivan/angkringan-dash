@@ -5,7 +5,7 @@ import { ribbon } from '../deco';
 import { Run, type RunMode } from '../../sim/run';
 import { CLASSIC_NIGHTS, type Difficulty } from '../../sim/content';
 import { loadBest, loadRun, savedRunSummary, seen } from '../save';
-import { howToTab, settingsTab } from '../overlays';
+import { howToTab, settingsTab } from '../menuTabs';
 import { MENU, MenuSheet, type MenuTab } from '../menu';
 import { music } from '../music';
 import { num, t } from '../i18n';
@@ -104,7 +104,7 @@ export class TitleScene extends Phaser.Scene {
       alpha: { start: 0.45, end: 0 },
       frequency: 260,
     });
-    const tagline = chip(this, cx, y + 106, () => t().brand.tagline, overWorld ? { tone: 'paper', size: 22, outline: true } : { tone: 'deep', size: 22 });
+    const tagline = chip(this, cx, y + 106, () => t().brand.tagline, overWorld ? { tone: 'paper', size: 22, world: true } : { tone: 'deep', size: 22 });
     // Steam first, so it curls up behind the kettle.
     c.add([steam, kettle, ...words, tagline]);
     return y + 106 + tagline.chipH / 2;
