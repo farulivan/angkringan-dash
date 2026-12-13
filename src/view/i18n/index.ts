@@ -52,7 +52,9 @@ onSettingsChange(() => {
   if (next === current) return;
   current = next;
   document.documentElement.lang = next;
-  for (const l of [...listeners]) l();
+  // A listener can rebuild part of the screen and destroy other labels on the way, so one removed
+  // during the walk is skipped.
+  for (const l of [...listeners]) if (listeners.has(l)) l();
 });
 
 /** Run `apply` now and again after every language switch, for as long as `owner` exists. */

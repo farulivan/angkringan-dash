@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
-import { DEPTH, W, label, title } from './theme';
-import { Meter, card, chip, fitImage, iconButton, tipCard, type Chip, type TipCard } from './ui';
+import { DEPTH, PAL, W, label, title } from './theme';
+import { Meter, card, chip, fitImage, iconButton, plate, tipCard, type Chip, type TipCard } from './ui';
 import { settings, updateSettings } from './settings';
 import { bindLang, num, resolve, t, type Text } from './i18n';
 import { TRAITS, type Trait } from '../sim/content';
@@ -27,6 +27,8 @@ const TOP = PLATE.y - PLATE.h / 2;
 const ROW1 = TOP + PAD.y + BTN.r;
 const ROW2 = TOP + PLATE.h - PAD.y - 35 / 2;
 const BAR = { x: 250, y: ROW1, w: 240, h: 20 };
+/** The honey pill the coins sit in: money is honey, as on the goal meter. */
+const POCKET = { w: 194, h: 42 };
 
 export class Hud {
   readonly coinIcon: Phaser.GameObjects.Image;
@@ -62,8 +64,9 @@ export class Hud {
     // Left: the money plate. Children draw in the order they're added.
     this.left = scene.add.container(0, 0).setDepth(d);
     this.left.add(card(scene, PLATE.left, PLATE.y, PLATE.w, PLATE.h, 'world'));
+    this.left.add(plate(scene, L - 4 + POCKET.w / 2, ROW1, POCKET.w, POCKET.h, { face: PAL.honeySoft, r: POCKET.h / 2 }));
     this.coinIcon = fitImage(scene.add.image(L + 17, ROW1, 'coin'), 34);
-    this.coinsText = title(scene, L + 44, ROW1, '0', 34, { align: 'left' });
+    this.coinsText = title(scene, L + 44, ROW1 - 1, '0', 36, { align: 'left' });
     this.meter = new Meter(scene, BAR.x + BAR.w / 2, BAR.y, BAR.w, BAR.h);
     this.left.add([this.coinIcon, this.coinsText, this.meter.container]);
     this.thresholds.forEach((th, i) => {
@@ -71,7 +74,7 @@ export class Hud {
       this.stars.push(fitImage(scene.add.image(x, BAR.y, 'star_empty'), i === 2 ? 32 : 28));
     });
     this.left.add(this.stars);
-    this.streak = chip(scene, 0, ROW2, () => t().hud.tipStreak, { tone: 'well', size: 20, icon: 'flame' });
+    this.streak = chip(scene, 0, ROW2, () => t().hud.tipStreak, { tone: 'deep', size: 20, icon: 'flame' });
     this.streakIcon = this.streak.list.find((o) => o instanceof Phaser.GameObjects.Image) as Phaser.GameObjects.Image;
     this.next = chip(scene, 0, ROW2, '', { tone: 'honey', size: 20, icon: 'star' });
     this.left.add([this.streak, this.next]);
@@ -82,7 +85,7 @@ export class Hud {
     this.right.add(card(scene, PLATE.right, PLATE.y, PLATE.w, PLATE.h, 'world'));
     const nightLabel = title(scene, R, ROW1, '', 28, { align: 'left' });
     const ev = chip(scene, 0, ROW2, () => t().event[run.modifier.id].name, { tone: 'lilac', size: 20, icon: run.modifier.icon });
-    this.guests = chip(scene, 0, ROW2, '', { tone: 'well', size: 20, icon: 'ui_guests' });
+    this.guests = chip(scene, 0, ROW2, '', { tone: 'deep', size: 20, icon: 'ui_guests' });
     this.right.add([nightLabel, ev, this.guests]);
     const placeRow = () => {
       ev.x = R + ev.chipW / 2;
