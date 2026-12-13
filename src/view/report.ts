@@ -108,8 +108,10 @@ export function showReport(scene: Phaser.Scene, o: ReportOpts): Phaser.GameObjec
     bx += widths[i] + 24;
   });
 
-  root.setAlpha(0).setY(30);
-  scene.tweens.add({ targets: root, alpha: 1, y: 0, duration: 380, ease: 'Back.easeOut' });
+  // Slide up into the place fitPanel gave it, which on a short screen isn't y = 0.
+  const fitY = root.y;
+  root.setAlpha(0).setY(fitY + 30);
+  scene.tweens.add({ targets: root, alpha: 1, y: fitY, duration: 380, ease: 'Back.easeOut' });
   return root;
 }
 

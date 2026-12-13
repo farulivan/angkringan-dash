@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { PAL, SHAPE, TXT, css, label } from './theme';
+import { PAL, TXT, css, label } from './theme';
 import { bake } from './paint';
 import { Bubble, fitImage, iconWell } from './ui';
 import { t } from './i18n';
@@ -94,13 +94,19 @@ export class NightRoad {
         const r = s === 'tonight' || s === 'failed' ? BULB_R + 3 : BULB_R;
         ctx.fillStyle = css(PAL.plumDeep);
         ctx.fillRect(ox + bx - 5, wy - 3, 10, 7);
+        // A flat bulb, no outline like the rest of the kit; a lit one catches a glint of light.
         ctx.beginPath();
         ctx.arc(ox + bx, wy + 4 + r, r, 0, Math.PI * 2);
-        ctx.fillStyle = css(s === 'lit' || s === 'tonight' ? PAL.honey : s === 'failed' ? PAL.coral : PAL.keyline);
+        ctx.fillStyle = css(s === 'lit' || s === 'tonight' ? PAL.honey : s === 'failed' ? PAL.coral : PAL.tan);
         ctx.fill();
-        ctx.lineWidth = s === 'dark' ? 2 : SHAPE.outline;
-        ctx.strokeStyle = css(s === 'dark' ? PAL.inkFaint : PAL.ink);
-        ctx.stroke();
+        if (s !== 'dark') {
+          ctx.beginPath();
+          ctx.ellipse(ox + bx - r * 0.38, wy + 4 + r * 0.62, r * 0.26, r * 0.18, -0.6, 0, Math.PI * 2);
+          ctx.fillStyle = css(PAL.paper);
+          ctx.globalAlpha = 0.75;
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
       });
     });
     c.add(scene.add.image(0, top + WIRE_Y - 10, key).setOrigin(0.5, 0));
@@ -137,9 +143,9 @@ export class NightRoad {
       c.add(string);
       unlocks.forEach((u, k) => {
         const tx = bx - total / 2 + d / 2 + k * (d + gap);
+        // Tomorrow's unlocks stand out by size and a honey fill, as a pick does.
         const well = iconWell(scene, tx, ty, u.icon, d, { face: big ? PAL.honeySoft : PAL.paper, fill: 0.74 });
-        const ring = scene.add.image(tx, ty, ringOutline(scene, d, big ? PAL.honey : PAL.keyline));
-        c.add([ring, well]);
+        c.add(well);
         well.setSize(d, d).setInteractive({ useHandCursor: false });
         well.on('pointerover', () => this.showTip(c.x + tx, c.y + ty - d / 2 - 8, t().road.tag(n, unlocks.map((x) => x.text))));
         well.on('pointerout', () => this.tip.container.setVisible(false));
@@ -176,17 +182,6 @@ function ringKey(scene: Phaser.Scene, color: number) {
     ctx.arc(32, 32, 28, 0, Math.PI * 2);
     ctx.lineWidth = 5;
     ctx.strokeStyle = css(color);
-    ctx.stroke();
-  });
-}
-
-/** The thin rim round an unlock tag's well. */
-function ringOutline(scene: Phaser.Scene, d: number, color: number) {
-  return bake(scene, `road:tag:${d}:${color}`, d + 6, d + 6, (ctx) => {
-    ctx.beginPath();
-    ctx.arc(d / 2 + 3, d / 2 + 3, d / 2 + 1, 0, Math.PI * 2);
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = css(color === PAL.keyline ? PAL.ink : color);
     ctx.stroke();
   });
 }

@@ -26,17 +26,17 @@ export const PAL = {
   well: 0xf5ebdd,
   /** Rows, tabs and wells on a paper sheet: a warm tan a step deeper than `well`. */
   paperDeep: 0xf2e0c4,
-  /** Inner keylines, dividers and the stitches on paper. */
+  /** Inner keylines and dividers. */
   keyline: 0xe3d3bf,
   /** Idle tabs and count tags: the deepest of the paper tans, under a paper glyph. */
   tan: 0xc9a98b,
-  /** The dashed stitch round a frame or a card over the world, like the stall's coral cloth. */
+  /** The dashed stitch round a frame or the menu panel, like the stall's coral cloth. */
   stitch: 0xeeb2a8,
-  /** Text and the outline round anything that sits over the 3D world. */
+  /** Text, the outlines of icon art, and the few marks drawn as lines (the road's wire). */
   ink: 0x4a3b5c,
   inkSoft: 0x7d6d90,
   inkFaint: 0xa497b3,
-  /** Frames, dark buttons, HUD icon buttons. */
+  /** Secondary pills, the open tab, HUD icon buttons. */
   plum: 0x5f4e7a,
   plumDeep: 0x3e3152,
   /** Dimmers and the one flat shadow, always with alpha. */
@@ -91,8 +91,9 @@ export const FLOAT = {
 
 /**
  * Shapes: three radii and one flat shadow. Chrome has no outlines: layers read by their colour
- * and the shadow, and a dashed stitch inside the edge finishes a card. `outline` is only for the
- * few marks drawn as lines (rings, wires).
+ * and the shadow. The one sewn edge is a dashed stitch inside the outermost large surface of a
+ * screen (a frame, the menu panel), and nothing small or inside it gets another. `outline` is only
+ * for the few marks drawn as lines (rings, wires).
  */
 export const SHAPE = {
   sm: 12,

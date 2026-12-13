@@ -83,7 +83,7 @@ export function flatShadow(ctx: Ctx, path: () => void, alpha = SHAPE.shadowAlpha
 }
 
 /** One period of the stitch: a dash and its gap. */
-export const STITCH_PERIOD = SHAPE.stitch.dash + SHAPE.stitch.gap;
+const STITCH_PERIOD = SHAPE.stitch.dash + SHAPE.stitch.gap;
 
 /**
  * A rounded plate that stretches to any size: a nine-slice of one small baked texture. Cards,
