@@ -104,7 +104,6 @@ export const en = {
 
   world: {
     closed: 'Closed',
-    opensNight: (n: number) => `Opens night ${n}`,
     seatHere: (n: number) => `Seat here · ${n} ${plural(n, 'seat', 'seats')}`,
   },
 
@@ -222,11 +221,13 @@ export const en = {
     hands: 'Rabbit can only carry so much. Drop dishes at the wash station or serve what you hold.',
     streak: 'Prompt service builds your tip streak. Serve guests while their bubble ring is still gold!',
     chain: 'Tip: click several things in a row and Rabbit does them in order. Click a number to cancel it.',
+    walkedBy: 'The line was full, so that group turned back. Seat guests sooner, or pick a New Table before the next night.',
   },
 
   float: {
     goalReached: 'Goal reached!',
     stormedOff: 'Stormed off!',
+    lineFull: 'Line full!',
     cheeredUp: (bonus: number) => `Cheered up! +${bonus}`,
     handsFull: 'Hands full!',
     tooManyTasks: 'Too many tasks!',
@@ -288,7 +289,6 @@ export const en = {
     nextNight: 'Next night',
     newDish: (names: string[]) => `new on the menu: ${names.join(', ')}`,
     newGuests: (names: string[]) => `new guests: ${names.join(', ')}`,
-    newTable: 'another table opens',
     yourPerks: 'Your perks',
     owned: (n: number, max: number) => `You have ${n} of ${max}`,
     fresh: 'New!',
@@ -340,21 +340,23 @@ export const en = {
   },
 
   perk: {
+    table: { name: 'New Table', desc: 'One more table and its benches, so one more group can sit down straight away.' },
     sandals: { name: 'Bouncy Sandals', desc: 'Rabbit walks 20% faster.' },
     tray: { name: 'Bamboo Tray', desc: 'Carry one more plate.' },
     burner: { name: 'Extra Grill', desc: 'Panda cooks one more dish at a time.' },
-    fan: { name: 'Bamboo Fan', desc: 'Fanned charcoal burns hotter, so dishes cook 20% faster.' },
+    fan: { name: 'Electric Fan', desc: 'A little fan keeps the charcoal roaring, so dishes cook 25% faster.' },
     radio: { name: 'Old Radio', desc: 'Old songs on the radio keep every guest patient 15% longer.' },
     tipjar: { name: 'Tip Jar', desc: 'Tips are worth 30% more.' },
     tea: { name: 'Teh Nasgitel', desc: 'Hot, sweet and strong. Grumpy guests bother the tables around them half as much.' },
     busker: { name: 'Street Musician', desc: 'Sunny guests spread twice the cheer.' },
     stools: { name: 'Queue Stools', desc: 'Guests waiting in line lose patience 40% slower.' },
-    peanuts: { name: 'Free Boiled Peanuts', desc: 'Guests waiting for their food lose patience 30% slower.' },
-    bell: { name: 'Service Bell', desc: 'Taking an order or serving food restores an extra half heart.' },
+    peanuts: { name: 'Free Boiled Peanuts', desc: 'Guests waiting for their food lose patience 35% slower.' },
+    bell: { name: 'Service Bell', desc: 'Taking an order or serving food restores an extra three quarters of a heart.' },
     cat: {
       name: 'Stall Cat',
       desc: "Everyone loves the stall's cat. Guests count as promptly served for 50% longer, and your streak can climb 4 steps higher.",
     },
+    lights: { name: 'String Lights', desc: 'Strings of warm bulbs over the tables. A bright stall draws more cheerful guests.' },
   },
 
   event: {

@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 import * as THREE from 'three';
-import { ShiftSim, FIXED_DT, type Group, type GroupState, type SimEvent, type Target } from '../../sim/shift';
+import { ShiftSim, FIXED_DT, type Group, type GroupState, type Member, type SimEvent, type Target } from '../../sim/shift';
 import type { Run } from '../../sim/run';
-import { DISHES, NIGHTS, TRAITS, TUNING, nightDef, type DishId, type Mood, type Trait } from '../../sim/content';
+import { DISHES, TRAITS, TUNING, nightDef, type DishId, type Mood, type Trait } from '../../sim/content';
 import {
   KITCHEN_SPOT,
   LINE_MOUTH,
@@ -19,6 +19,7 @@ import {
   seats,
   tableExit,
   tableSpot,
+  turnBack,
   type Vec,
 } from '../../sim/layout';
 import { HEIGHT, World3D, groundAt, type Actor, type TableHandle } from '../../view3d/world';
@@ -306,7 +307,6 @@ export class ShiftScene extends Phaser.Scene {
   // ---------------------------------------------------------------------------
 
   private buildTables() {
-    const night = this.run.night;
     for (const def of TABLE_DEFS) {
       const handle = this.world.tables[def.id];
       const open = handle.open;
@@ -315,9 +315,8 @@ export class ShiftScene extends Phaser.Scene {
       if (!open && !this.run.isTutorial) {
         note = label(this, 0, 0, '', 20, { color: FLOAT.paper, weight: '600', stroke: TXT.ink, strokeW: 5 }).setDepth(DEPTH.groupUi - 10).setAlpha(0.92);
         this.pin(note, () => this.sp(def.x, def.y, 122), true);
-        const opensAt = NIGHTS.findIndex((n, i) => i > 0 && n.tables.includes(def.id));
         const n = note;
-        bindLang(n, () => n.setText(opensAt > night ? t().world.opensNight(opensAt) : t().world.closed));
+        bindLang(n, () => n.setText(t().world.closed));
       }
       const check = this.add.image(0, 0, 'ui_check').setDepth(DEPTH.groupUi - 5).setVisible(false).setTint(PAL.mintDeep);
       fitImage(check, 46);
@@ -808,6 +807,9 @@ export class ShiftScene extends Phaser.Scene {
         sfx(this, 'wash');
         this.washBubbles.explode(22);
         break;
+      case 'walkedBy':
+        this.turnBack(e.members);
+        break;
       case 'stormedOff': {
         sfx(this, 'storm');
         this.log.storms.push(this.sim.t);
@@ -1170,6 +1172,35 @@ export class ShiftScene extends Phaser.Scene {
         v.bubble.setVisible(false);
         v.bubbleIcon.setAlpha(1);
     }
+  }
+
+  /**
+   * A group that came by while the line was full. The sim has already sent them on, so they're
+   * only actors: they walk up behind the line, wait there until the whole group has seen it's
+   * full, and walk back the way they came.
+   */
+  private turnBack(members: Member[]) {
+    const size = members.length;
+    const actors = members.map((m, i) => {
+      const from = arrival(i, size);
+      const a = this.world.addGuest(m.animal, m.outfit, from.x, from.y);
+      a.rest = QUEUE_FACE;
+      return a;
+    });
+    let waiting = size;
+    const looked = () => {
+      if (--waiting > 0) return;
+      const lead = actors[size - 1];
+      const p = this.sp(lead.x, lead.y, groundAt(lead.x, lead.y) + lead.lift + GROUP_UI.queue);
+      this.fx.emote(p.x + 24, p.y, 'emote_sweat', 40);
+      // On a laptop the back of the line is at the frame's left edge, so the words stay inside it.
+      this.fx.floatText(Math.max(p.x, visible().left + 110), p.y - 30, t().float.lineFull, FLOAT.paper, 30);
+      this.hints.show('walkedBy', () => t().hints.walkedBy, 9000);
+      this.time.delayedCall(700, () => {
+        actors.forEach((a, i) => a.walk(turnBack(i, size).away, WALK.leave, () => this.world.removeActor(a)));
+      });
+    };
+    actors.forEach((a, i) => a.walk([turnBack(i, size).look], WALK.arrive, looked));
   }
 
   /**

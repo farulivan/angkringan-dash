@@ -9,9 +9,9 @@ A cozy time-management game set at an angkringan, the Javanese street stall that
 - **Moods spread.** Sunny guests calm the tables next to them. Grumpy guests make their neighbors lose patience faster. Seat a grumpy group beside a sunny one and they cheer up for bonus coins. If a group storms off, the tables around them get upset too. Where you seat people is a small puzzle.
 - **Prompt service pays.** Take an order, serve a plate or collect a bill while the gold ring around the guest's bubble is still running, and your tip streak climbs (up to ×1.6 on tips, ×2 with the Stall Cat perk). Keep someone waiting and it resets. Quiet spells don't count against you.
 - **Guests with personalities.** *In a Hurry* guests are impatient but tip big. *Chatty* guests are patient but tie up a table. A *Celebrity* spreads double cheer and tips double, and the *Food Critic* is very impatient but pays triple.
-- **Roguelite nights.** Pick one of three perks after each night (12 perks, some stack). From night 3 every night rolls an event, with the harder ones held back until later in a run: Drizzle, Full Moon, Damp Charcoal, New Year's Eve, Star Sighting, Rush Hour, Tour Bus, Food Critic, or a calm Clear Skies.
+- **Roguelite nights.** Pick one of three perks after each night (14 perks, some stack). The stall opens with two tables, and New Table is one of the three until all six are built. A group that finds the line full turns back, so a stall short of seats turns people away. From night 3 every night rolls an event, with the harder ones held back until later in a run: Drizzle, Full Moon, Damp Charcoal, New Year's Eve, Star Sighting, Rush Hour, Tour Bus, Food Critic, or a calm Clear Skies.
 - **Stars.** One star clears a night, three stars takes real skill.
-- **A long, gentle climb.** A classic run is 15 nights, after a short tutorial that new players get first. The early nights are small and forgiving, and each night adds a little: another table, a new dish, grumpy guests, then guests with a personality. You can retry a night as often as you like. Endless starts at night 1 and keeps getting busier until you fail a night. Both come in Relaxed and Normal.
+- **A long, gentle climb.** A classic run is 15 nights, after a short tutorial that new players get first. The early nights are small and forgiving, and each night adds a little: more guests, a new dish, grumpy guests, then guests with a personality. You can retry a night as often as you like. Endless starts at night 1 and keeps getting busier until you fail a night. Both come in Relaxed and Normal.
 - **Phones, tablets and laptops.** The stall fills the screen whatever its shape, and the camera comes as close as the screen allows. Text, the HUD, menus and the marks over guests and tables grow until they read comfortably, and the Text size setting goes larger still, for a TV across the room. On a phone the pause and sound buttons are easier to hit. Added to the home screen, it opens without the browser's bars, and on Android fullscreen and sideways.
 - **Two languages.** The game asks for English or Bahasa Indonesia on first launch, and Settings switches between them at any time, even mid-night. Food that loses its meaning in English keeps its Indonesian name in both (Nasi Kucing, Kopi Joss, Teh Nasgitel).
 - **Quality of life.** A tutorial that walks you through every step, a tooltip that says what a click will do, a task queue you can cancel by clicking its number, auto-pause when the window loses focus, a run that saves at the start and end of every night, and settings for language, text size, music, sound, screen shake and hints.
@@ -130,7 +130,7 @@ src/
 tests/shift.test.ts    Rules tests and the bot balance report.
 tests/iso-ux.test.ts   Layout checks for the diagonal camera: each screen's framing, click sizes, HUD clearance and overlapping marks, from phones to TVs.
 tests/ui-consistency.test.ts  Screens take every colour and font from the UI kit.
-tests/routes.test.ts   Guests walk in, out of line and away from their tables round the furniture, the decor and each other.
+tests/routes.test.ts   Guests walk in, out of line, back from a full line and away from their tables round the furniture, the decor and each other.
 ```
 
 The simulation runs at a fixed 60 Hz step and never touches Phaser. The view reads its state each frame and turns its events into sound and effects. That split is what makes the bot balance test possible.
@@ -157,9 +157,9 @@ The music is generated live in `src/view/music.ts`: a lo-fi loop in D major pent
 
 ## Balance
 
-`pnpm balance` prints, for the tutorial, every classic night and three endless nights past them, a fast bot (0.45 s reaction) and a slow one (1 s) over 30 seeds each: coin percentiles, win rate, star spread, guests lost and the income split between food, tips, streak and cheer. The bot takes a perk after every night, like a player would.
+`pnpm balance` plays 30 classic runs from night 1 to the end with a fast bot (0.45 s reaction) and a slow one (1 s). Each run goes the way a player's would: tonight's event, the three perks the run offers after each night, and one the bot picks. It builds a table when guests waited long in line or left angry the night before, and otherwise takes the most useful perk on offer, by a fixed ranking. For every night the report prints coin percentiles, win rate, star spread, guests lost, groups that turned back from a full line, how long groups waited in line, how many tables the stall had and how long the night ran. Then it prints the night a run's stars reach each decoration's threshold, and wins by night for a bot that builds every table first and one that never builds any.
 
-The goals are tuned so the slow bot clears the tutorial and nights 1 to 3 every time, then a little less often each night, down to about two times in three over the last five nights. Three stars sits around the fast bot's 80th percentile. Re-run the report after changing anything in `content.ts` or `layout.ts`.
+The goals are tuned so the slow bot clears the tutorial and nights 1 to 3 every time, then a little less often each night, down to about two times in three over the last five nights. Three stars sits around the fast bot's 80th percentile. Building every table first wins about as often as the balanced pick, and a stall that never builds a table fails most nights from night 9. Re-run the report after changing anything in `content.ts` or `layout.ts`.
 
 ## Saved data
 

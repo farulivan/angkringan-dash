@@ -1,10 +1,12 @@
 import { Rng, randomSeed } from './rng';
 import {
   BASE_STATS,
+  BASE_TABLES,
   CLASSIC_NIGHTS,
   DIFFICULTY,
   EVENTS_FROM,
   MODIFIERS,
+  TABLE_ORDER,
   UPGRADES,
   nightDef,
   starThresholds,
@@ -21,7 +23,8 @@ export type RunMode = 'classic' | 'endless';
 
 /** Plain JSON shape of a run between nights, for localStorage. */
 export interface RunSave {
-  v: 2;
+  /** Version 3 counts built tables as New Table perks. A version 2 save still loads (see `fromSave`). */
+  v: 2 | 3;
   seed: number;
   rng: number;
   mode: RunMode;
@@ -35,10 +38,19 @@ export interface RunSave {
 }
 
 /**
+ * Tables a version 2 save had on its night, when nights opened tables on a schedule (one more on
+ * nights 1, 2, 4 and 6), as New Table stacks.
+ */
+function v2Tables(night: number): number {
+  return [1, 2, 4, 6].filter((n) => night >= n).length;
+}
+
+/**
  * A run is a string of nights. Night 0 is the tutorial, which a classic run starts with until
  * the player has finished it once. Classic then runs nights 1 to 15; endless starts at night 1
  * and goes until a night is failed. Between nights the player keeps a perk, and from night 3
- * each night rolls a random event. Everything derives from one seed, so a run can be replayed.
+ * each night rolls a random event. The stall starts with two tables and grows with the perks.
+ * Everything derives from one seed, so a run can be replayed.
  */
 export class Run {
   readonly seed: number;
@@ -81,6 +93,11 @@ export class Run {
 
   get def(): NightDef {
     return nightDef(this.night);
+  }
+
+  /** The tables built so far: the two the stall starts with, then one per New Table. */
+  tables(): number[] {
+    return [...BASE_TABLES, ...TABLE_ORDER.slice(0, this.stacksOf('table'))];
   }
 
   get totalCoins(): number {
@@ -155,7 +172,7 @@ export class Run {
       drainMult: this.stats.drainMult * (m.drainMult ?? 1) * diff.drainMult * (def.drain ?? 1),
     };
     const moods: Record<Mood, number> = {
-      sunny: def.moods.sunny + (m.sunnyBonus ?? 0),
+      sunny: def.moods.sunny + (m.sunnyBonus ?? 0) + this.stats.sunnyBonus,
       plain: def.moods.plain,
       grumpy: def.moods.grumpy + (m.grumpyBonus ?? 0),
     };
@@ -168,7 +185,7 @@ export class Run {
       spawn: [def.spawn[0] * spawnMult, def.spawn[1] * spawnMult],
       goal: this.goal(),
       stars: this.stars(),
-      tables: def.tables,
+      tables: this.tables(),
       menu: def.menu,
       moods,
       sizes,
@@ -189,9 +206,16 @@ export class Run {
     return this.perks.filter((p) => p === id).length;
   }
 
+  /**
+   * The perks on offer after a night. While a table is left to build, New Table is always one of
+   * them, so a full line is never down to luck; the rest are drawn at random.
+   */
   offerPerks(count = 3): UpgradeDef[] {
     const available = UPGRADES.filter((u) => this.stacksOf(u.id) < u.max);
-    return this.rng.shuffle([...available]).slice(0, count);
+    const table = available.find((u) => u.id === 'table');
+    const others = this.rng.shuffle(available.filter((u) => u !== table));
+    if (!table) return others.slice(0, count);
+    return this.rng.shuffle([table, ...others.slice(0, count - 1)]);
   }
 
   takePerk(perk: UpgradeDef) {
@@ -205,7 +229,7 @@ export class Run {
 
   toSave(): RunSave {
     return {
-      v: 2,
+      v: 3,
       seed: this.seed,
       rng: this.rng.snapshot,
       mode: this.mode,
@@ -220,13 +244,16 @@ export class Run {
   }
 
   static fromSave(save: RunSave): Run | null {
-    if (!save || save.v !== 2) return null;
+    if (!save || (save.v !== 2 && save.v !== 3)) return null;
     const run = new Run({ seed: save.seed, mode: save.mode, difficulty: save.difficulty });
     run.rng.snapshot = save.rng;
     run.night = save.night;
-    for (const id of save.perks) {
+    // A version 2 run keeps the tables its night already had. Perks that now go less high than
+    // they used to stop at their new max.
+    const perks = save.v === 2 ? [...Array<string>(v2Tables(save.night)).fill('table'), ...save.perks] : save.perks;
+    for (const id of perks) {
       const perk = UPGRADES.find((u) => u.id === id);
-      if (perk) run.takePerk(perk);
+      if (perk && run.stacksOf(perk.id) < perk.max) run.takePerk(perk);
     }
     run.results = save.results ?? [];
     run.modifier = MODIFIERS.find((m) => m.id === save.modifier) ?? MODIFIERS[0];

@@ -107,7 +107,7 @@ export class UiKitScene extends Phaser.Scene {
     y += 210;
 
     // The road.
-    const run = Run.fromSave({ v: 2, seed: 1, rng: 1, mode: 'classic', difficulty: 'normal', night: 6, perks: [], results: [null, ...[1, 2, 3, 2, 1].map((s) => ({ coins: 400, goal: 300, passed: true, stars: s, served: 10, lost: 0, cheered: 1, guests: 20, bestStreak: 3, earned: { food: 1, tips: 1, streak: 1, cheer: 1 } }))], modifier: 'clear', modifierNight: 6, lastModifier: null });
+    const run = Run.fromSave({ v: 3, seed: 1, rng: 1, mode: 'classic', difficulty: 'normal', night: 6, perks: [], results: [null, ...[1, 2, 3, 2, 1].map((s) => ({ coins: 400, goal: 300, passed: true, stars: s, served: 10, lost: 0, cheered: 1, guests: 20, bestStreak: 3, earned: { food: 1, tips: 1, streak: 1, cheer: 1 } }))], modifier: 'clear', modifierNight: 6, lastModifier: null });
     if (run) {
       const road = new NightRoad(this, W / 2 + 60, y + 10, run, { width: 1560, current: 6, focus: 7 });
       root.add(road.container);

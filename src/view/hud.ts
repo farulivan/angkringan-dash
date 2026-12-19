@@ -226,6 +226,7 @@ function hintIcon(id: string): string {
     hands: 'emote_sweat',
     streak: 'flame',
     chain: 'ui_check',
+    walkedBy: 'ui_table',
   };
   return icons[id] ?? 'arrow';
 }

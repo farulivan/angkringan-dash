@@ -22,7 +22,7 @@ import {
   type HitTarget,
   type PickState,
 } from '../src/view3d/plan';
-import { EXIT, QUEUE_SPOTS, ROOM, STALL_AT, TABLE_DEFS, WASH_AT, arrival, lineExit, seats, tableExit } from '../src/sim/layout';
+import { EXIT, QUEUE_SPOTS, ROOM, STALL_AT, TABLE_DEFS, WASH_AT, arrival, lineExit, seats, tableExit, turnBack } from '../src/sim/layout';
 import { H, W, safe, setScreen, textScale, visible, type Screen } from '../src/view/size';
 
 /**
@@ -84,12 +84,14 @@ const overlaps = (a: Rect, b: Rect) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1
 
 describe('iso layout', () => {
   it('lets guests appear and disappear only off screen, on every screen', () => {
-    // Where a guest comes from, and where each way out ends: up from a table and out of the line.
+    // Where a guest comes from, and where each way out ends: up from a table, out of the line,
+    // and back from a full one.
     const ends = [
       ...[0, 1, 2, 3].map((i) => ({ name: `arrival ${i}`, at: arrival(i, 4) })),
       { name: 'exit', at: EXIT[EXIT.length - 1] },
       { name: 'table exit', at: tableExit(seats(0)[0]).at(-1)! },
       { name: 'line exit', at: lineExit(QUEUE_SPOTS[0]).at(-1)! },
+      ...[0, 1, 2, 3].map((i) => ({ name: `turn back ${i}`, at: turnBack(i, 4).away.at(-1)! })),
     ];
     for (const [screen, s] of Object.entries(SCREENS)) {
       on(s, () => {

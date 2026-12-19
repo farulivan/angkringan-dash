@@ -89,7 +89,7 @@ export function loadRun(): Run | null {
 
 export function savedRunSummary(): { mode: RunMode; night: number; pickPerk: boolean } | null {
   const save = read<RunSave>(RUN_KEY);
-  if (!save || save.v !== 2) return null;
+  if (!save || (save.v !== 2 && save.v !== 3)) return null;
   return { mode: save.mode, night: save.night, pickPerk: !!save.results?.[save.night]?.passed };
 }
 
