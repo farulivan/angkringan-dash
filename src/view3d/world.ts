@@ -29,7 +29,7 @@ import { nightRig, warmLight } from './lighting';
 import { Character, OUTFITS, SPECIES, seatOffset, type OutfitSpec } from './actors/character';
 import { G, Kit, batchStatic } from './geom';
 import { PAL, poolTexture, ringTexture } from './materials';
-import { BOH, QUEUE_MAT, ROOM, STALL_AT, STREET_DROP, TABLE_DEFS, WASH_AT, benches, type Seat, type Vec } from '../sim/layout';
+import { BOH, DECOR, POLES, QUEUE_MAT, QUEUE_ROPE, ROOM, STALL_AT, STREET_DROP, TABLE_DEFS, WASH_AT, benches, type Seat, type Vec } from '../sim/layout';
 
 export { GAME_VIEW };
 
@@ -424,9 +424,9 @@ export class World3D {
     const becak = put(buildBecak(), ROOM.w + 180, 560, STREET_Y * 100);
     becak.rotation.y = 0.15;
     statics.add(becak);
-    const banana = put(buildBananaPlant(1), ROOM.w - 35, 160);
+    const banana = put(buildBananaPlant(1), DECOR.banana.x, DECOR.banana.y);
     banana.rotation.y = 0.4;
-    statics.add(banana, put(buildPlant(1.05), 300, 34));
+    statics.add(banana, put(buildPlant(1.05), DECOR.snakePlant.x, DECOR.snakePlant.y));
 
     // Tables, each batched on its own so the one under the pointer can be outlined. A table that
     // isn't open tonight has its benches stacked upside down on top, the way a stall closes a table.
@@ -463,27 +463,25 @@ export class World3D {
     }
 
     // The line: a woven mat on the street outside the front-left edge, the menu board at its end.
-    statics.add(put(buildQueueRunner(QUEUE_MAT.length * M, QUEUE_MAT.width * M), QUEUE_MAT.x, QUEUE_MAT.y, STREET_Y * 100));
-    const board = put(buildMenuBoard(), QUEUE_MAT.x - 60, QUEUE_MAT.y - 85, STREET_Y * 100);
+    const runner = buildQueueRunner(QUEUE_MAT.length * M, QUEUE_MAT.width * M, (QUEUE_ROPE.y - QUEUE_MAT.y) * M, QUEUE_ROPE.posts.map((x) => (x - QUEUE_MAT.x) * M));
+    statics.add(put(runner, QUEUE_MAT.x, QUEUE_MAT.y, STREET_Y * 100));
+    const board = put(buildMenuBoard(), DECOR.board.x, DECOR.board.y, STREET_Y * 100);
     board.rotation.y = Math.PI / 4;
     statics.add(board);
 
     // A petromax on a bamboo pole by the entrance, and strings of bulbs on bamboo poles at three
     // corners. None runs along the back-left wall: it would hang in front of the cart's banner.
     const lamp = buildLampPost();
-    put(lamp.group, -40, ROOM.d + 40, STREET_Y * 100);
+    put(lamp.group, DECOR.lamp.x, DECOR.lamp.y, STREET_Y * 100);
     lamp.group.rotation.y = -Math.PI / 4;
     lamp.group.updateMatrixWorld(true);
     statics.add(lamp.group);
     warmLight(rig, scene, lamp.group.localToWorld(lamp.light.clone()).add(new THREE.Vector3(0, 0.1, 0)), '#ffe2bf', 6, 7);
     const poleH = 4.3;
-    const corners: [number, number][] = [[12, 12], [ROOM.w - 12, 12], [12, ROOM.d - 12]];
-    for (const [x, y] of corners) statics.add(put(buildPole(poleH), x, y));
-    const top = (x: number, y: number) => new THREE.Vector3(x * M, poleH - 0.1, y * M);
-    this.strings.push(
-      new BulbString(top(12, 12), top(ROOM.w - 12, 12), 0.4, 0.6, 0),
-      new BulbString(top(12, ROOM.d - 12), top(ROOM.w - 12, 12), 0.75, 0.62, 3),
-    );
+    for (const p of POLES) statics.add(put(buildPole(poleH), p.x, p.y));
+    const top = (p: Vec) => new THREE.Vector3(p.x * M, poleH - 0.1, p.y * M);
+    const [back, right, left] = POLES;
+    this.strings.push(new BulbString(top(back), top(right), 0.4, 0.6, 0), new BulbString(top(left), top(right), 0.75, 0.62, 3));
     for (const s of this.strings) scene.add(s.group);
 
     // Rabbit, the player, with a soft ring underfoot so the eye finds them first.

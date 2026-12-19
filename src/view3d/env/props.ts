@@ -597,9 +597,10 @@ export function buildBecak(): THREE.Group {
 }
 
 /**
- * The queue: a woven pandan mat (tikar) on the street, roped off with bamboo posts. Runs along X.
+ * The queue: a woven pandan mat (tikar) on the street, roped off along one side. Runs along X.
+ * The rope hangs `z` from the mat's middle, between bamboo posts at `posts` along X.
  */
-export function buildQueueRunner(length: number, width = 1.3): THREE.Group {
+export function buildQueueRunner(length: number, width: number, z: number, posts: number[]): THREE.Group {
   const group = new THREE.Group();
   const tex = tikarTexture();
   tex.repeat.set(length, width);
@@ -611,23 +612,18 @@ export function buildQueueRunner(length: number, width = 1.3): THREE.Group {
   const k = new Kit();
   // A bound edge all round the mat.
   k.add('cloth', G.box(length, 0.024, width, 0.008), PAL.sageDark, { x: length / 2, y: 0.012 });
-  const posts: number[] = [];
-  for (let x = 0.15; x <= length - 0.1; x += (length - 0.3) / 3) posts.push(x);
   const rope = '#dcc69a';
-  for (const s of [-1, 1]) {
-    const z = s * (width / 2 + 0.12);
-    for (const x of posts) {
-      k.add('toy', G.box(0.2, 0.06, 0.2, 0.02), PAL.woodDark, { x, y: 0.03, z });
-      k.add('toy', G.cyl(0.032, 0.035, 0.92, 10), PAL.bamboo, { x, y: 0.5, z });
-      for (const y of [0.35, 0.75]) k.add('toy', G.cyl(0.037, 0.037, 0.02, 10), PAL.bambooDark, { x, y, z });
-      k.add('toy', G.cyl(0.036, 0.036, 0.02, 10), PAL.bambooDark, { x, y: 0.96, z });
-    }
-    for (let i = 0; i < posts.length - 1; i++) {
-      const a = new THREE.Vector3(posts[i], 0.86, z);
-      const b = new THREE.Vector3(posts[i + 1], 0.86, z);
-      const mid = a.clone().lerp(b, 0.5).setY(0.68);
-      k.add('cloth', new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, mid, b), 16, 0.022, 8), rope);
-    }
+  for (const x of posts) {
+    k.add('toy', G.box(0.2, 0.06, 0.2, 0.02), PAL.woodDark, { x, y: 0.03, z });
+    k.add('toy', G.cyl(0.032, 0.035, 0.92, 10), PAL.bamboo, { x, y: 0.5, z });
+    for (const y of [0.35, 0.75]) k.add('toy', G.cyl(0.037, 0.037, 0.02, 10), PAL.bambooDark, { x, y, z });
+    k.add('toy', G.cyl(0.036, 0.036, 0.02, 10), PAL.bambooDark, { x, y: 0.96, z });
+  }
+  for (let i = 0; i < posts.length - 1; i++) {
+    const a = new THREE.Vector3(posts[i], 0.86, z);
+    const b = new THREE.Vector3(posts[i + 1], 0.86, z);
+    const mid = a.clone().lerp(b, 0.5).setY(0.68);
+    k.add('cloth', new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, mid, b), 16, 0.022, 8), rope);
   }
   group.add(k.build());
   return group;

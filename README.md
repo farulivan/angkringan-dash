@@ -98,7 +98,7 @@ src/
   main.ts              Loads the font and starts Phaser.
   sim/                 Pure TypeScript game rules. No Phaser imports.
     content.ts         Menu, guest traits, nights, perks, events, difficulty, tuning. Balance lives here.
-    layout.ts          Floor plan in centimetres (tables, benches, aisles, the line) and the walkway graph.
+    layout.ts          Floor plan in centimetres (tables, benches, aisles, the line, the decor), the walkway graph and the routes guests walk.
     shift.ts           One night: guests, patience, mood contagion, streak, kitchen, Rabbit's task queue.
     run.ts             Classic/endless runs, perks, events, save/restore. Everything derives from one seed.
     rng.ts             Seeded PRNG whose state saves with the run.
@@ -130,6 +130,7 @@ src/
 tests/shift.test.ts    Rules tests and the bot balance report.
 tests/iso-ux.test.ts   Layout checks for the diagonal camera: each screen's framing, click sizes, HUD clearance and overlapping marks, from phones to TVs.
 tests/ui-consistency.test.ts  Screens take every colour and font from the UI kit.
+tests/routes.test.ts   Guests walk in, out of line and away from their tables round the furniture, the decor and each other.
 ```
 
 The simulation runs at a fixed 60 Hz step and never touches Phaser. The view reads its state each frame and turns its events into sound and effects. That split is what makes the bot balance test possible.
