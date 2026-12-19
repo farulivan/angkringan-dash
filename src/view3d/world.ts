@@ -30,6 +30,8 @@ import { Character, OUTFITS, SPECIES, seatOffset, type OutfitSpec } from './acto
 import { G, Kit, batchStatic } from './geom';
 import { PAL, poolTexture, ringTexture } from './materials';
 import { BOH, DECOR, POLES, QUEUE_MAT, QUEUE_ROPE, ROOM, STALL_AT, STREET_DROP, TABLE_DEFS, WASH_AT, benches, type Seat, type Vec } from '../sim/layout';
+import type { StallBuild } from '../sim/stall';
+import { buildBareBulb, buildPostLamp } from './env/upgrades';
 
 export { GAME_VIEW };
 
@@ -280,8 +282,8 @@ export class Actor {
 export interface WorldOptions {
   /** The cart banner's second line. */
   name: string;
-  /** Tables open tonight. The others have their benches stacked on top. */
-  open: number[];
+  /** What the stall has built: which tables stand, the perks' things, the decor. */
+  build: StallBuild;
   /** Drizzle: a cooler, damper night. */
   rain?: boolean;
   /** Full moon: a brighter key light. */
@@ -292,6 +294,7 @@ export interface WorldOptions {
 
 export interface TableHandle {
   id: number;
+  /** Built: a slot without its table is bare deck. */
   open: boolean;
   /** Table and benches, for the hover outline. */
   object: THREE.Object3D;
@@ -349,6 +352,11 @@ export class World3D {
     const scene = this.scene;
     const center = new THREE.Vector3((ROOM.w / 2) * M, 0, (ROOM.d / 2) * M);
     const rig = nightRig(scene, this.stage.renderer, center, this.stage.quality);
+    // The night grows brighter as the stall earns its lights. Night 1 stays light enough to read
+    // every guest and bubble; the warm pools under the bulbs do the rest.
+    const dim = [0.8, 0.92, 1][opts.build.perks.lights] ?? 1;
+    rig.hemi.intensity *= dim;
+    rig.moon.intensity *= 0.5 + dim / 2;
     if (opts.rain) {
       rig.hemi.color.set('#b4b8ea');
       rig.hemi.intensity *= 0.92;
@@ -420,32 +428,35 @@ export class World3D {
     jugs.rotation.y = Math.PI / 2;
     statics.add(crates, crates2, jugs);
 
-    // A becak parked on the street past the front-right edge, where nothing is ever clicked.
-    const becak = put(buildBecak(), ROOM.w + 180, 560, STREET_Y * 100);
-    becak.rotation.y = 0.15;
-    statics.add(becak);
-    const banana = put(buildBananaPlant(1), DECOR.banana.x, DECOR.banana.y);
-    banana.rotation.y = 0.4;
-    statics.add(banana, put(buildPlant(1.05), DECOR.snakePlant.x, DECOR.snakePlant.y));
+    // Decor the run's stars have earned. A regular's becak parks on the street past the
+    // front-right edge, where nothing is ever clicked.
+    const build = opts.build;
+    if (build.decor.includes('becak')) {
+      const becak = put(buildBecak(), ROOM.w + 180, 560, STREET_Y * 100);
+      becak.rotation.y = 0.15;
+      statics.add(becak);
+    }
+    if (build.decor.includes('banana')) {
+      const banana = put(buildBananaPlant(1), DECOR.banana.x, DECOR.banana.y);
+      banana.rotation.y = 0.4;
+      statics.add(banana);
+    }
+    if (build.decor.includes('snakePlant')) statics.add(put(buildPlant(1.05), DECOR.snakePlant.x, DECOR.snakePlant.y));
 
-    // Tables, each batched on its own so the one under the pointer can be outlined. A table that
-    // isn't open tonight has its benches stacked upside down on top, the way a stall closes a table.
-    const onTable = HEIGHT.tableTop;
+    // The tables built so far, each batched on its own so the one under the pointer can be
+    // outlined. A slot not built yet is bare deck. The strings of lights, once there are any, put
+    // a warm pool over each table; before them, the lone bulb lights the first two.
+    const lights = build.perks.lights;
     for (const def of TABLE_DEFS) {
-      const open = opts.open.includes(def.id);
+      const open = build.tables.includes(def.id);
       const group = new THREE.Group();
-      group.add(put(buildTable(def.size * M), def.x, def.y));
-      for (const b of benches(def.id)) {
-        const bench = buildBench(def.seats / 2);
-        if (open) {
-          put(bench, b.x, b.y);
+      if (open) {
+        group.add(put(buildTable(def.size * M), def.x, def.y));
+        for (const b of benches(def.id)) {
+          const bench = put(buildBench(def.seats / 2), b.x, b.y);
           bench.rotation.y = b.alongX ? 0 : Math.PI / 2;
-        } else {
-          const off = (b.alongX ? -1 : 1) * def.size * 0.16;
-          put(bench, def.x + (b.alongX ? 0 : off), def.y + (b.alongX ? off : 0), onTable + 47);
-          bench.rotation.set(Math.PI, b.alongX ? 0 : Math.PI / 2, 0);
+          group.add(bench);
         }
-        group.add(bench);
       }
       const object = batchStatic(group);
       scene.add(object);
@@ -455,11 +466,9 @@ export class World3D {
       put(aura, def.x - 20, def.y - 20, 0.4);
       scene.add(ring, aura);
       this.tables.push({ id: def.id, open, object, ring, aura });
-      if (open) {
-        // A warm pool over each open table, the light of the bulb strings overhead.
-        warmLight(rig, scene, at(def.x, def.y, 230), '#ffd6b0', 1.6, 4);
-        scene.add(put(lightPool('#ffd6b0', 1.3, 0.14), def.x, def.y, 1.2));
-      }
+      if (!open) continue;
+      if (lights) warmLight(rig, scene, at(def.x, def.y, 230), '#ffd6b0', lights > 1 ? 1.9 : 1.6, 4);
+      scene.add(put(lightPool('#ffd6b0', 1.3, lights > 1 ? 0.17 : lights ? 0.14 : 0.06), def.x, def.y, 1.2));
     }
 
     // The line: a woven mat on the street outside the front-left edge, the menu board at its end.
@@ -469,8 +478,9 @@ export class World3D {
     board.rotation.y = Math.PI / 4;
     statics.add(board);
 
-    // A petromax on a bamboo pole by the entrance, and strings of bulbs on bamboo poles at three
-    // corners. None runs along the back-left wall: it would hang in front of the cart's banner.
+    // A petromax on a bamboo pole by the entrance. Strings of bulbs come with the String Lights
+    // perk: the first across the dining area, the second along the back. None runs along the
+    // back-left wall: it would hang in front of the cart's banner.
     const lamp = buildLampPost();
     put(lamp.group, DECOR.lamp.x, DECOR.lamp.y, STREET_Y * 100);
     lamp.group.rotation.y = -Math.PI / 4;
@@ -478,11 +488,29 @@ export class World3D {
     statics.add(lamp.group);
     warmLight(rig, scene, lamp.group.localToWorld(lamp.light.clone()).add(new THREE.Vector3(0, 0.1, 0)), '#ffe2bf', 6, 7);
     const poleH = 4.3;
-    for (const p of POLES) statics.add(put(buildPole(poleH), p.x, p.y));
     const top = (p: Vec) => new THREE.Vector3(p.x * M, poleH - 0.1, p.y * M);
     const [back, right, left] = POLES;
-    this.strings.push(new BulbString(top(back), top(right), 0.4, 0.6, 0), new BulbString(top(left), top(right), 0.75, 0.62, 3));
-    for (const s of this.strings) scene.add(s.group);
+    if (lights >= 1) {
+      for (const p of lights > 1 ? POLES : [right, left]) statics.add(put(buildPole(poleH), p.x, p.y));
+      this.strings.push(new BulbString(top(left), top(right), 0.75, 0.62, 3));
+      if (lights > 1) {
+        // The second string runs along the back, above most frames. What the player sees of it is
+        // a hurricane lamp on each of the line's rope posts, lighting the guests waiting to come in.
+        this.strings.push(new BulbString(top(back), top(right), 0.4, 0.6, 0));
+        for (const x of QUEUE_ROPE.posts) statics.add(put(buildPostLamp().object, QUEUE_MAT.x + x, QUEUE_ROPE.y, STREET_Y * 100));
+        warmLight(rig, scene, at(QUEUE_MAT.x + 330, QUEUE_ROPE.y + 40, 130), '#ffd9b0', 1.8, 4.5);
+        scene.add(put(lightPool('#ffd6b0', 2.4, 0.12), QUEUE_MAT.x + 330, QUEUE_MAT.y - 10, STREET_Y * 100 + 3.2));
+      }
+      for (const s of this.strings) scene.add(s.group);
+    } else {
+      // Night 1's light: one bare bulb on a pole lashed out from the cart's front beam, over the
+      // two first tables.
+      const y = 650;
+      const lone = buildBareBulb(at(STALL_AT.x + 92, y, 276), at(445, y, 262), at(STALL_AT.x - 12, y, 324));
+      statics.add(lone.object);
+      warmLight(rig, scene, lone.bulb, '#ffd9a8', 4.2, 5.5);
+      scene.add(put(lightPool('#ffd6b0', 2.3, 0.2), 455, y, 1.2));
+    }
 
     // Rabbit, the player, with a soft ring underfoot so the eye finds them first.
     const rabbit = new Character({ species: 'rabbit', outfit: OUTFITS.hero, hat: 'headband' });

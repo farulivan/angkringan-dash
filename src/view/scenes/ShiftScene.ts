@@ -41,8 +41,9 @@ import { howToTab, settingsTab } from '../menuTabs';
 import { MENU, MenuSheet, type MenuTab } from '../menu';
 import { settings } from '../settings';
 import { clearRun, markSeen, recordRun, saveRun } from '../save';
+import { shownStall } from '../devStall';
 import { headTexture } from '../../view3d/portraits';
-import { bindLang, num, t, t as tr } from '../i18n';
+import { num, t, t as tr } from '../i18n';
 
 interface GroupView {
   id: number;
@@ -81,7 +82,6 @@ interface TableView {
   mealFor: number | null;
   /** Leftovers, from the moment the guests finish until the table is cleared. */
   mess: THREE.Object3D | null;
-  note: Phaser.GameObjects.Text | null;
   check: Phaser.GameObjects.Image;
 }
 
@@ -211,7 +211,11 @@ export class ShiftScene extends Phaser.Scene {
   create() {
     this.run.ensureModifier();
     saveRun(this.run);
-    this.sim = new ShiftSim(this.run.shiftConfig());
+    const cfg = this.run.shiftConfig();
+    const build = shownStall(this.run.stall());
+    // A dev view of another stall seats guests at its tables.
+    cfg.tables = build.tables;
+    this.sim = new ShiftSim(cfg);
     fitScene(this);
     this.cameras.main.fadeIn(350, 18, 10, 30);
     this.input.enabled = true;
@@ -222,7 +226,7 @@ export class ShiftScene extends Phaser.Scene {
     const mod = this.run.modifier;
     this.world = new World3D(this.game, {
       name: t().brand.stall,
-      open: this.sim.cfg.tables,
+      build,
       rain: !!mod.rain,
       moon: mod.id === 'moon',
       flicker: mod.id === 'dampCharcoal',
@@ -310,19 +314,11 @@ export class ShiftScene extends Phaser.Scene {
     for (const def of TABLE_DEFS) {
       const handle = this.world.tables[def.id];
       const open = handle.open;
-      let note: Phaser.GameObjects.Text | null = null;
-      // The tutorial leaves closed tables unlabelled: the benches stacked on top say enough.
-      if (!open && !this.run.isTutorial) {
-        note = label(this, 0, 0, '', 20, { color: FLOAT.paper, weight: '600', stroke: TXT.ink, strokeW: 5 }).setDepth(DEPTH.groupUi - 10).setAlpha(0.92);
-        this.pin(note, () => this.sp(def.x, def.y, 122), true);
-        const n = note;
-        bindLang(n, () => n.setText(t().world.closed));
-      }
       const check = this.add.image(0, 0, 'ui_check').setDepth(DEPTH.groupUi - 5).setVisible(false).setTint(PAL.mintDeep);
       fitImage(check, 46);
       check.setData('base', check.scale);
       this.pin(check, () => this.sp(def.x - 10, def.y - 10, 120));
-      this.tableViews.push({ id: def.id, open, handle, meal: null, mealFor: null, mess: null, note, check });
+      this.tableViews.push({ id: def.id, open, handle, meal: null, mealFor: null, mess: null, check });
     }
   }
 

@@ -97,7 +97,6 @@ export const id: Strings = {
   },
 
   world: {
-    closed: 'Tutup',
     seatHere: (n) => `Duduk di sini · ${n} kursi`,
   },
 

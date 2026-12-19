@@ -512,14 +512,11 @@ export function buildStall(kind: string, name: string): StallParts {
 
   // --- Back wall, step and stock ------------------------------------------------------------
   kit.add('toy', G.box(0.7, S.stepY, 2.6, 0.02), PAL.woodDark, { x: -0.62, y: S.stepY / 2, z: cz });
-  // Shelf on the woven back wall: a little radio, a floral thermos, enamel plates, a jar of sugar.
+  // Shelf on the woven back wall: a floral thermos, enamel plates, a jar of sugar. The radio is a
+  // perk, and stands out on the deck where it can be seen.
   const shelfY = 1.46;
   kit.add('toy', G.box(0.26, 0.04, 3.4, 0.012), PAL.woodMid, { x: -0.99, y: shelfY, z: 0 });
   for (const z of [-1.5, 0, 1.5]) kit.add('toy', G.box(0.2, 0.12, 0.04, 0.01), PAL.woodDark, { x: -1.0, y: shelfY - 0.08, z });
-  kit.add('satin', G.box(0.1, 0.15, 0.27, 0.025), PAL.sage, { x: -0.98, y: shelfY + 0.095, z: -1.1 });
-  kit.add('toy', G.box(0.012, 0.1, 0.12, 0.01), PAL.cream, { x: -0.925, y: shelfY + 0.095, z: -1.16 });
-  kit.add('satin', G.cyl(0.018, 0.018, 0.02, 10), PAL.honey, { x: -0.922, y: shelfY + 0.095, z: -1.02, rz: Math.PI / 2 });
-  kit.add('satin', G.between(v3(-1.0, shelfY + 0.17, -1.0), v3(-0.92, shelfY + 0.42, -0.86), 0.004, 4), PAL.steel);
   kit.addMotif(G.cyl(0.055, 0.055, 0.26, 18), PAL.rose, PAL.cream, 'ceplok', 0.05, { x: -0.98, y: shelfY + 0.15, z: -0.55 });
   kit.add('satin', G.cyl(0.04, 0.05, 0.05, 16), PAL.cream, { x: -0.98, y: shelfY + 0.305, z: -0.55 });
   for (let i = 0; i < 5; i++) {

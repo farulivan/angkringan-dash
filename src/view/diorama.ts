@@ -6,6 +6,8 @@ import type { IsoView, Zoom } from '../view3d/camera';
 import type { Food } from '../view3d/env/props';
 import { KITCHEN_SPOT, QUEUE_SPOTS, TABLE_DEFS, TUB_SPOT, WASH_AT, clusterOffsets, seats, tableSpot, walkway, type Vec } from '../sim/layout';
 import { DEPTH } from './theme';
+import { FULL_STALL, type StallBuild } from '../sim/stall';
+import { shownStall } from './devStall';
 import { visible, type Screen } from './size';
 import { t } from './i18n';
 
@@ -69,17 +71,18 @@ export class Diorama {
    * `diners` names the tables where guests eat (all three by default), so a screen can keep the
    * one under its buttons empty.
    */
-  constructor(scene: Phaser.Scene, opts: { view?: IsoView; frame?: (s: Screen) => Zoom; drift?: boolean; diners?: number[] } = {}) {
+  constructor(scene: Phaser.Scene, opts: { view?: IsoView; frame?: (s: Screen) => Zoom; drift?: boolean; diners?: number[]; build?: StallBuild } = {}) {
     this.view = opts.view ?? GAME_VIEW;
     this.drift = opts.drift ?? true;
-    this.world = new World3D(scene.game, { name: t().brand.stall, open: TABLE_DEFS.map((d) => d.id) });
+    const build = shownStall(opts.build ?? FULL_STALL);
+    this.world = new World3D(scene.game, { name: t().brand.stall, build });
     if (this.view !== GAME_VIEW || opts.frame) this.world.iso.frame = opts.frame;
     this.world.iso.set(this.view);
     this.world.cooking = true;
 
     // Guests at their tables, eating.
     for (const d of DINERS) {
-      if (opts.diners && !opts.diners.includes(d.table)) continue;
+      if ((opts.diners && !opts.diners.includes(d.table)) || !build.tables.includes(d.table)) continue;
       const ss = seats(d.table);
       d.guests.forEach(([animal, outfit], i) => {
         const a = this.world.addGuest(animal, outfit, ss[i].x, ss[i].y);

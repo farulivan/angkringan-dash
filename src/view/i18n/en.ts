@@ -103,7 +103,6 @@ export const en = {
   },
 
   world: {
-    closed: 'Closed',
     seatHere: (n: number) => `Seat here · ${n} ${plural(n, 'seat', 'seats')}`,
   },
 
