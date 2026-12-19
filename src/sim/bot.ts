@@ -1,5 +1,7 @@
 import { TABLE_DEFS, nodeAt, routeLength, tableNeighbors, tableSpot, KITCHEN_SPOT, TUB_SPOT } from './layout';
 import type { Group, ShiftSim, Target } from './shift';
+import type { PerkId, UpgradeDef } from './content';
+import type { Run } from './run';
 
 /** A walk this long, in centimetres, weighs as much as one point of urgency. */
 const WALK_PER_URGENCY = 400;
@@ -106,4 +108,27 @@ export class Bot {
     candidates.sort((a, b) => b.urgency - b.dist / WALK_PER_URGENCY - (a.urgency - a.dist / WALK_PER_URGENCY));
     sim.enqueue(candidates[0].target);
   }
+}
+
+/**
+ * How the balance report picks a perk after each night. `balanced` builds a table after a night
+ * with a long line or a group that left angry, the way a player reacts to guests left standing.
+ * `tablesFirst` and `noTables` are the two extremes, so the report shows neither one runs away
+ * with the game.
+ */
+export type PerkPolicy = 'balanced' | 'tablesFirst' | 'noTables';
+
+/** A group waiting this many seconds in line, on average, is a line a player would notice. */
+const LONG_LINE = 10;
+
+/** Everything but tables, most useful first, the way a sensible player ranks them. */
+const PRIORITY: PerkId[] = ['sandals', 'tray', 'burner', 'radio', 'fan', 'peanuts', 'bell', 'tipjar', 'stools', 'lights', 'tea', 'busker', 'cat'];
+
+export function pickPerk(run: Run, offer: UpgradeDef[], policy: PerkPolicy): UpgradeDef | undefined {
+  const table = offer.find((u) => u.id === 'table');
+  const last = run.results[run.night];
+  const crowded = !last || (last.lineWait ?? 0) > LONG_LINE || last.lost > 0;
+  if (table && (policy === 'tablesFirst' || (policy === 'balanced' && crowded))) return table;
+  const rest = offer.filter((u) => u !== table).sort((a, b) => PRIORITY.indexOf(a.id) - PRIORITY.indexOf(b.id));
+  return rest[0] ?? (policy === 'noTables' ? undefined : table);
 }

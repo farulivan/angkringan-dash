@@ -118,6 +118,8 @@ export interface RunStats {
   /** Seconds a guest can wait on a request and still count as promptly served. */
   promptWindow: number;
   streakMax: number;
+  /** Added to the night's weight for sunny guests: a bright stall draws cheerful people. */
+  sunnyBonus: number;
 }
 
 export const BASE_STATS: RunStats = {
@@ -134,7 +136,15 @@ export const BASE_STATS: RunStats = {
   serviceBonus: 0.75,
   promptWindow: 6,
   streakMax: 6,
+  sunnyBonus: 0,
 };
+
+/**
+ * A run starts with two tables, a small one and a big one. The rest are built with the New Table
+ * perk, in this order: big, small, small, big, the order the nights used to open them in.
+ */
+export const BASE_TABLES = [0, 1];
+export const TABLE_ORDER = [3, 4, 2, 5];
 
 export interface NightDef {
   groups: number;
@@ -143,7 +153,6 @@ export interface NightDef {
   goal: number;
   /** Coins for two and three stars. */
   stars: [number, number];
-  tables: number[];
   menu: DishId[];
   moods: Record<Mood, number>;
   /** Weights for group sizes 1, 2, 3, 4. */
@@ -162,15 +171,15 @@ export interface NightDef {
 const MENU: DishId[] = ['sate', 'nasiKucing', 'jagungBakar', 'gorengan', 'rotiBakar', 'bakmiGodhog', 'bakmiGoreng', 'kopiJoss'];
 /** The first `n` dishes of the menu, in the order the nights bring them in. */
 const menu = (n: number) => MENU.slice(0, n);
-const ALL_TABLES = [0, 1, 2, 3, 4, 5];
 
 /**
  * Night 0 is the tutorial; a classic run is nights 1 to 15 after it. The curve is long and
  * gentle: the first nights are small and forgiving, and each night after adds a little, one
- * new thing at a time: a table, a dish, grumpy guests, then guests with a personality. Events
- * start on night 3 (see `minNight` on the events). Goals and stars come from the balance
- * report: the slow bot should clear night 1 every time and still clear the last night more
- * often than not.
+ * new thing at a time: a dish, grumpy guests, then guests with a personality. Events start on
+ * night 3 (see `minNight` on the events). Tables aren't part of a night: the player builds them
+ * between nights, so the crowd is sized for a player who adds one every couple of nights. Goals
+ * and stars come from the balance report: the slow bot should clear night 1 every time and still
+ * clear the last night more often than not.
  */
 export const NIGHTS: NightDef[] = [
   {
@@ -179,7 +188,6 @@ export const NIGHTS: NightDef[] = [
     spawn: [2.5, 3.5],
     goal: 20,
     stars: [35, 50],
-    tables: [0, 1],
     menu: menu(1),
     moods: { sunny: 0, plain: 1, grumpy: 0 },
     sizes: [0.5, 0.5, 0, 0],
@@ -187,21 +195,21 @@ export const NIGHTS: NightDef[] = [
     drain: 0.2,
     maxGroups: 1,
   },
-  { groups: 7, spawn: [13, 16], goal: 55, stars: [120, 180], tables: [0, 1, 3], menu: menu(2), moods: { sunny: 0.2, plain: 0.8, grumpy: 0 }, sizes: [0.45, 0.45, 0.1, 0], traits: {}, drain: 0.6 },
-  { groups: 8, spawn: [12, 15], goal: 85, stars: [155, 220], tables: [0, 1, 3, 4], menu: menu(3), moods: { sunny: 0.25, plain: 0.75, grumpy: 0 }, sizes: [0.4, 0.45, 0.15, 0], traits: {}, drain: 0.7 },
-  { groups: 9, spawn: [11, 14], goal: 150, stars: [205, 260], tables: [0, 1, 3, 4], menu: menu(3), moods: { sunny: 0.25, plain: 0.65, grumpy: 0.1 }, sizes: [0.35, 0.45, 0.15, 0.05], traits: {}, drain: 0.75 },
-  { groups: 10, spawn: [10, 12.5], goal: 215, stars: [260, 305], tables: [0, 1, 2, 3, 4], menu: menu(4), moods: { sunny: 0.25, plain: 0.6, grumpy: 0.15 }, sizes: [0.33, 0.45, 0.15, 0.07], traits: {}, drain: 0.8 },
-  { groups: 11, spawn: [9.5, 12], goal: 225, stars: [280, 345], tables: [0, 1, 2, 3, 4], menu: menu(4), moods: { sunny: 0.25, plain: 0.57, grumpy: 0.18 }, sizes: [0.3, 0.45, 0.15, 0.1], traits: { chatty: 0.1 }, drain: 0.85 },
-  { groups: 12, spawn: [8.5, 11], goal: 275, stars: [340, 405], tables: ALL_TABLES, menu: menu(5), moods: { sunny: 0.25, plain: 0.55, grumpy: 0.2 }, sizes: [0.28, 0.45, 0.17, 0.1], traits: { chatty: 0.1 }, drain: 0.9 },
-  { groups: 13, spawn: [8, 10.5], goal: 335, stars: [400, 460], tables: ALL_TABLES, menu: menu(5), moods: { sunny: 0.25, plain: 0.52, grumpy: 0.23 }, sizes: [0.26, 0.45, 0.17, 0.12], traits: { chatty: 0.1, rushed: 0.1 }, drain: 0.95 },
-  { groups: 14, spawn: [7.4, 9.8], goal: 375, stars: [450, 520], tables: ALL_TABLES, menu: menu(6), moods: { sunny: 0.25, plain: 0.5, grumpy: 0.25 }, sizes: [0.25, 0.44, 0.18, 0.13], traits: { chatty: 0.1, rushed: 0.12 } },
-  { groups: 16, spawn: [6.6, 9], goal: 560, stars: [635, 710], tables: ALL_TABLES, menu: menu(6), moods: { sunny: 0.25, plain: 0.47, grumpy: 0.28 }, sizes: [0.23, 0.43, 0.19, 0.15], traits: { chatty: 0.12, rushed: 0.12, star: 0.04 }, drain: 1.05 },
-  { groups: 17, spawn: [6, 8.4], goal: 595, stars: [685, 775], tables: ALL_TABLES, menu: menu(7), moods: { sunny: 0.25, plain: 0.44, grumpy: 0.31 }, sizes: [0.22, 0.41, 0.2, 0.17], traits: { chatty: 0.12, rushed: 0.13, star: 0.04 }, drain: 1.1 },
-  { groups: 19, spawn: [5.4, 7.8], goal: 690, stars: [790, 890], tables: ALL_TABLES, menu: menu(7), moods: { sunny: 0.25, plain: 0.41, grumpy: 0.34 }, sizes: [0.2, 0.4, 0.21, 0.19], traits: { chatty: 0.12, rushed: 0.14, star: 0.05 }, drain: 1.15 },
-  { groups: 21, spawn: [4.9, 7.2], goal: 810, stars: [915, 1010], tables: ALL_TABLES, menu: menu(8), moods: { sunny: 0.24, plain: 0.39, grumpy: 0.37 }, sizes: [0.19, 0.38, 0.22, 0.21], traits: { chatty: 0.12, rushed: 0.15, star: 0.05 }, drain: 1.2 },
-  { groups: 23, spawn: [4.4, 6.6], goal: 890, stars: [1000, 1110], tables: ALL_TABLES, menu: menu(8), moods: { sunny: 0.24, plain: 0.37, grumpy: 0.39 }, sizes: [0.18, 0.37, 0.23, 0.22], traits: { chatty: 0.12, rushed: 0.16, star: 0.05 }, drain: 1.25 },
-  { groups: 25, spawn: [4, 6], goal: 975, stars: [1115, 1255], tables: ALL_TABLES, menu: menu(8), moods: { sunny: 0.23, plain: 0.36, grumpy: 0.41 }, sizes: [0.18, 0.36, 0.23, 0.23], traits: { chatty: 0.12, rushed: 0.17, star: 0.05 }, drain: 1.3 },
-  { groups: 27, spawn: [3.6, 5.4], goal: 1030, stars: [1160, 1285], tables: ALL_TABLES, menu: menu(8), moods: { sunny: 0.23, plain: 0.35, grumpy: 0.42 }, sizes: [0.18, 0.35, 0.24, 0.23], traits: { chatty: 0.12, rushed: 0.18, star: 0.05 }, drain: 1.35 },
+  { groups: 7, spawn: [13, 16], goal: 55, stars: [120, 180], menu: menu(2), moods: { sunny: 0.2, plain: 0.8, grumpy: 0 }, sizes: [0.45, 0.45, 0.1, 0], traits: {}, drain: 0.6 },
+  { groups: 8, spawn: [12, 15], goal: 85, stars: [155, 220], menu: menu(3), moods: { sunny: 0.25, plain: 0.75, grumpy: 0 }, sizes: [0.4, 0.45, 0.15, 0], traits: {}, drain: 0.7 },
+  { groups: 9, spawn: [11, 14], goal: 150, stars: [220, 280], menu: menu(3), moods: { sunny: 0.25, plain: 0.65, grumpy: 0.1 }, sizes: [0.35, 0.45, 0.15, 0.05], traits: {}, drain: 0.75 },
+  { groups: 10, spawn: [10, 12.5], goal: 215, stars: [280, 330], menu: menu(4), moods: { sunny: 0.25, plain: 0.6, grumpy: 0.15 }, sizes: [0.33, 0.45, 0.15, 0.07], traits: {}, drain: 0.8 },
+  { groups: 11, spawn: [8.8, 11], goal: 225, stars: [300, 365], menu: menu(4), moods: { sunny: 0.25, plain: 0.57, grumpy: 0.18 }, sizes: [0.3, 0.45, 0.15, 0.1], traits: { chatty: 0.1 }, drain: 0.85 },
+  { groups: 12, spawn: [7.8, 10.1], goal: 275, stars: [350, 415], menu: menu(5), moods: { sunny: 0.25, plain: 0.55, grumpy: 0.2 }, sizes: [0.28, 0.45, 0.17, 0.1], traits: { chatty: 0.1 }, drain: 0.9 },
+  { groups: 13, spawn: [7.4, 9.7], goal: 360, stars: [425, 500], menu: menu(5), moods: { sunny: 0.25, plain: 0.52, grumpy: 0.23 }, sizes: [0.26, 0.45, 0.17, 0.12], traits: { chatty: 0.1, rushed: 0.1 }, drain: 0.95 },
+  { groups: 14, spawn: [6.8, 9.0], goal: 405, stars: [475, 565], menu: menu(6), moods: { sunny: 0.25, plain: 0.5, grumpy: 0.25 }, sizes: [0.25, 0.44, 0.18, 0.13], traits: { chatty: 0.1, rushed: 0.12 } },
+  { groups: 16, spawn: [6.1, 8.3], goal: 500, stars: [600, 700], menu: menu(6), moods: { sunny: 0.25, plain: 0.47, grumpy: 0.28 }, sizes: [0.23, 0.43, 0.19, 0.15], traits: { chatty: 0.12, rushed: 0.12, star: 0.04 }, drain: 1.05 },
+  { groups: 17, spawn: [5.6, 7.8], goal: 535, stars: [640, 715], menu: menu(7), moods: { sunny: 0.25, plain: 0.44, grumpy: 0.31 }, sizes: [0.22, 0.41, 0.2, 0.17], traits: { chatty: 0.12, rushed: 0.13, star: 0.04 }, drain: 1.1 },
+  { groups: 19, spawn: [5.4, 7.8], goal: 630, stars: [740, 850], menu: menu(7), moods: { sunny: 0.25, plain: 0.41, grumpy: 0.34 }, sizes: [0.2, 0.4, 0.21, 0.19], traits: { chatty: 0.12, rushed: 0.14, star: 0.05 }, drain: 1.15 },
+  { groups: 21, spawn: [4.9, 7.2], goal: 720, stars: [850, 990], menu: menu(8), moods: { sunny: 0.24, plain: 0.39, grumpy: 0.37 }, sizes: [0.19, 0.38, 0.22, 0.21], traits: { chatty: 0.12, rushed: 0.15, star: 0.05 }, drain: 1.2 },
+  { groups: 22, spawn: [4.7, 7.0], goal: 740, stars: [900, 1040], menu: menu(8), moods: { sunny: 0.24, plain: 0.37, grumpy: 0.39 }, sizes: [0.18, 0.37, 0.23, 0.22], traits: { chatty: 0.12, rushed: 0.16, star: 0.05 }, drain: 1.25 },
+  { groups: 23, spawn: [4.5, 6.8], goal: 785, stars: [950, 1080], menu: menu(8), moods: { sunny: 0.23, plain: 0.36, grumpy: 0.41 }, sizes: [0.18, 0.36, 0.23, 0.23], traits: { chatty: 0.12, rushed: 0.17, star: 0.05 }, drain: 1.3 },
+  { groups: 24, spawn: [4.4, 6.6], goal: 830, stars: [1000, 1150], menu: menu(8), moods: { sunny: 0.23, plain: 0.35, grumpy: 0.42 }, sizes: [0.18, 0.35, 0.24, 0.23], traits: { chatty: 0.12, rushed: 0.18, star: 0.05 }, drain: 1.35 },
 ];
 
 /** The number of nights in a classic run, after the tutorial. */
@@ -216,8 +224,8 @@ export function nightDef(night: number): NightDef {
     ...last,
     groups: last.groups + 2 * k,
     spawn: [Math.max(2.9, last.spawn[0] - 0.22 * k), Math.max(4.2, last.spawn[1] - 0.3 * k)],
-    goal: Math.round((last.goal + 105 * k) / 10) * 10,
-    stars: [Math.round(((last.goal + 105 * k) * 1.15) / 10) * 10, Math.round(((last.goal + 105 * k) * 1.3) / 10) * 10],
+    goal: Math.round((last.goal + 140 * k) / 10) * 10,
+    stars: [Math.round(((last.goal + 140 * k) * 1.15) / 10) * 10, Math.round(((last.goal + 140 * k) * 1.3) / 10) * 10],
     moods: {
       sunny: 0.24,
       plain: Math.max(0.2, last.moods.plain - 0.03 * k),
@@ -231,29 +239,69 @@ export function nightDef(night: number): NightDef {
   };
 }
 
-export type PerkId = 'sandals' | 'tray' | 'burner' | 'fan' | 'radio' | 'tipjar' | 'tea' | 'busker' | 'stools' | 'peanuts' | 'bell' | 'cat';
+export type PerkId =
+  | 'table'
+  | 'sandals'
+  | 'tray'
+  | 'burner'
+  | 'fan'
+  | 'radio'
+  | 'tipjar'
+  | 'tea'
+  | 'busker'
+  | 'stools'
+  | 'peanuts'
+  | 'bell'
+  | 'cat'
+  | 'lights';
 
 export interface UpgradeDef {
   id: PerkId;
   /** Texture key of the perk icon. */
   icon: string;
+  /** How many times it can be taken. */
   max: number;
   apply: (s: RunStats) => void;
 }
 
+/**
+ * The perks, one picked after each night. Each level stands for one thing added to the stall: a
+ * table and its benches, a second grill and then a helper at a clay stove, a jar for tips and
+ * then a rooster bank beside it. A perk goes only as high as it has things to add. New Table
+ * adds no stats: the run counts its stacks to know which tables are built (`Run.tables`).
+ */
 export const UPGRADES: UpgradeDef[] = [
-  { id: 'sandals', icon: 'perk_sandals', max: 3, apply: (s) => { s.heroSpeed *= 1.2; } },
+  { id: 'table', icon: 'perk_table', max: TABLE_ORDER.length, apply: () => {} },
+  { id: 'sandals', icon: 'perk_sandals', max: 2, apply: (s) => { s.heroSpeed *= 1.2; } },
   { id: 'tray', icon: 'perk_tray', max: 2, apply: (s) => { s.capacity += 1; } },
   { id: 'burner', icon: 'perk_burner', max: 2, apply: (s) => { s.burners += 1; } },
-  { id: 'fan', icon: 'perk_fan', max: 3, apply: (s) => { s.cookMult *= 0.8; } },
-  { id: 'radio', icon: 'perk_radio', max: 3, apply: (s) => { s.drainMult *= 0.85; } },
-  { id: 'tipjar', icon: 'perk_tipjar', max: 3, apply: (s) => { s.tipMult *= 1.3; } },
+  { id: 'fan', icon: 'perk_fan', max: 1, apply: (s) => { s.cookMult *= 0.75; } },
+  { id: 'radio', icon: 'perk_radio', max: 2, apply: (s) => { s.drainMult *= 0.85; } },
+  { id: 'tipjar', icon: 'perk_tipjar', max: 2, apply: (s) => { s.tipMult *= 1.3; } },
   { id: 'tea', icon: 'perk_tea', max: 1, apply: (s) => { s.grumpyAura *= 0.5; } },
   { id: 'busker', icon: 'perk_busker', max: 1, apply: (s) => { s.sunnyAura *= 2; } },
   { id: 'stools', icon: 'perk_stools', max: 1, apply: (s) => { s.queueDrainMult *= 0.6; } },
-  { id: 'peanuts', icon: 'perk_peanuts', max: 2, apply: (s) => { s.waitFoodDrainMult *= 0.7; } },
-  { id: 'bell', icon: 'perk_bell', max: 2, apply: (s) => { s.serviceBonus += 0.5; } },
+  { id: 'peanuts', icon: 'perk_peanuts', max: 1, apply: (s) => { s.waitFoodDrainMult *= 0.65; } },
+  { id: 'bell', icon: 'perk_bell', max: 1, apply: (s) => { s.serviceBonus += 0.75; } },
   { id: 'cat', icon: 'perk_cat', max: 1, apply: (s) => { s.promptWindow *= 1.5; s.streakMax += 4; } },
+  { id: 'lights', icon: 'perk_lights', max: 2, apply: (s) => { s.sunnyBonus += 0.1; } },
+];
+
+export type DecorId = 'snakePlant' | 'banana' | 'flowers' | 'birdcage' | 'becak' | 'shopLights' | 'flags';
+
+/**
+ * Decor nobody picks: each piece comes when the run's total stars reach `stars` (the tutorial
+ * doesn't count), so good nights dress the stall up sooner. The balance report prints the night
+ * a run reaches each one; nothing in the game reads them yet.
+ */
+export const STAR_DECOR: { id: DecorId; stars: number }[] = [
+  { id: 'snakePlant', stars: 3 },
+  { id: 'banana', stars: 6 },
+  { id: 'flowers', stars: 10 },
+  { id: 'birdcage', stars: 14 },
+  { id: 'becak', stars: 19 },
+  { id: 'shopLights', stars: 22 },
+  { id: 'flags', stars: 27 },
 ];
 
 export type EventId = 'clear' | 'drizzle' | 'newYear' | 'critic' | 'dampCharcoal' | 'moon' | 'rush' | 'tour' | 'celebrity';

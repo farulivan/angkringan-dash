@@ -224,6 +224,24 @@ export function lineExit(at: Vec): Vec[] {
 }
 
 /**
+ * The lane a group that finds the line full walks back along: off the mat, between the way in and
+ * `STREET_LANE`, clear of anyone walking either.
+ */
+export const BACK_LANE = QUEUE_MAT.y + 84;
+
+/**
+ * For a group that comes by while the line is full. They come up the street in single file like
+ * everyone else, stop behind the last group at the mat's open end to look at the line, then turn
+ * and walk back the way they came. Member `i` keeps their place in the file. The view holds
+ * everyone at `look` until the whole group is there, so they turn together.
+ */
+export function turnBack(i: number, size: number): { look: Vec; away: Vec[] } {
+  const k = size - 1 - i;
+  const look = { x: 20 - k * 72, y: QUEUE_MAT.y + (k % 2) * 30 };
+  return { look, away: [{ x: look.x - 50, y: BACK_LANE }, { x: ENTRANCE.x - 120, y: BACK_LANE }] };
+}
+
+/**
  * Up from a seat and out along the aisles: a step back off the bench, to the nearest aisle, down
  * to the front of the room, and off past the front corner.
  */

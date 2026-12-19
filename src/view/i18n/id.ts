@@ -98,7 +98,6 @@ export const id: Strings = {
 
   world: {
     closed: 'Tutup',
-    opensNight: (n) => `Buka malam ke-${n}`,
     seatHere: (n) => `Duduk di sini · ${n} kursi`,
   },
 
@@ -215,11 +214,13 @@ export const id: Strings = {
     hands: 'Bawaan Kelinci ada batasnya. Taruh piring kotor di tempat cuci atau sajikan dulu yang sedang dibawa.',
     streak: 'Layanan yang cepat membangun streak tip. Layani tamu selagi lingkaran gelembungnya masih emas!',
     chain: 'Tips: klik beberapa hal berturut-turut, nanti Kelinci mengerjakannya sesuai urutan. Klik nomornya untuk membatalkan.',
+    walkedBy: 'Antreannya penuh, jadi rombongan itu batal mampir. Dudukkan tamu lebih cepat, atau pilih Meja Baru sebelum malam berikutnya.',
   },
 
   float: {
     goalReached: 'Target tercapai!',
     stormedOff: 'Pergi dengan kesal!',
+    lineFull: 'Antrean penuh!',
     cheeredUp: (bonus) => `Jadi ceria! +${bonus}`,
     handsFull: 'Tangan penuh!',
     tooManyTasks: 'Terlalu banyak tugas!',
@@ -279,7 +280,6 @@ export const id: Strings = {
     nextNight: 'Malam berikutnya',
     newDish: (names) => `menu baru: ${names.join(', ')}`,
     newGuests: (names) => `tamu baru: ${names.join(', ')}`,
-    newTable: 'satu meja lagi dibuka',
     yourPerks: 'Perk-mu',
     owned: (n, max) => `Sudah punya ${n} dari ${max}`,
     fresh: 'Baru!',
@@ -331,21 +331,23 @@ export const id: Strings = {
   },
 
   perk: {
+    table: { name: 'Meja Baru', desc: 'Satu meja lagi lengkap dengan bangkunya, jadi satu rombongan lagi bisa langsung duduk.' },
     sandals: { name: 'Sandal Jepit Baru', desc: 'Kelinci berjalan 20% lebih cepat.' },
     tray: { name: 'Nampan Bambu', desc: 'Bisa membawa satu piring lagi.' },
     burner: { name: 'Anglo Tambahan', desc: 'Panda bisa memasak satu hidangan lagi sekaligus.' },
-    fan: { name: 'Kipas Bambu', desc: 'Arang yang dikipasi lebih panas, jadi masakan matang 20% lebih cepat.' },
+    fan: { name: 'Kipas Angin', desc: 'Kipas kecil menjaga bara arang tetap menyala, jadi masakan matang 25% lebih cepat.' },
     radio: { name: 'Radio Tua', desc: 'Lagu-lagu lawas dari radio membuat semua tamu sabar menunggu 15% lebih lama.' },
     tipjar: { name: 'Toples Tip', desc: 'Nilai tip naik 30%.' },
     tea: { name: 'Teh Nasgitel', desc: 'Panas, legi, kental. Pengaruh tamu yang cemberut ke meja sekitarnya tinggal separuh.' },
     busker: { name: 'Pengamen', desc: 'Keceriaan tamu yang ceria menular dua kali lebih kuat.' },
     stools: { name: 'Dingklik Antrean', desc: 'Kesabaran tamu yang mengantre berkurang 40% lebih lambat.' },
-    peanuts: { name: 'Kacang Rebus Gratis', desc: 'Kesabaran tamu yang menunggu makanan berkurang 30% lebih lambat.' },
-    bell: { name: 'Bel Pesanan', desc: 'Mencatat pesanan dan menyajikan makanan memulihkan 0,5 hati tambahan.' },
+    peanuts: { name: 'Kacang Rebus Gratis', desc: 'Kesabaran tamu yang menunggu makanan berkurang 35% lebih lambat.' },
+    bell: { name: 'Bel Pesanan', desc: 'Mencatat pesanan dan menyajikan makanan memulihkan 0,75 hati tambahan.' },
     cat: {
       name: 'Kucing Angkringan',
       desc: 'Semua orang suka kucing angkringan. Batas waktu layanan cepat jadi 50% lebih panjang, dan streak-mu bisa naik 4 tingkat lagi.',
     },
+    lights: { name: 'Lampu Hias', desc: 'Untaian bohlam hangat di atas meja-meja. Angkringan yang terang mengundang lebih banyak tamu yang ceria.' },
   },
 
   event: {

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { BASE_STATS, CLASSIC_NIGHTS, EVENTS_FROM, NIGHTS, TUNING, UPGRADES, nightDef, starThresholds, starsFor, type NightDef, type RunStats } from '../src/sim/content';
-import { ShiftSim, FIXED_DT, type ShiftConfig } from '../src/sim/shift';
-import { Bot } from '../src/sim/bot';
-import { Run } from '../src/sim/run';
+import { BASE_STATS, BASE_TABLES, CLASSIC_NIGHTS, EVENTS_FROM, NIGHTS, TABLE_ORDER, STAR_DECOR, TUNING, UPGRADES, nightDef, starThresholds, starsFor, type NightDef } from '../src/sim/content';
+import { ShiftSim, FIXED_DT, type ShiftConfig, type ShiftResult } from '../src/sim/shift';
+import { Bot, pickPerk, type PerkPolicy } from '../src/sim/bot';
+import { Run, type RunMode, type RunSave } from '../src/sim/run';
 import { route, nodeAt, tableSpot, KITCHEN_SPOT } from '../src/sim/layout';
 
-/** A night's shift as a run would set it up, before perks and events. Defaults to night 1. */
+/** A night's shift as a new run would set it up: no perks, no event, the two first tables. Defaults to night 1. */
 function config(overrides: Partial<ShiftConfig> = {}, n: NightDef = NIGHTS[1]): ShiftConfig {
   return {
     seed: 42,
@@ -13,7 +13,7 @@ function config(overrides: Partial<ShiftConfig> = {}, n: NightDef = NIGHTS[1]): 
     spawn: n.spawn,
     goal: n.goal,
     stars: starThresholds(n),
-    tables: n.tables,
+    tables: BASE_TABLES,
     menu: n.menu,
     moods: n.moods,
     sizes: n.sizes,
@@ -305,6 +305,43 @@ describe('stars and runs', () => {
     expect(run.stacksOf('tray')).toBeLessThanOrEqual(2);
   });
 
+  it('always offers a new table while one is left to build, and builds them in order', () => {
+    const run = new Run({ seed: 11 });
+    expect(run.tables()).toEqual(BASE_TABLES);
+    for (let i = 0; i < 6; i++) {
+      const offer = run.offerPerks();
+      expect(offer).toHaveLength(3);
+      const table = offer.find((u) => u.id === 'table');
+      if (run.stacksOf('table') < TABLE_ORDER.length) {
+        expect(table, `pick ${i}`).toBeDefined();
+        run.takePerk(table!);
+      } else {
+        expect(table).toBeUndefined();
+      }
+    }
+    expect(run.tables()).toEqual([...BASE_TABLES, ...TABLE_ORDER]);
+    run.ensureModifier();
+    expect(run.shiftConfig().tables).toEqual(run.tables());
+  });
+
+  it('string lights bring more sunny guests', () => {
+    const run = new Run({ seed: 3 });
+    run.ensureModifier();
+    const before = run.shiftConfig().moods.sunny;
+    run.takePerk(UPGRADES.find((u) => u.id === 'lights')!);
+    expect(run.shiftConfig().moods.sunny).toBeCloseTo(before + 0.1);
+  });
+
+  it('loads a version 2 save with the tables its night had', () => {
+    const save = { v: 2, seed: 4, rng: 4, mode: 'classic', difficulty: 'normal', night: 5, perks: ['sandals', 'sandals', 'sandals', 'tea'], results: [], modifier: 'clear', modifierNight: 5, lastModifier: null } as RunSave;
+    const run = Run.fromSave(save)!;
+    expect(run.tables()).toEqual([0, 1, 3, 4, 2]);
+    // Sandals go to two now, not three.
+    expect(run.stacksOf('sandals')).toBe(2);
+    expect(run.stacksOf('tea')).toBe(1);
+    expect(run.toSave().v).toBe(3);
+  });
+
   it('saves and resumes a run exactly', () => {
     const run = new Run({ seed: 77, difficulty: 'relaxed' });
     run.ensureModifier();
@@ -316,27 +353,20 @@ describe('stars and runs', () => {
     expect(copy.night).toBe(2);
     expect(copy.perks).toEqual(run.perks);
     expect(copy.stats).toEqual(run.stats);
+    expect(copy.tables()).toEqual(run.tables());
     expect(copy.modifier.id).toBe(run.modifier.id);
     expect(copy.shiftConfig()).toEqual(run.shiftConfig());
     expect(copy.offerPerks().map((p) => p.id)).toEqual(run.offerPerks().map((p) => p.id));
   });
 });
 
-describe('balance (bot plays every night)', () => {
-  // A rough stand-in for picking a sensible perk after each night: by night n, n - 1 perks.
-  const PICKS = ['sandals', 'tray', 'radio', 'fan', 'burner', 'peanuts', 'sandals', 'tipjar', 'bell', 'tray', 'stools', 'fan', 'radio', 'tea'];
-  const statsFor = (night: number): RunStats => {
-    const s = { ...BASE_STATS };
-    for (const id of PICKS.slice(0, Math.max(0, night - 1))) UPGRADES.find((u) => u.id === id)!.apply(s);
-    s.drainMult *= nightDef(night).drain ?? 1;
-    return s;
-  };
-
+describe('balance (bot plays whole runs)', () => {
   it('the tutorial and night one are cleared by a slow, mood-blind player every time', () => {
     for (const night of [0, 1]) {
       let wins = 0;
       for (let seed = 1; seed <= 20; seed++) {
-        const sim = new ShiftSim(config({ seed, stats: statsFor(night) }, NIGHTS[night]));
+        const stats = { ...BASE_STATS, drainMult: nightDef(night).drain ?? 1 };
+        const sim = new ShiftSim(config({ seed, stats }, NIGHTS[night]));
         runFor(sim, 900, new Bot(sim, 1.2, false));
         if (sim.result().passed) wins++;
       }
@@ -344,37 +374,76 @@ describe('balance (bot plays every night)', () => {
     }
   });
 
+  interface Played {
+    result: ShiftResult;
+    tables: number;
+    stars: number;
+    length: number;
+  }
+
+  /**
+   * A run from night 1, as a player would play it: tonight's event, the perks the run offers, one
+   * picked by `policy` after each night. A failed night counts as failed and the run carries on,
+   * as if the player had retried it. A classic run plays to its end, an endless one to `until`.
+   */
+  function playRun(seed: number, reaction: number, policy: PerkPolicy, mode: RunMode = 'classic', until = CLASSIC_NIGHTS): Played[] {
+    const run = new Run({ seed, mode });
+    const out: Played[] = [];
+    for (;;) {
+      run.ensureModifier();
+      const sim = new ShiftSim(run.shiftConfig());
+      runFor(sim, 900, new Bot(sim, reaction, true));
+      run.record(sim.result());
+      out.push({ result: sim.result(), tables: run.tables().length, stars: run.totalStars, length: sim.t });
+      if (run.isLastNight || run.night >= until) return out;
+      const perk = pickPerk(run, run.offerPerks(), policy);
+      if (perk) run.takePerk(perk);
+      run.advance();
+    }
+  }
+
+  const RUNS = 30;
+  const pct = (xs: number[], p: number) => [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(p * xs.length))];
+  const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+
+  function nightRow(reaction: number, night: number, nights: Played[]): string {
+    const coins = nights.map((p) => p.result.coins);
+    const stars = [0, 0, 0, 0];
+    for (const p of nights) stars[p.result.stars]++;
+    const def = nightDef(night);
+    const [, s2, s3] = starThresholds(def);
+    return (
+      `bot ${reaction}s night ${night}: goal ${def.goal}/${s2}/${s3} | p20/50/80 ${pct(coins, 0.2)}/${pct(coins, 0.5)}/${pct(coins, 0.8)}` +
+      ` | win ${nights.filter((p) => p.result.passed).length}/${RUNS} | stars 0-3: ${stars.join('/')}` +
+      ` | lost ${avg(nights.map((p) => p.result.lost)).toFixed(1)} | walked ${avg(nights.map((p) => p.result.walkedBy ?? 0)).toFixed(1)}` +
+      ` | line ${avg(nights.map((p) => p.result.lineWait ?? 0)).toFixed(1)}s` +
+      ` | tables ${avg(nights.map((p) => p.tables)).toFixed(1)} | ${avg(nights.map((p) => p.length)).toFixed(0)}s`
+    );
+  }
+
   it('prints a balance report', () => {
     const rows: string[] = [];
-    const nights = [...NIGHTS.keys(), CLASSIC_NIGHTS + 1, CLASSIC_NIGHTS + 3, CLASSIC_NIGHTS + 5];
-    for (const reaction of [0.45, 1.0]) for (const night of nights) {
-      const n = nightDef(night);
-      const coins: number[] = [];
-      const stars = [0, 0, 0, 0];
-      let wins = 0;
-      let lost = 0;
-      let length = 0;
-      let streak = 0;
-      const earned = { food: 0, tips: 0, streak: 0, cheer: 0 };
-      for (let seed = 1; seed <= 30; seed++) {
-        const sim = new ShiftSim(config({ seed: seed * 101 + night, stats: statsFor(night) }, n));
-        runFor(sim, 900, new Bot(sim, reaction, true));
-        const r = sim.result();
-        coins.push(r.coins);
-        stars[r.stars]++;
-        if (r.passed) wins++;
-        lost += r.lost;
-        length += sim.t;
-        streak += r.bestStreak;
-        for (const k of Object.keys(earned) as (keyof typeof earned)[]) earned[k] += r.earned[k] / 30;
+    for (const reaction of [0.45, 1.0]) {
+      for (const policy of ['balanced', 'tablesFirst', 'noTables'] as PerkPolicy[]) {
+        const runs = Array.from({ length: RUNS }, (_, i) => playRun(i * 101 + 7, reaction, policy));
+        if (policy !== 'balanced') {
+          const wins = runs[0].map((_, n) => runs.filter((r) => r[n].result.passed).length);
+          rows.push(`bot ${reaction}s ${policy}: wins by night ${wins.join(' ')} (of ${RUNS})`);
+          continue;
+        }
+        for (let n = 0; n < CLASSIC_NIGHTS; n++) rows.push(nightRow(reaction, n + 1, runs.map((r) => r[n])));
+        // The night each piece of decor arrives, on average, for runs that reach it.
+        const arrivals = STAR_DECOR.map((d) => {
+          const at = runs.map((r) => r.findIndex((p) => p.stars >= d.stars)).filter((i) => i >= 0);
+          return `${d.id} ${d.stars}★ ${at.length ? `night ${(avg(at) + 1).toFixed(1)}` : 'never'} (${at.length}/${RUNS})`;
+        });
+        rows.push(`bot ${reaction}s decor: ${arrivals.join(' | ')}`);
       }
-      coins.sort((a, b) => a - b);
-      const [, s2, s3] = starThresholds(n);
-      rows.push(
-        `bot ${reaction}s night ${night}: goal ${n.goal}/${s2}/${s3} | p20/50/80 ${coins[6]}/${coins[15]}/${coins[24]} (min ${coins[0]}, max ${coins[29]}) | win ${wins}/30 | stars 0-3: ${stars.join('/')} | lost ${(lost / 30).toFixed(1)} | best streak ${(streak / 30).toFixed(1)} | food/tips/streak/cheer ${earned.food.toFixed(0)}/${earned.tips.toFixed(0)}/${earned.streak.toFixed(0)}/${earned.cheer.toFixed(0)} | ${(length / 30).toFixed(0)}s`,
-      );
+      // Endless carries on from the last classic night's crowd.
+      const endless = Array.from({ length: RUNS }, (_, i) => playRun(i * 101 + 7, reaction, 'balanced', 'endless', 20));
+      for (const night of [16, 18, 20]) rows.push(nightRow(reaction, night, endless.map((r) => r[night - 1])));
     }
     console.log('\n' + rows.join('\n'));
-    expect(rows).toHaveLength(nights.length * 2);
-  }, 300000);
+    expect(rows.length).toBeGreaterThan(0);
+  }, 600000);
 });

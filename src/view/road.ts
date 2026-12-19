@@ -25,7 +25,6 @@ export function unlocksFor(n: number): Unlock[] {
   const out: Unlock[] = [];
   const dishes = cur.menu.filter((m) => !prev.menu.includes(m));
   for (const d of dishes) out.push({ icon: DISHES[d].icon, text: t().upgrade.newDish([t().dish[d]]) });
-  if (cur.tables.length > prev.tables.length) out.push({ icon: 'ui_table', text: t().upgrade.newTable });
   if (cur.moods.grumpy > 0 && prev.moods.grumpy === 0) out.push({ icon: 'mood_grumpy', text: t().road.grumpy });
   const traits = (Object.keys(cur.traits) as Trait[]).filter((tr) => !(tr in prev.traits));
   for (const tr of traits) if (TRAITS[tr].icon) out.push({ icon: TRAITS[tr].icon, text: t().upgrade.newGuests([t().trait[tr].name]) });

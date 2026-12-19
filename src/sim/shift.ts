@@ -71,6 +71,8 @@ export interface Group {
   timerTotal: number;
   /** When the group last asked for something (to order or to pay). */
   askedAt: number;
+  /** When the group joined the line. */
+  arrivedAt: number;
   patience: number;
   tableId: number | null;
   served: boolean;
@@ -142,6 +144,8 @@ export interface Earnings {
 
 export type SimEvent =
   | { type: 'groupArrived'; groupId: number }
+  /** A group came by, found the line full and turned back. They never join the night. */
+  | { type: 'walkedBy'; members: Member[] }
   | { type: 'seated'; groupId: number; tableId: number }
   | { type: 'readyToOrder'; groupId: number }
   | { type: 'orderTaken'; groupId: number; tableId: number }
@@ -198,6 +202,10 @@ export interface ShiftResult {
   guests: number;
   bestStreak: number;
   earned: Earnings;
+  /** Average seconds a group spent in line before it was seated or gave up. Saves from before it was kept have none. */
+  lineWait?: number;
+  /** Groups that found the line full and turned back. Saves from before it was kept have none. */
+  walkedBy?: number;
 }
 
 export class ShiftSim {
@@ -207,12 +215,17 @@ export class ShiftSim {
   coins = 0;
   servedGroups = 0;
   lostGroups = 0;
+  /** Groups that found the line full and turned back: sales a bigger stall would have made. */
+  walkedBy = 0;
   cheeredGroups = 0;
   guestsServed = 0;
   finished = false;
   streak = 0;
   bestStreak = 0;
   readonly earned: Earnings = { food: 0, tips: 0, streak: 0, cheer: 0 };
+  /** Seconds groups have spent in line, and how many groups have left it. */
+  private lineTime = 0;
+  private lineLeft = 0;
 
   readonly tables: Table[];
   readonly groups = new Map<number, Group>();
@@ -353,6 +366,8 @@ export class ShiftSim {
       guests: this.guestsServed,
       bestStreak: this.bestStreak,
       earned: { ...this.earned },
+      lineWait: this.lineLeft ? this.lineTime / this.lineLeft : 0,
+      walkedBy: this.walkedBy,
     };
   }
 
@@ -363,7 +378,7 @@ export class ShiftSim {
   seat(groupId: number, tableId: number): boolean {
     if (!this.canSeat(groupId, tableId)) return false;
     const g = this.groups.get(groupId)!;
-    this.queue = this.queue.filter((id) => id !== groupId);
+    this.leaveLine(g);
     this.tables[tableId].groupId = groupId;
     g.tableId = tableId;
     g.state = 'seating';
@@ -412,6 +427,14 @@ export class ShiftSim {
     this.events.push(e);
   }
 
+  /** Out of the line, to a table or for good. */
+  private leaveLine(g: Group) {
+    if (!this.queue.includes(g.id)) return;
+    this.queue = this.queue.filter((id) => id !== g.id);
+    this.lineTime += this.t - g.arrivedAt;
+    this.lineLeft++;
+  }
+
   /** Prompt service builds the streak; keeping a guest waiting too long breaks it. */
   private judge(g: Group, since: number) {
     if (this.t - since <= this.stats.promptWindow) {
@@ -429,15 +452,25 @@ export class ShiftSim {
     if (lost > 0) this.emit({ type: 'streakLost', streak: lost });
   }
 
+  /**
+   * Groups turn up on the night's schedule whether or not there's room for them. One that finds
+   * the line full turns back, so a stall with too few tables loses sales.
+   */
   private updateSpawns() {
     if (this.spawnsLeft <= 0 || this.t < this.nextSpawnAt) return;
-    if (this.queue.length >= TUNING.queueCap) return;
     if (this.cfg.maxGroups && this.groups.size >= this.cfg.maxGroups) {
       // Full: the next group comes a moment after one leaves.
       this.nextSpawnAt = this.t + 1.5;
       return;
     }
-    this.spawnGroup();
+    if (this.queue.length >= TUNING.queueCap) {
+      // The critic and the celebrity tonight's event promised wait for room instead.
+      const index = this.cfg.groups - this.spawnsLeft;
+      if (index === this.criticAt || (index === this.celebrityAt && !this.starSpawned)) return;
+      this.walkBy();
+    } else {
+      this.spawnGroup();
+    }
     this.spawnsLeft--;
     let gap = this.rng.range(this.cfg.spawn[0], this.cfg.spawn[1]);
     if (this.cfg.waves) {
@@ -459,6 +492,13 @@ export class ShiftSim {
       }
     }
     return 'none';
+  }
+
+  private walkBy() {
+    const size = Math.min(this.rng.weightedIndex(this.cfg.sizes) + 1, 4);
+    const members = this.rng.shuffle([...CUSTOMER_ANIMALS]).slice(0, size).map((animal) => ({ animal, outfit: this.rng.pick(OUTFITS) }));
+    this.walkedBy++;
+    this.emit({ type: 'walkedBy', members });
   }
 
   private spawnGroup() {
@@ -489,6 +529,7 @@ export class ShiftSim {
       timer: 0,
       timerTotal: 0,
       askedAt: 0,
+      arrivedAt: this.t,
       patience: TUNING.maxPatience,
       tableId: null,
       served: false,
@@ -594,7 +635,7 @@ export class ShiftSim {
     g.timer = g.timerTotal = TUNING.leaveTime;
     g.happyLeave = false;
     this.lostGroups++;
-    this.queue = this.queue.filter((id) => id !== g.id);
+    this.leaveLine(g);
     if (tableId !== null) {
       const t = this.tables[tableId];
       t.groupId = null;

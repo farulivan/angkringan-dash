@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DECOR,
+  LINE_MOUTH,
   POLES,
   QUEUE_ROPE,
   QUEUE_SPOTS,
@@ -14,6 +15,7 @@ import {
   lineExit,
   seats,
   tableExit,
+  turnBack,
   type Vec,
 } from '../src/sim/layout';
 
@@ -154,6 +156,22 @@ describe('guest routes', () => {
           expect(bumps(path.slice(1), movedUp), `party of ${size} at spot ${spot}, member ${i}, after stepping out`).toEqual([]);
         }
       });
+    }
+  });
+
+  it('walks a group up to a full line and back, clear of it and of anyone else on the street', () => {
+    const full = QUEUE_SPOTS.flatMap((_, j) => inLine(4, j));
+    // Guests who gave up in line, walking off along the street from every place in it.
+    const leaving = full.flatMap((m) => [...along(lineExit(m))]);
+    for (const size of SIZES) {
+      for (let i = 0; i < size; i++) {
+        const { look, away } = turnBack(i, size);
+        expect(bumps([arrival(i, size), look], full), `party of ${size}, member ${i}, walking up`).toEqual([]);
+        expect(bumps([look, ...away], [...full, ...leaving]), `party of ${size}, member ${i}, walking back`).toEqual([]);
+        // The next group can walk in while this one walks back.
+        const arriving = [0, 1, 2, 3].flatMap((j) => [...along([arrival(j, 4), LINE_MOUTH])]);
+        expect(bumps(away, arriving), `party of ${size}, member ${i}, past the next group`).toEqual([]);
+      }
     }
   });
 
