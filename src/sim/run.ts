@@ -18,6 +18,7 @@ import {
   type UpgradeDef,
 } from './content';
 import type { ShiftConfig, ShiftResult } from './shift';
+import { stallFrom, type StallBuild } from './stall';
 
 export type RunMode = 'classic' | 'endless';
 
@@ -98,6 +99,11 @@ export class Run {
   /** The tables built so far: the two the stall starts with, then one per New Table. */
   tables(): number[] {
     return [...BASE_TABLES, ...TABLE_ORDER.slice(0, this.stacksOf('table'))];
+  }
+
+  /** What the stall has built so far, for the 3D view: tables, perks and the decor the stars have earned. */
+  stall(): StallBuild {
+    return stallFrom(this.perks, this.totalStars);
   }
 
   get totalCoins(): number {
