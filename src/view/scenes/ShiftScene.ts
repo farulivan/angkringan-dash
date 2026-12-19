@@ -4,20 +4,21 @@ import { ShiftSim, FIXED_DT, type Group, type GroupState, type SimEvent, type Ta
 import type { Run } from '../../sim/run';
 import { DISHES, NIGHTS, TRAITS, TUNING, nightDef, type DishId, type Mood, type Trait } from '../../sim/content';
 import {
-  AISLE_X,
-  AISLE_Y,
-  ENTRANCE,
   KITCHEN_SPOT,
+  LINE_MOUTH,
   QUEUE_SPOTS,
-  ROOM,
   STALL_AT,
   TABLE_DEFS,
   TUB_SPOT,
   WASH_AT,
+  arrival,
   clusterOffsets,
+  dropExit,
+  lineEntry,
+  lineExit,
   seats,
+  tableExit,
   tableSpot,
-  type Seat,
   type Vec,
 } from '../../sim/layout';
 import { HEIGHT, World3D, groundAt, type Actor, type TableHandle } from '../../view3d/world';
@@ -119,8 +120,6 @@ const WALK = { arrive: 170, shuffle: 150, leave: 150, storm: 240 };
 const QUEUE_FACE = Math.PI / 2 - 0.35;
 /** Carried guests look at the camera. */
 const CARRIED_FACE = Math.PI / 4;
-/** Off screen past the front corner, where guests head when they leave. */
-const EXIT: Vec[] = [{ x: ROOM.w + 80, y: ROOM.d + 20 }, { x: ROOM.w + 230, y: ROOM.d + 160 }];
 /** Floor colours for the rings round tables and guests. */
 const MINT = FX.floorMint;
 const HONEY = FX.floorHoney;
@@ -899,7 +898,8 @@ export class ShiftScene extends Phaser.Scene {
 
   private createGroupView(g: Group): GroupView {
     const members = g.members.map((m, i) => {
-      const a = this.world.addGuest(m.animal, m.outfit, ENTRANCE.x - i * 46, ENTRANCE.y + (i % 2) * 30);
+      const from = arrival(i, g.size);
+      const a = this.world.addGuest(m.animal, m.outfit, from.x, from.y);
       a.rest = QUEUE_FACE;
       return a;
     });
@@ -1016,13 +1016,11 @@ export class ShiftScene extends Phaser.Scene {
         v = this.createGroupView(g);
         this.groupViews.set(g.id, v);
       }
-      if (v.placement === 'drag' && g.state !== 'queue') {
-        // They left the line mid-drag (stormed off). Let go of them.
+      const carried = v.placement === 'drag' && g.state !== 'queue';
+      if (carried) {
+        // They gave up while carried. Let go of them; they stay up until they hop down.
         if (this.drag?.groupId === g.id) this.drag = null;
-        v.members.forEach((m) => {
-          m.lift = 0;
-          m.setRing(null);
-        });
+        v.members.forEach((m) => m.setRing(null));
         v.placement = 'queue';
       }
       if (v.placement === 'drag') {
@@ -1030,18 +1028,19 @@ export class ShiftScene extends Phaser.Scene {
       } else if (g.state === 'queue') {
         const idx = this.sim.queue.indexOf(g.id);
         if (v.placement !== 'queue' || v.queueIndex !== idx) {
-          const speed = v.placement === 'entering' ? WALK.arrive : WALK.shuffle;
           const spots = this.queueSpots(g, idx);
           v.members.forEach((m, i) => {
             m.lift = 0;
-            m.walk([{ x: m.x + 0.01, y: spots[i].y }, spots[i]], speed);
+            // Anyone not yet in through the mat's open end comes in by it; the rest step along.
+            if (m.x < LINE_MOUTH.x) m.walk(lineEntry(spots[i]), WALK.arrive);
+            else m.walk([{ x: m.x + 0.01, y: spots[i].y }, spots[i]], WALK.shuffle);
             m.rest = QUEUE_FACE;
           });
           v.placement = 'queue';
           v.queueIndex = idx;
         }
       } else if (g.state === 'leaving') {
-        if (v.placement !== 'leaving') this.startLeaving(g, v);
+        if (v.placement !== 'leaving') this.startLeaving(g, v, carried);
       } else if (g.tableId !== null && v.placement !== 'table') {
         v.tableId = g.tableId;
         this.seatMembers(v, g.tableId);
@@ -1174,20 +1173,12 @@ export class ShiftScene extends Phaser.Scene {
   }
 
   /**
-   * Out from the seats along the aisles and off past the front corner, one behind the other. A
-   * group that gives up waiting in line walks back the way it came.
+   * Off they go. Diners leave their seats one behind the other, along the aisles and off past the
+   * front corner. A group that gives up in line steps out of it onto the street and walks back
+   * the way it came. A group that gives up while carried hops down onto the nearest aisle and
+   * leaves the way diners do.
    */
-  private exitPath(s: Seat): Vec[] {
-    const rear = Math.abs(s.face) < 0.1;
-    const back = rear ? { x: s.x, y: s.y - 38 } : { x: s.x - 38, y: s.y };
-    const ax = rear
-      ? AISLE_X.reduce((best, x) => (Math.abs(x - back.x) < Math.abs(best - back.x) ? x : best), AISLE_X[0])
-      : [...AISLE_X].reverse().find((x) => x < back.x) ?? AISLE_X[0];
-    const front = AISLE_Y[AISLE_Y.length - 1];
-    return [back, { x: ax, y: back.y }, { x: ax, y: front }, { x: AISLE_X[AISLE_X.length - 1], y: front }, ...EXIT];
-  }
-
-  private startLeaving(g: Group, v: GroupView) {
+  private startLeaving(g: Group, v: GroupView, carried: boolean) {
     if (this.drag?.groupId === g.id) this.drag = null;
     if (this.selected === g.id) this.clearSelection();
     const fromLine = v.placement !== 'table';
@@ -1197,17 +1188,25 @@ export class ShiftScene extends Phaser.Scene {
     if (g.happyLeave) this.fx.emote(v.uiAt.x, v.uiAt.y, 'emote_happy', 56);
     const speed = g.happyLeave ? WALK.leave : WALK.storm;
     const ss = v.tableId !== null ? seats(v.tableId) : [];
+    const drop = carried ? dropExit(this.uiAnchor(v)) : [];
     let left = v.members.length;
+    const gone = () => {
+      if (--left === 0) this.removeGroupView(v);
+    };
     v.members.forEach((m, i) => {
       m.char.eating = false;
       m.setRing(null);
-      m.lift = 0;
-      const path = fromLine || !ss[i] ? [{ x: m.x - 60, y: m.y }, { x: ENTRANCE.x - i * 40, y: ENTRANCE.y }] : this.exitPath(ss[i]);
-      this.time.delayedCall(i * 330, () =>
-        m.walk(path, speed, () => {
-          if (--left === 0) this.removeGroupView(v);
-        }),
-      );
+      if (!fromLine && ss[i]) {
+        this.time.delayedCall(i * 330, () => m.walk(tableExit(ss[i]), speed, gone));
+      } else if (carried) {
+        // One after another, so they land apart and walk off in file.
+        const away = () => m.walk(drop.slice(1), speed, gone);
+        this.time.delayedCall(i * 330, () => m.hopTo(drop[0], { dur: 0.38, arc: 36 }, away));
+      } else {
+        m.lift = 0;
+        // All at once: in the gap they file out one behind the other.
+        m.walk(lineExit(m), speed, gone);
+      }
     });
   }
 

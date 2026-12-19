@@ -39,10 +39,37 @@ export const BOH = { w: 235 };
 export const STALL_AT: Vec = { x: 115, y: 760 };
 /** The wash station's centre, its back against the wall, a step from the cart's back end. */
 export const WASH_AT: Vec = { x: 45, y: 430 };
-/** The woven mat guests wait on, on the street outside the front-left edge. */
-export const QUEUE_MAT = { x: 0, y: ROOM.d + 100, length: 620, width: 150 };
+/**
+ * The woven mat guests wait on, on the street outside the front-left edge. It's wide enough for
+ * a party of four standing across it to keep their heads clear of the rope.
+ */
+export const QUEUE_MAT = { x: 0, y: ROOM.d + 118, length: 650, width: 186 };
+/**
+ * A rope on four bamboo posts along the mat's deck side keeps the line off the deck. The street
+ * side is open, so a guest who gives up can step out of line.
+ */
+export const QUEUE_ROPE = {
+  y: QUEUE_MAT.y - QUEUE_MAT.width / 2 - 12,
+  posts: [0, 1, 2, 3].map((i) => 15 + (i * (QUEUE_MAT.length - 30)) / 3),
+};
 /** The street is a step below the deck. */
 export const STREET_DROP = 16;
+
+/** Decor standing on the floor. The guests' routes keep clear of it (tests/routes.test.ts). */
+export const DECOR = {
+  /** A banana plant in the back-right corner, out of the aisle along the right edge. */
+  banana: { x: 770, y: 95 },
+  snakePlant: { x: 300, y: 34 },
+  /** A petromax on a bamboo post, and the menu board, where the line starts. */
+  lamp: { x: -40, y: ROOM.d + 40 },
+  board: { x: -60, y: ROOM.d + 15 },
+};
+/** Bamboo poles for the bulb strings, at three corners of the deck. */
+export const POLES: Vec[] = [
+  { x: 12, y: 12 },
+  { x: ROOM.w - 12, y: 12 },
+  { x: 12, y: ROOM.d - 12 },
+];
 
 const TABLE_SIZE = { 2: 78, 4: 115 } as const;
 /** Grid rows run along x, columns along y: column 0 is the front row, nearest the cart and the door. */
@@ -135,7 +162,7 @@ export function tableSpot(id: number): Vec {
 // ---------------------------------------------------------------------------
 
 /** Front of the line is index 0, nearest the dining area; newcomers join further out. */
-export const QUEUE_SPOTS: Vec[] = [540, 400, 260, 120].map((x) => ({ x, y: QUEUE_MAT.y }));
+export const QUEUE_SPOTS: Vec[] = [558, 418, 278, 138].map((x) => ({ x, y: QUEUE_MAT.y }));
 /** Off screen at the far end of the mat, where guests come from. */
 export const ENTRANCE: Vec = { x: -260, y: QUEUE_MAT.y };
 
@@ -152,6 +179,73 @@ export function clusterOffsets(size: number): Vec[] {
     const d = (i - (size - 1) / 2) * step;
     return { x: ACROSS.x * d, y: ACROSS.y * d };
   });
+}
+
+// ---------------------------------------------------------------------------
+// How guests come and go. The view walks them along these; the sim never needs them.
+// ---------------------------------------------------------------------------
+
+/** Inside the mat's open end. Guests walk in single file to here, then spread out to their places. */
+export const LINE_MOUTH: Vec = { x: 40, y: QUEUE_MAT.y };
+/** A lane on the street past the line's open side, where guests who give up walk away. */
+export const STREET_LANE = QUEUE_MAT.y + QUEUE_MAT.width / 2 + 45;
+/** Off screen past the front corner, where guests head once they've eaten or given up at a table. */
+export const EXIT: Vec[] = [{ x: ROOM.w + 80, y: ROOM.d + 20 }, { x: ROOM.w + 230, y: ROOM.d + 160 }];
+
+/**
+ * Where member `i` of a group of `size` appears, off screen. They come in single file, a head's
+ * width apart and led by whoever will stand nearest the deck, so nobody walks past a friend
+ * already in place.
+ */
+export function arrival(i: number, size: number): Vec {
+  const k = size - 1 - i;
+  return { x: ENTRANCE.x - k * 72, y: ENTRANCE.y + (k % 2) * 30 };
+}
+
+/** Into the line: through the open end, then to the place in it. */
+export function lineEntry(spot: Vec): Vec[] {
+  return [LINE_MOUTH, spot];
+}
+
+/**
+ * Out of the line, for a guest who gave up waiting. Each group waits in a row across the mat with
+ * a gap before the next row: they step into the gap in front of them, follow it out the open
+ * side, and walk back along the street the way they came, past everyone still waiting.
+ */
+export function lineExit(at: Vec): Vec[] {
+  // Half the gap between two rows, along each floor axis.
+  const half = (QUEUE_SPOTS[0].x - QUEUE_SPOTS[1].x) / 4;
+  const gap = { x: at.x + half, y: at.y + half };
+  const out = STREET_LANE - gap.y;
+  return [gap, { x: gap.x - out, y: STREET_LANE }, { x: ENTRANCE.x - 120, y: STREET_LANE }];
+}
+
+/**
+ * Up from a seat and out along the aisles: a step back off the bench, to the nearest aisle, down
+ * to the front of the room, and off past the front corner.
+ */
+export function tableExit(s: Seat): Vec[] {
+  const rear = Math.abs(s.face) < 0.1;
+  const back = rear ? { x: s.x, y: s.y - 38 } : { x: s.x - 38, y: s.y };
+  const ax = rear
+    ? AISLE_X.reduce((best, x) => (Math.abs(x - back.x) < Math.abs(best - back.x) ? x : best), AISLE_X[0])
+    : [...AISLE_X].reverse().find((x) => x < back.x) ?? AISLE_X[0];
+  const front = AISLE_Y[AISLE_Y.length - 1];
+  return [back, { x: ax, y: back.y }, { x: ax, y: front }, { x: AISLE_X[AISLE_X.length - 1], y: front }, ...EXIT];
+}
+
+/**
+ * For a group that gives up while the player is carrying it: set down where two aisles cross,
+ * the nearest such spot, then out along the aisles past the front corner like a diner. The first
+ * point is where they land.
+ */
+export function dropExit(at: Vec): Vec[] {
+  let land: Vec = { x: AISLE_X[0], y: AISLE_Y[0] };
+  for (const x of AISLE_X) {
+    for (const y of AISLE_Y) if (Math.hypot(x - at.x, y - at.y) < Math.hypot(land.x - at.x, land.y - at.y)) land = { x, y };
+  }
+  const corner = { x: AISLE_X[AISLE_X.length - 1], y: AISLE_Y[AISLE_Y.length - 1] };
+  return [land, ...route(nodeAt(land), nodeAt(corner)).map(nodePos), ...EXIT];
 }
 
 // ---------------------------------------------------------------------------
