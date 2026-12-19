@@ -22,7 +22,7 @@ import {
   type HitTarget,
   type PickState,
 } from '../src/view3d/plan';
-import { EXIT, QUEUE_SPOTS, ROOM, STALL_AT, TABLE_DEFS, WASH_AT, arrival, lineExit, seats, tableExit, turnBack } from '../src/sim/layout';
+import { EXIT, QUEUE_SPOTS, ROOM, STALL_AT, TABLE_DEFS, WASH_AT, arrival, lineExit, seats, tableExit, tabletop, turnBack } from '../src/sim/layout';
 import { H, W, safe, setScreen, textScale, visible, type Screen } from '../src/view/size';
 
 /**
@@ -292,6 +292,22 @@ describe('iso layout', () => {
         const keys = [...TABLE_DEFS.map((d) => `t${d.id}`), ...state.queue.map((g) => `q${g.groupId}`), 'kitchen', 'tub'];
         for (const k of keys) expect(area.get(k) ?? 0, `${k} on ${name}`).toBeGreaterThanOrEqual(min * min);
       });
+    }
+  });
+
+  it('keeps what stands on a table on its top, apart, and off the half the guests sit at', () => {
+    for (const size of new Set(TABLE_DEFS.map((t) => t.size))) {
+      const spots = Object.entries(tabletop(size));
+      for (const [name, s] of spots) {
+        expect(Math.abs(s.x) + s.r, `${name} on a ${size} cm table`).toBeLessThanOrEqual(size / 2 - 1);
+        expect(Math.abs(s.y) + s.r, `${name} on a ${size} cm table`).toBeLessThanOrEqual(size / 2 - 1);
+      }
+      for (const [i, [a, p]] of spots.entries()) {
+        for (const [b, q] of spots.slice(i + 1)) expect(Math.hypot(p.x - q.x, p.y - q.y), `${a} and ${b} on a ${size} cm table`).toBeGreaterThanOrEqual(p.r + q.r + 1);
+      }
+      // The perks' things face the camera, past the middle toward the front corner.
+      const { tea, peanuts } = tabletop(size);
+      for (const s of [tea, peanuts]) expect(s.x + s.y).toBeGreaterThan(0);
     }
   });
 

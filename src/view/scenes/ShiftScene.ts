@@ -19,9 +19,11 @@ import {
   seats,
   tableExit,
   tableSpot,
+  tabletop,
   turnBack,
   type Vec,
 } from '../../sim/layout';
+import type { StallBuild } from '../../sim/stall';
 import { HEIGHT, World3D, groundAt, type Actor, type TableHandle } from '../../view3d/world';
 import { rayPick, snapPick } from '../../view3d/picking';
 import { GROUP_UI, MARK, colliders, hitKey, hudLayout, inHud, markScale, pickRules, type HitTarget, type PickState } from '../../view3d/plan';
@@ -68,6 +70,8 @@ interface GroupView {
   uiAt: Vec;
   uiShown: boolean;
   fidget: number;
+  /** Seconds until someone at the table reaches for the peanuts or the tea. */
+  habit: number;
   /** Last values drawn, so hearts and the prompt ring only redraw when they change. */
   drawnPatience: number;
   drawnRing: number;
@@ -131,6 +135,8 @@ export class ShiftScene extends Phaser.Scene {
   private run!: Run;
   private sim!: ShiftSim;
   private world!: World3D;
+  /** The stall tonight's world was built from: which perks have something to use. */
+  private build!: StallBuild;
   private acc = 0;
   private started = false;
   private paused = false;
@@ -213,6 +219,7 @@ export class ShiftScene extends Phaser.Scene {
     saveRun(this.run);
     const cfg = this.run.shiftConfig();
     const build = shownStall(this.run.stall());
+    this.build = build;
     // A dev view of another stall seats guests at its tables.
     cfg.tables = build.tables;
     this.sim = new ShiftSim(cfg);
@@ -347,6 +354,22 @@ export class ShiftScene extends Phaser.Scene {
         })
         .setDepth(DEPTH.groupUi - 20);
       this.pin(steam, () => this.world.iso.projectWorld(from));
+    }
+    // Curls of steam off the teapots on the tables, one rising as the last fades.
+    for (const p of this.world.teaSteam) {
+      const steam = this.add
+        .particles(0, 0, 'curl', {
+          x: { min: -2, max: 2 },
+          speedY: { min: -22, max: -16 },
+          speedX: { min: -3, max: 4 },
+          lifespan: 1900,
+          scale: { start: 0.5, end: 0.74 },
+          alpha: { values: [0, 0.95, 0.8, 0] },
+          rotate: { min: -10, max: 10 },
+          frequency: 760,
+        })
+        .setDepth(DEPTH.groupUi - 20);
+      this.pin(steam, () => this.world.iso.projectWorld(p));
     }
     for (const p of this.world.smokeFrom) {
       const smoke = this.add
@@ -949,6 +972,7 @@ export class ShiftScene extends Phaser.Scene {
       uiAt: { x: -200, y: 0 },
       uiShown: false,
       fidget: 2 + Math.random() * 3,
+      habit: 1.5 + Math.random() * 3,
       drawnPatience: -1,
       drawnRing: -1,
     };
@@ -1123,6 +1147,24 @@ export class ShiftScene extends Phaser.Scene {
           else if (g.trait === 'star') this.fx.emote(head.x + 30, head.y - 4, 'emote_sparkle', 34);
         }
       }
+
+      // What the perks put on the table gets used: guests waiting for their food pick at the
+      // peanuts, and anyone with tea poured takes a sip now and then.
+      if (this.started && !this.paused && v.placement === 'table' && v.tableId !== null && !v.members.some((m) => m.moving)) {
+        v.habit -= dt;
+        if (v.habit <= 0) {
+          v.habit = 2.5 + Math.random() * 3;
+          const perks = this.build.perks;
+          const nibble = perks.peanuts > 0 && (g.state === 'browsing' || g.state === 'ordering' || g.state === 'waitingFood');
+          const sip = perks.tea > 0 && (g.state === 'waitingFood' || g.state === 'eating');
+          if (nibble || sip) {
+            const m = v.members[Math.floor(Math.random() * v.members.length)];
+            this.tweens.add({ targets: m.char, reach: 0.55, duration: 260, yoyo: true, hold: 320, ease: 'Sine.easeInOut' });
+            const table = v.tableId;
+            if (nibble && (!sip || Math.random() < 0.6)) this.time.delayedCall(450, () => this.world.nibble(table));
+          }
+        }
+      }
     }
 
     for (const [id, v] of this.groupViews) {
@@ -1222,6 +1264,8 @@ export class ShiftScene extends Phaser.Scene {
     };
     v.members.forEach((m, i) => {
       m.char.eating = false;
+      this.tweens.killTweensOf(m.char);
+      m.char.reach = 0;
       m.setRing(null);
       if (!fromLine && ss[i]) {
         this.time.delayedCall(i * 330, () => m.walk(tableExit(ss[i]), speed, gone));
@@ -1243,7 +1287,8 @@ export class ShiftScene extends Phaser.Scene {
 
   private mealPoint(tableId: number): [number, number, number] {
     const d = TABLE_DEFS[tableId];
-    return [d.x - 8, d.y - 8, HEIGHT.tableTop];
+    const meal = tabletop(d.size).meal;
+    return [d.x + meal.x, d.y + meal.y, HEIGHT.tableTop];
   }
 
   private syncTables(dt: number) {

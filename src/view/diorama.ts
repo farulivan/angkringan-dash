@@ -4,7 +4,7 @@ import { World3D, HEIGHT, type Actor } from '../view3d/world';
 import { GAME_VIEW, passPoint } from '../view3d/plan';
 import type { IsoView, Zoom } from '../view3d/camera';
 import type { Food } from '../view3d/env/props';
-import { KITCHEN_SPOT, QUEUE_SPOTS, TABLE_DEFS, TUB_SPOT, WASH_AT, clusterOffsets, seats, tableSpot, walkway, type Vec } from '../sim/layout';
+import { KITCHEN_SPOT, QUEUE_SPOTS, TABLE_DEFS, TUB_SPOT, WASH_AT, clusterOffsets, seats, tableSpot, tabletop, walkway, type Vec } from '../sim/layout';
 import { DEPTH } from './theme';
 import { FULL_STALL, type StallBuild } from '../sim/stall';
 import { shownStall } from './devStall';
@@ -192,7 +192,8 @@ export class Diorama {
 
   private mealPoint(table: number): THREE.Vector3 {
     const d = TABLE_DEFS[table];
-    return at(d.x - 8, d.y - 8, HEIGHT.tableTop);
+    const meal = tabletop(d.size).meal;
+    return at(d.x + meal.x, d.y + meal.y, HEIGHT.tableTop);
   }
 
   private setMeal(table: number, food: Food) {

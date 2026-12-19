@@ -100,6 +100,26 @@ export function buildTextures(scene: Phaser.Scene) {
     ctx.fillRect(0, 0, 64, 64);
   });
 
+  // A curl of steam, the way a cartoon draws it: a white wisp with a faint lilac edge, so it still
+  // reads over a pale table top where a soft puff would vanish. Fades out at both ends.
+  make(scene, 'curl', 28, 60, (ctx) => {
+    const wisp = () => {
+      ctx.beginPath();
+      ctx.moveTo(15, 56);
+      ctx.bezierCurveTo(5, 45, 23, 33, 14, 22);
+      ctx.bezierCurveTo(8, 14, 17, 8, 14, 3);
+    };
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = vgrad(ctx, 0, 60, [[0, 'rgba(150,130,200,0)'], [0.35, 'rgba(150,130,200,0.5)'], [1, 'rgba(150,130,200,0.15)']]);
+    ctx.lineWidth = 9;
+    wisp();
+    ctx.stroke();
+    ctx.strokeStyle = vgrad(ctx, 0, 60, [[0, 'rgba(255,255,255,0)'], [0.35, 'rgba(255,255,255,1)'], [1, 'rgba(255,255,255,0.35)']]);
+    ctx.lineWidth = 5;
+    wisp();
+    ctx.stroke();
+  });
+
   make(scene, 'dot', 16, 16, (ctx) => {
     ctx.fillStyle = '#fff';
     ctx.beginPath();

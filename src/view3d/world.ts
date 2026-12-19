@@ -29,9 +29,9 @@ import { nightRig, warmLight } from './lighting';
 import { Character, OUTFITS, SPECIES, seatOffset, type OutfitSpec } from './actors/character';
 import { G, Kit, batchStatic } from './geom';
 import { PAL, poolTexture, ringTexture } from './materials';
-import { BOH, DECOR, POLES, QUEUE_MAT, QUEUE_ROPE, ROOM, STALL_AT, STREET_DROP, TABLE_DEFS, WASH_AT, benches, type Seat, type Vec } from '../sim/layout';
+import { BOH, DECOR, POLES, QUEUE_MAT, QUEUE_ROPE, ROOM, STALL_AT, STREET_DROP, TABLE_DEFS, WASH_AT, benches, tabletop, type Seat, type Vec } from '../sim/layout';
 import type { StallBuild } from '../sim/stall';
-import { buildBareBulb, buildPostLamp } from './env/upgrades';
+import { SHELLS, buildBareBulb, buildPeanutBasket, buildPostLamp, buildShellDish, buildTeaSet } from './env/upgrades';
 
 export { GAME_VIEW };
 
@@ -330,12 +330,16 @@ export class World3D {
   /** Kettle spouts and the grill, where steam and smoke rise, in world metres. */
   readonly steamFrom: THREE.Vector3[];
   readonly smokeFrom: THREE.Vector3[];
+  /** Where steam rises off each table's teapot, once the stall serves teh nasgitel. */
+  readonly teaSteam: THREE.Vector3[] = [];
   /** Panda works the grill harder while anything is cooking. */
   cooking = false;
   /** Runs at the end of each 3D frame, after the characters have moved. */
   onFrame?: (dt: number, now: number) => void;
   private readonly actors = new Set<Actor>();
   private readonly strings: BulbString[] = [];
+  /** Each table's pile of peanut shells, and how many shells it shows. */
+  private readonly shellPiles = new Map<number, { show(n: number): void; n: number }>();
   private readonly heroRing: THREE.Mesh;
   private readonly coals: THREE.PointLight;
   private readonly coalBase: number;
@@ -444,9 +448,11 @@ export class World3D {
     if (build.decor.includes('snakePlant')) statics.add(put(buildPlant(1.05), DECOR.snakePlant.x, DECOR.snakePlant.y));
 
     // The tables built so far, each batched on its own so the one under the pointer can be
-    // outlined. A slot not built yet is bare deck. The strings of lights, once there are any, put
-    // a warm pool over each table; before them, the lone bulb lights the first two.
+    // outlined. A slot not built yet is bare deck. Tea and peanuts, once the stall offers them,
+    // stand on every table, the ones built later too. The strings of lights, once there are any,
+    // put a warm pool over each table; before them, the lone bulb lights the first two.
     const lights = build.perks.lights;
+    const onTable = HEIGHT.tableTop;
     for (const def of TABLE_DEFS) {
       const open = build.tables.includes(def.id);
       const group = new THREE.Group();
@@ -456,6 +462,20 @@ export class World3D {
           const bench = put(buildBench(def.seats / 2), b.x, b.y);
           bench.rotation.y = b.alongX ? 0 : Math.PI / 2;
           group.add(bench);
+        }
+        const top = tabletop(def.size);
+        if (build.perks.tea) {
+          const tea = buildTeaSet(def.seats, top.tea.r * M);
+          group.add(put(tea.object, def.x + top.tea.x, def.y + top.tea.y, onTable));
+          this.teaSteam.push(tea.steam.add(at(def.x + top.tea.x, def.y + top.tea.y, onTable)));
+        }
+        if (build.perks.peanuts) {
+          group.add(put(buildPeanutBasket(top.peanuts.r * M), def.x + top.peanuts.x, def.y + top.peanuts.y, onTable));
+          // The shells pile up through the night, so the pile stays out of the table's batch.
+          const shells = buildShellDish();
+          group.add(put(shells.saucer, def.x + top.shells.x, def.y + top.shells.y, onTable));
+          scene.add(put(shells.pile, def.x + top.shells.x, def.y + top.shells.y, onTable));
+          this.shellPiles.set(def.id, { show: shells.show, n: 0 });
         }
       }
       const object = batchStatic(group);
@@ -568,6 +588,13 @@ export class World3D {
     const g = k.build();
     this.scene.add(g);
     return g;
+  }
+
+  /** A guest at this table eats a peanut: one more shell on its pile. */
+  nibble(tableId: number) {
+    const pile = this.shellPiles.get(tableId);
+    if (!pile || pile.n >= SHELLS) return;
+    pile.show(++pile.n);
   }
 
   /** Take something out of the world for good. */

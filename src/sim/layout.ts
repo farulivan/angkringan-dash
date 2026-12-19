@@ -97,6 +97,34 @@ export const TABLE_DEFS: TableDef[] = [
   table(5, 1, 2, 4),
 ];
 
+/** A round footprint on a table top, in cm from the table's centre along the floor's axes. */
+export interface TableSpot {
+  x: number;
+  y: number;
+  r: number;
+}
+
+/**
+ * What stands on a table of the given size, in cm from its centre. The guests sit along -x and -y,
+ * so their dish goes on the back corner in front of them, a plate's width (`meal.r`) from the
+ * edges. The perks take the front half, the side the camera sees and nobody sits at: the tea tray
+ * toward the front corner, the basket of peanuts on the right corner, and the saucer for shells
+ * just in front of the basket, where nothing hides it. The jar of crackers keeps the left corner
+ * (`buildTable`). Footprints include each rim.
+ */
+export function tabletop(size: number): { meal: TableSpot; tea: TableSpot; peanuts: TableSpot; shells: TableSpot; jar: TableSpot } {
+  const h = size / 2;
+  const big = size > 100;
+  const peanuts = { x: h * 0.64, y: -h * 0.56, r: big ? 15 : 13 };
+  return {
+    meal: { x: -h * 0.44, y: -h * 0.44, r: 17 },
+    tea: { x: h * 0.31, y: h * 0.53, r: big ? 20 : 17 },
+    peanuts,
+    shells: { x: peanuts.x + 5.5, y: peanuts.y + peanuts.r + 10, r: 7 },
+    jar: { x: -h + 17, y: h - 12, r: 8 },
+  };
+}
+
 /** Tables that share an edge influence each other's mood. */
 export function tableNeighbors(id: number): number[] {
   const t = TABLE_DEFS[id];
