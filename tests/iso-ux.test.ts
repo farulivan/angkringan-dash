@@ -22,8 +22,8 @@ import {
   type HitTarget,
   type PickState,
 } from '../src/view3d/plan';
-import { QUEUE_SPOTS, ROOM, STALL_AT, TABLE_DEFS, WASH_AT, seats } from '../src/sim/layout';
-import { H, W, safe, setScreen, textScale, type Screen } from '../src/view/size';
+import { EXIT, QUEUE_SPOTS, ROOM, STALL_AT, TABLE_DEFS, WASH_AT, arrival, lineExit, seats, tableExit } from '../src/sim/layout';
+import { H, W, safe, setScreen, textScale, visible, type Screen } from '../src/view/size';
 
 /**
  * Layout checks for the diagonal camera, run without WebGL: the game camera projects every click
@@ -83,6 +83,32 @@ function pick(cam: IsoCamera, state: PickState, x: number, y: number, coarse: bo
 const overlaps = (a: Rect, b: Rect) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
 describe('iso layout', () => {
+  it('lets guests appear and disappear only off screen, on every screen', () => {
+    // Where a guest comes from, and where each way out ends: up from a table and out of the line.
+    const ends = [
+      ...[0, 1, 2, 3].map((i) => ({ name: `arrival ${i}`, at: arrival(i, 4) })),
+      { name: 'exit', at: EXIT[EXIT.length - 1] },
+      { name: 'table exit', at: tableExit(seats(0)[0]).at(-1)! },
+      { name: 'line exit', at: lineExit(QUEUE_SPOTS[0]).at(-1)! },
+    ];
+    for (const [screen, s] of Object.entries(SCREENS)) {
+      on(s, () => {
+        const cam = gameCamera();
+        const v = visible();
+        for (const { name, at } of ends) {
+          // A whole guest, feet to ears, is out of the frame.
+          const feet = cam.project(at.x, at.y, STREET_Z);
+          const head = cam.project(at.x, at.y, STREET_Z + 140);
+          const left = Math.max(feet.x, head.x) < v.left - 30;
+          const right = Math.min(feet.x, head.x) > v.right + 30;
+          const below = Math.min(feet.y, head.y) > v.bottom + 30;
+          const above = Math.max(feet.y, head.y) < v.top - 30;
+          expect(left || right || below || above, `${name} on ${screen}`).toBe(true);
+        }
+      });
+    }
+  });
+
   it('zooms each screen into a window of the same picture, and unprojects back to the floor', () => {
     const points: [number, number, number][] = [[GAME_VIEW.target.x, GAME_VIEW.target.y, 0], [STALL_AT.x, STALL_AT.y, 90], ...TABLE_DEFS.map((d): [number, number, number] => [d.x, d.y, PLAN_H.tableTop])];
     const base = new IsoCamera(GAME_VIEW);

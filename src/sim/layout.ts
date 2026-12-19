@@ -163,8 +163,11 @@ export function tableSpot(id: number): Vec {
 
 /** Front of the line is index 0, nearest the dining area; newcomers join further out. */
 export const QUEUE_SPOTS: Vec[] = [558, 418, 278, 138].map((x) => ({ x, y: QUEUE_MAT.y }));
-/** Off screen at the far end of the mat, where guests come from. */
-export const ENTRANCE: Vec = { x: -260, y: QUEUE_MAT.y };
+/**
+ * Off screen at the far end of the mat, where guests come from: far enough up the street that a
+ * group of four starts out of sight on every screen, the zoomed-in phones included.
+ */
+export const ENTRANCE: Vec = { x: -450, y: QUEUE_MAT.y };
 
 /** One step to the right on screen, as a floor direction. */
 export const ACROSS: Vec = { x: Math.SQRT1_2, y: -Math.SQRT1_2 };
