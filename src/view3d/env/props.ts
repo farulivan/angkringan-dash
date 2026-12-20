@@ -479,6 +479,21 @@ export class BulbString {
     this.update(0);
   }
 
+  /** How many bulbs hang along the wire. */
+  get length(): number {
+    return this.anchors.length;
+  }
+
+  /** Where bulb `i` hangs, in world metres. */
+  bulbAt(i: number, out = new THREE.Vector3()): THREE.Vector3 {
+    return out.copy(this.anchors[i]).setY(this.anchors[i].y - 0.07);
+  }
+
+  /** Light only the first `n` bulbs along the wire; the others aren't drawn. */
+  light(n: number) {
+    this.bulbs.count = THREE.MathUtils.clamp(Math.floor(n), 0, this.anchors.length);
+  }
+
   update(now: number) {
     const t = now / 1000;
     for (let i = 0; i < this.anchors.length; i++) {

@@ -31,6 +31,7 @@ import { Character, OUTFITS, SPECIES, seatOffset, type OutfitSpec } from './acto
 import { G, Kit, batchStatic } from './geom';
 import { PAL, poolTexture, ringTexture } from './materials';
 import { BOH, DECOR, HELPER_TURN, PERK_SPOTS, POLES, QUEUE_MAT, QUEUE_ROPE, QUEUE_SPOTS, ROOM, STALL_AT, STOOL_ACROSS, STREET_DROP, TABLE_DEFS, TIP_BOX, WASH_AT, benches, stoolSpot, stoolTurn, tabletop, type Seat, type Vec } from '../sim/layout';
+import { TABLE_ORDER, type PerkId } from '../sim/content';
 import type { StallBuild } from '../sim/stall';
 import {
   SHELLS,
@@ -334,6 +335,8 @@ export interface WorldOptions {
   moon?: boolean;
   /** Damp charcoal: the coals sputter. */
   flicker?: boolean;
+  /** A perk on its first night: what it put in the stall stays hidden until `reveal`. */
+  reveal?: PerkId;
 }
 
 export interface TableHandle {
@@ -347,6 +350,51 @@ export interface TableHandle {
   /** A mood glow on the floor under the table. */
   aura: THREE.Mesh;
 }
+
+/** A thing a perk put in the stall, popped in on the perk's first night. */
+interface PerkPiece {
+  object: THREE.Object3D;
+  /** Its scale standing in full. */
+  scale: number;
+  /**
+   * For a piece built where it stands rather than round its own origin, the point it grows from,
+   * in its parent's space.
+   */
+  from?: THREE.Vector3;
+  /** What hangs off it and simply appears as it pops, like a tray's string. */
+  with?: THREE.Object3D[];
+  /** The space it takes standing in full, in world metres. */
+  box: THREE.Box3;
+}
+
+/** One piece of a new perk coming in, for the scene to answer with a sparkle and a sound. */
+export interface RevealBeat {
+  /** Over the piece, in world metres. */
+  at: THREE.Vector3;
+  /** The space the piece takes; a bulb has none. */
+  box?: THREE.Box3;
+  /** Seconds after the reveal starts. */
+  delay: number;
+}
+
+/** How long a piece takes to grow in, past full size and back, in seconds. */
+export const POP_S = 0.45;
+/** Seconds between the bulbs of a new string coming on. */
+const BULB_STEP = 0.11;
+
+/** A back ease that goes about an eighth past full size before it settles. */
+function popEase(k: number): number {
+  const c = 1.9;
+  const u = k - 1;
+  return 1 + (c + 1) * u * u * u + c * u * u;
+}
+
+/** Set how strongly a pool of light glows on the floor. */
+function poolGlow(pool: THREE.Mesh, color: THREE.ColorRepresentation, strength: number) {
+  (pool.material as THREE.MeshBasicMaterial).color.set(color).multiplyScalar(strength);
+}
+
+const lerp = THREE.MathUtils.lerp;
 
 function floorDecal(size: number, map: THREE.Texture, blending: THREE.Blending = THREE.NormalBlending): THREE.Mesh {
   const m = new THREE.Mesh(
@@ -398,6 +446,16 @@ export class World3D {
   private tipBox: TipBox | null = null;
   private busker: Busker | null = null;
   private cat: StallCat | null = null;
+  /** Tonight's new perk, until it has been revealed. */
+  private revealing: PerkId | null;
+  /** What each perk put in the stall, for the reveal on its first night. */
+  private readonly pieces = new Map<PerkId, PerkPiece[]>();
+  /** Pieces growing in, each with the time since it started (negative while it waits its turn). */
+  private readonly pops: { piece: PerkPiece; t: number }[] = [];
+  /** A new string of lights, dark until the reveal lights it bulb by bulb. */
+  private newString: { string: BulbString; t: number | null } | null = null;
+  /** What new lights add to the night, turned up from none to all as their bulbs come on. */
+  private readonly warmUp: ((k: number) => void)[] = [];
   /** The service bell on the cart, and where its dome is in the world. */
   private bell: { ring(): void; at: THREE.Vector3 } | null = null;
   /** A fan blows on the charcoal, so it glows hotter while anything cooks. */
@@ -415,12 +473,24 @@ export class World3D {
 
   constructor(game: Phaser.Game, opts: WorldOptions) {
     this.stage = Stage.get(game);
+    this.revealing = opts.reveal ?? null;
     const scene = this.scene;
+    // A perk's things are batched with the scenery, except on its first night, when they stand on
+    // their own so they can pop in.
+    const keep = (id: PerkId, o: THREE.Object3D, batch: THREE.Object3D) => {
+      if (this.revealing !== id) {
+        batch.add(o);
+        return;
+      }
+      scene.add(o);
+      this.piece(id, o);
+    };
     const center = new THREE.Vector3((ROOM.w / 2) * M, 0, (ROOM.d / 2) * M);
     const rig = nightRig(scene, this.stage.renderer, center, this.stage.quality);
     // The night grows brighter as the stall earns its lights. Night 1 stays light enough to read
     // every guest and bubble; the warm pools under the bulbs do the rest.
-    const dim = [0.8, 0.92, 1][opts.build.perks.lights] ?? 1;
+    const dims = [0.8, 0.92, 1];
+    const dim = dims[opts.build.perks.lights] ?? 1;
     rig.hemi.intensity *= dim;
     rig.moon.intensity *= 0.5 + dim / 2;
     if (opts.rain) {
@@ -429,6 +499,20 @@ export class World3D {
       scene.fog = new THREE.Fog('#454a6e', 30, 58);
     }
     if (opts.moon) rig.moon.intensity *= 1.45;
+    // On the lights' first night the stall opens as dim as the night before, and warms up as the
+    // new bulbs come on.
+    const glow = (set: (k: number) => void) => {
+      if (this.revealing === 'lights') this.warmUp.push(set);
+    };
+    {
+      const was = dims[opts.build.perks.lights - 1] ?? dim;
+      const hemi = rig.hemi.intensity;
+      const moon = rig.moon.intensity;
+      glow((k) => {
+        rig.hemi.intensity = hemi * lerp(was / dim, 1, k);
+        rig.moon.intensity = moon * lerp((0.5 + was / 2) / (0.5 + dim / 2), 1, k);
+      });
+    }
     this.baseTarget = { ...GAME_VIEW.target };
     this.iso.frame = frameFor;
     const statics = new THREE.Group();
@@ -456,6 +540,9 @@ export class World3D {
     this.stall = buildStall('Angkringan', opts.name, { sateGrill: opts.build.perks.burner > 0 });
     put(this.stall.group, STALL_AT.x, STALL_AT.y);
     scene.add(this.stall.group);
+    // The first burner's satay grill grows up out of the cart top.
+    const sate = this.stall.sate;
+    if (sate && opts.build.perks.burner === 1) this.piece('burner', sate.object, sate.base);
     const [petromaxAt, coalsAt] = this.stall.lamps.map((p) => p.clone().add(this.stall.group.position));
     warmLight(rig, scene, petromaxAt.clone().add(new THREE.Vector3(0.3, -0.3, 0)), '#ffe6c4', 5, 6.5);
     this.coals = warmLight(rig, scene, coalsAt, '#ffc49c', 1.3, 4);
@@ -528,14 +615,14 @@ export class World3D {
         const top = tabletop(def.size);
         if (build.perks.tea) {
           const tea = buildTeaSet(def.seats, top.tea.r * M);
-          group.add(put(tea.object, def.x + top.tea.x, def.y + top.tea.y, onTable));
+          keep('tea', put(tea.object, def.x + top.tea.x, def.y + top.tea.y, onTable), group);
           this.teaSteam.push(tea.steam.add(at(def.x + top.tea.x, def.y + top.tea.y, onTable)));
         }
         if (build.perks.peanuts) {
-          group.add(put(buildPeanutBasket(top.peanuts.r * M), def.x + top.peanuts.x, def.y + top.peanuts.y, onTable));
+          keep('peanuts', put(buildPeanutBasket(top.peanuts.r * M), def.x + top.peanuts.x, def.y + top.peanuts.y, onTable), group);
           // The shells pile up through the night, so the pile stays out of the table's batch.
           const shells = buildShellDish();
-          group.add(put(shells.saucer, def.x + top.shells.x, def.y + top.shells.y, onTable));
+          keep('peanuts', put(shells.saucer, def.x + top.shells.x, def.y + top.shells.y, onTable), group);
           scene.add(put(shells.pile, def.x + top.shells.x, def.y + top.shells.y, onTable));
           this.shellPiles.set(def.id, { show: shells.show, n: 0 });
         }
@@ -549,8 +636,17 @@ export class World3D {
       scene.add(ring, aura);
       this.tables.push({ id: def.id, open, object, ring, aura });
       if (!open) continue;
-      if (lights) warmLight(rig, scene, at(def.x, def.y, 230), '#ffd6b0', lights > 1 ? 1.9 : 1.6, 4);
-      scene.add(put(lightPool('#ffd6b0', 1.3, lights > 1 ? 0.17 : lights ? 0.14 : 0.06), def.x, def.y, 1.2));
+      // New Table: the newest one grows up out of the deck, its benches and all.
+      if (this.revealing === 'table' && def.id === TABLE_ORDER[build.perks.table - 1]) this.piece('table', object, at(def.x, def.y));
+      const bright = [0, 1.6, 1.9];
+      if (lights) {
+        const bulb = warmLight(rig, scene, at(def.x, def.y, 230), '#ffd6b0', bright[lights], 4);
+        glow((k) => (bulb.intensity = lerp(bright[lights - 1], bright[lights], k)));
+      }
+      const strength = [0.06, 0.14, 0.17];
+      const pool = put(lightPool('#ffd6b0', 1.3, strength[lights]), def.x, def.y, 1.2);
+      scene.add(pool);
+      glow((k) => poolGlow(pool, '#ffd6b0', lerp(strength[lights - 1], strength[lights], k)));
     }
 
     // The line: a woven mat on the street outside the front-left edge, the menu board at its end.
@@ -566,7 +662,7 @@ export class World3D {
           const at = stoolSpot(row, i);
           const stool = put(buildStool(), at.x, at.y, HEIGHT.mat);
           stool.rotation.y = stoolTurn(row, i);
-          statics.add(stool);
+          keep('stools', stool, statics);
         });
       });
     }
@@ -576,6 +672,7 @@ export class World3D {
       put(box.object, TIP_BOX.x, TIP_BOX.y);
       box.object.name = 'perk:tipjar';
       scene.add(box.object);
+      this.piece('tipjar', box.object);
       this.tipBox = box;
       this.perkUpdates.push((dt) => box.update(dt));
     }
@@ -587,6 +684,7 @@ export class World3D {
       corner.object.rotation.y = Math.PI / 4;
       corner.object.name = 'perk:radio';
       scene.add(corner.object);
+      this.piece('radio', corner.object);
       corner.object.updateMatrixWorld(true);
       for (const p of corner.notesFrom) this.radioNotes.push(p.clone().applyMatrix4(corner.object.matrixWorld));
       this.perkUpdates.push((_, now) => corner.update(now));
@@ -600,6 +698,7 @@ export class World3D {
       b.object.rotation.y = Math.PI / 4 - 0.3;
       b.object.name = 'perk:busker';
       scene.add(b.object);
+      this.piece('busker', b.object);
       b.object.updateMatrixWorld(true);
       this.buskerNotes = b.notesFrom.clone().applyMatrix4(b.object.matrixWorld);
       this.busker = b;
@@ -614,6 +713,7 @@ export class World3D {
       cat.object.scale.setScalar(CAT_SCALE);
       cat.object.name = 'perk:cat';
       scene.add(cat.object);
+      this.piece('cat', cat.object);
       this.cat = cat;
       const look = new THREE.Vector3();
       this.perkUpdates.push((dt, now) => {
@@ -628,6 +728,7 @@ export class World3D {
       corner.object.rotation.y = HELPER_TURN;
       corner.object.name = 'perk:burner';
       scene.add(corner.object);
+      this.piece('burner', corner.object);
       corner.object.updateMatrixWorld(true);
       this.angloSmoke = corner.smokeFrom.clone().applyMatrix4(corner.object.matrixWorld);
       this.perkUpdates.push((dt, now) => corner.update(dt, now, this.helperBusy));
@@ -646,17 +747,34 @@ export class World3D {
     const top = (p: Vec) => new THREE.Vector3(p.x * M, poleH - 0.1, p.y * M);
     const [back, right, left] = POLES;
     if (lights >= 1) {
-      for (const p of lights > 1 ? POLES : [right, left]) statics.add(put(buildPole(poleH), p.x, p.y));
+      const fresh = lights > 1 ? [back] : [right, left];
+      for (const p of lights > 1 ? POLES : [right, left]) {
+        const pole = put(buildPole(poleH), p.x, p.y);
+        if (fresh.includes(p)) keep('lights', pole, statics);
+        else statics.add(pole);
+      }
       this.strings.push(new BulbString(top(left), top(right), 0.75, 0.62, 3));
       if (lights > 1) {
         // The second string runs along the back, above most frames. What the player sees of it is
         // a hurricane lamp on each of the line's rope posts, lighting the guests waiting to come in.
         this.strings.push(new BulbString(top(back), top(right), 0.4, 0.6, 0));
-        for (const x of QUEUE_ROPE.posts) statics.add(put(buildPostLamp().object, QUEUE_MAT.x + x, QUEUE_ROPE.y, STREET_Y * 100));
-        warmLight(rig, scene, at(QUEUE_MAT.x + 330, QUEUE_ROPE.y + 40, 130), '#ffd9b0', 1.8, 4.5);
-        scene.add(put(lightPool('#ffd6b0', 2.4, 0.12), QUEUE_MAT.x + 330, QUEUE_MAT.y - 10, STREET_Y * 100 + 3.2));
+        for (const x of QUEUE_ROPE.posts) keep('lights', put(buildPostLamp().object, QUEUE_MAT.x + x, QUEUE_ROPE.y, STREET_Y * 100), statics);
+        const lamps = warmLight(rig, scene, at(QUEUE_MAT.x + 330, QUEUE_ROPE.y + 40, 130), '#ffd9b0', 1.8, 4.5);
+        const pool = put(lightPool('#ffd6b0', 2.4, 0.12), QUEUE_MAT.x + 330, QUEUE_MAT.y - 10, STREET_Y * 100 + 3.2);
+        scene.add(pool);
+        glow((k) => {
+          lamps.intensity = 1.8 * k;
+          poolGlow(pool, '#ffd6b0', 0.12 * k);
+        });
       }
       for (const s of this.strings) scene.add(s.group);
+      if (this.revealing === 'lights') {
+        // Its wire goes up once the new poles stand, and the bulbs come on after.
+        const string = this.strings[lights > 1 ? 1 : 0];
+        string.light(0);
+        string.group.visible = false;
+        this.newString = { string, t: null };
+      }
     } else {
       // Night 1's light: one bare bulb on a pole lashed out from the cart's front beam, over the
       // two first tables.
@@ -683,6 +801,12 @@ export class World3D {
 
     this.buildCartPerks(opts.build);
     scene.add(batchStatic(statics));
+    // Tonight's new perk keeps out of sight behind the night's card until `reveal`.
+    for (const p of this.revealing ? (this.pieces.get(this.revealing) ?? []) : []) {
+      p.object.visible = false;
+      for (const o of p.with ?? []) o.visible = false;
+    }
+    for (const set of this.warmUp) set(0);
     this.steamFrom = this.stall.steam.map((p) => p.clone().add(this.stall.group.position));
     this.smokeFrom = this.stall.smoke.map((p) => p.clone().add(this.stall.group.position));
 
@@ -706,11 +830,14 @@ export class World3D {
       for (const y of [0.035, 0.125]) box.add('toy', G.box(0.246, 0.024, 0.306, 0.006), PAL.woodDark, { y });
       const riser = box.build();
       riser.position.set(-0.2, STALL.counterY, 0.86);
+      riser.name = 'perk:fan';
       const fan = buildDeskFan();
       fan.object.position.set(-0.2, STALL.counterY + 0.16, 0.86);
       fan.object.rotation.y = Math.PI / 2 - 0.25;
       fan.object.name = 'perk:fan';
       cart.add(riser, fan.object);
+      this.piece('fan', riser);
+      this.piece('fan', fan.object);
       this.fanned = true;
       this.perkUpdates.push((dt, now) => fan.update(dt, now, this.cooking));
     }
@@ -721,6 +848,7 @@ export class World3D {
       bell.object.position.set(0.68, STALL.counterY, -0.08);
       bell.object.name = 'perk:bell';
       cart.add(bell.object);
+      this.piece('bell', bell.object);
       this.bell = { ring: bell.ring, at: new THREE.Vector3(0.68, STALL.counterY + 0.12, -0.08).add(cart.position) };
       this.perkUpdates.push((dt) => bell.update(dt));
     }
@@ -737,11 +865,57 @@ export class World3D {
         const nail = post.clone().addScaledVector(out, 0.045).setY(y + r + 0.07);
         k.add('satin', G.between(nail, tray.position.clone().add(new THREE.Vector3(0, r - 0.01, 0)), 0.0035, 4), PAL.ink);
         k.add('satin', G.ball(0.009, 8, 6), PAL.steel, { x: nail.x, y: nail.y, z: nail.z });
-        cart.add(tray, k.build());
+        const string = k.build();
+        cart.add(tray, string);
+        this.piece('tray', tray, undefined, [string]);
       };
       hang(0.2, 1.28);
       if (perk.tray > 1) hang(0.16, 1.72);
     }
+  }
+
+  /** Note a thing tonight's new perk put in the stall, to pop it in. */
+  private piece(id: PerkId, object: THREE.Object3D, from?: THREE.Vector3, also?: THREE.Object3D[]) {
+    if (id !== this.revealing) return;
+    // A skinned character measures its box through its bind inverse, which only updateMatrixWorld
+    // refreshes. Left as it was built at the origin, the box would land twice as far out.
+    object.updateWorldMatrix(true, false);
+    object.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(object);
+    const list = this.pieces.get(id) ?? [];
+    list.push({ object, scale: object.scale.x, from, with: also, box });
+    this.pieces.set(id, list);
+  }
+
+  /**
+   * Bring in what tonight's new perk put in the stall: each piece grows in after the one before,
+   * and a new string of lights comes on bulb by bulb. Returns a beat for each, for the scene's
+   * sparkles and sounds. The sandals, with nothing of their own to pop, get one beat at Rabbit's
+   * feet.
+   */
+  reveal(): RevealBeat[] {
+    const id = this.revealing;
+    if (!id) return [];
+    this.revealing = null;
+    // A perk with pieces all over the stall sweeps in across the screen, left to right; the parts
+    // of one thing, like the fan and its stand, come in the order they were built.
+    const across = (b: THREE.Box3) => Math.round((b.min.x + b.max.x - b.min.z - b.max.z) / 0.6);
+    const pieces = [...(this.pieces.get(id) ?? [])].sort((a, b) => across(a.box) - across(b.box));
+    const gap = pieces.length > 8 ? 0.06 : pieces.length > 1 ? 0.14 : 0;
+    const beats: RevealBeat[] = pieces.map((piece, i) => {
+      this.pops.push({ piece, t: -i * gap });
+      const { box } = piece;
+      return { at: box.getCenter(new THREE.Vector3()).setY(box.max.y), box: box.clone(), delay: i * gap };
+    });
+    const lit = this.newString;
+    if (lit) {
+      const after = pieces.length * gap;
+      lit.t = -after;
+      for (let i = 0; i < lit.string.length; i++) beats.push({ at: lit.string.bulbAt(i), delay: after + (i + 1) * BULB_STEP });
+    }
+    // The box is all of Rabbit, so the label clears their head.
+    if (!beats.length && id === 'sandals') beats.push({ at: at(this.hero.x, this.hero.y, 10), box: new THREE.Box3().setFromObject(this.hero.char.root), delay: 0 });
+    return beats;
   }
 
   /** Where the tip box's slot is, in floor cm (h above the deck), if the stall has one. */
@@ -867,6 +1041,7 @@ export class World3D {
     // After a resize the camera widens or heightens to the new screen before this frame draws.
     this.iso.sync();
     for (const s of this.strings) s.update(now);
+    this.updateReveal(dt);
     this.stall.update(now, this.cooking && this.fanned);
     for (const u of this.perkUpdates) u(dt, now);
     this.cook.fanning = this.cooking;
@@ -896,6 +1071,39 @@ export class World3D {
       this.iso.set({ target: { x: this.baseTarget.x + (Math.random() - 0.5) * a, y: this.baseTarget.y + (Math.random() - 0.5) * a } });
     }
     this.onFrame?.(dt, now);
+  }
+
+  /** Grow in the pieces of a new perk, and light a new string. */
+  private updateReveal(dt: number) {
+    for (let i = this.pops.length - 1; i >= 0; i--) {
+      const pop = this.pops[i];
+      pop.t += dt;
+      if (pop.t < 0) continue;
+      const { object, scale, from } = pop.piece;
+      if (!object.visible) {
+        object.visible = true;
+        for (const o of pop.piece.with ?? []) o.visible = true;
+      }
+      const k = Math.min(1, pop.t / POP_S);
+      const s = Math.max(0.001, popEase(k));
+      object.scale.setScalar(scale * s);
+      // A piece built where it stands grows from its own base, not its parent's origin.
+      if (from) object.position.copy(from).multiplyScalar(1 - s);
+      if (k >= 1) this.pops.splice(i, 1);
+    }
+    const lit = this.newString;
+    if (lit && lit.t !== null) {
+      lit.t += dt;
+      if (lit.t < 0) return;
+      lit.string.group.visible = true;
+      lit.string.light(lit.t / BULB_STEP);
+      const k = THREE.MathUtils.clamp(lit.t / (BULB_STEP * lit.string.length), 0, 1);
+      for (const set of this.warmUp) set(THREE.MathUtils.smoothstep(k, 0, 1));
+      if (k >= 1) {
+        this.newString = null;
+        this.warmUp.length = 0;
+      }
+    }
   }
 
   /** Stop drawing and free the GPU memory this world used. */

@@ -45,6 +45,8 @@ export interface StallParts {
   steam: THREE.Vector3[];
   /** The grill, where smoke rises, local. */
   smoke: THREE.Vector3[];
+  /** The Extra Grill's satay grill, its own piece of the cart, and the point it stands on, local. */
+  sate?: { object: THREE.Object3D; base: THREE.Vector3 };
   /** Embers breathe and the middle kettle's lid rattles; `roaring` while a fan blows on them. */
   update(now: number, roaring?: boolean): void;
 }
@@ -505,7 +507,9 @@ export function buildStall(kind: string, name: string, opts: StallOptions = {}):
   });
   // --- The grill, at the back edge where the vendor can reach it ------------------------------
   const smoke = [charcoalGrill(kit, embers, top, -0.1, 0.12)];
-  if (opts.sateGrill) smoke.push(sateGrill(kit, embers, top, -0.07, -0.25));
+  const sateKit = new Kit();
+  const sateEmbers = new Kit();
+  if (opts.sateGrill) smoke.push(sateGrill(sateKit, sateEmbers, top, -0.07, -0.25));
 
   // --- The day's food, laid out the way an angkringan does it --------------------------------
   // Along the front: trays of satay, braised tempe and tofu, and chicken, skewers fanned up.
@@ -615,13 +619,23 @@ export function buildStall(kind: string, name: string, opts: StallOptions = {}):
 
   // --- Assemble ---------------------------------------------------------------------------------
   const group = new THREE.Group();
-  const emberMesh = embers.build();
   const emberMat = new THREE.MeshBasicMaterial({ vertexColors: true });
-  emberMesh.traverse((o) => {
-    if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = emberMat;
-  });
+  const glowing = (k: Kit) => {
+    const mesh = k.build();
+    mesh.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = emberMat;
+    });
+    return mesh;
+  };
   const lid = lids.build();
-  group.add(kit.build(), frame.build(), tarp.build(), glow.build(), emberMesh, lid);
+  group.add(kit.build(), frame.build(), tarp.build(), glow.build(), glowing(embers), lid);
+  let sate: StallParts['sate'];
+  if (opts.sateGrill) {
+    const object = new THREE.Group();
+    object.add(sateKit.build(), glowing(sateEmbers));
+    group.add(object);
+    sate = { object, base: v3(-0.07, top, -0.25) };
+  }
 
   // The woven bamboo back wall (gedek), the stall's windbreak.
   const gedek = gedekTexture();
@@ -663,6 +677,7 @@ export function buildStall(kind: string, name: string, opts: StallOptions = {}):
     lamps: [pm.clone(), coals],
     steam,
     smoke,
+    sate,
     update(now: number, roaring = false) {
       const t = now / 1000;
       const breathe = roaring ? 1.12 + 0.1 * Math.sin(t * 6.3) + 0.06 * Math.sin(t * 13.1 + 1.7) : 0.82 + 0.12 * Math.sin(t * 2.1) + 0.06 * Math.sin(t * 5.3 + 1.7);

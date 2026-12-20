@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import * as THREE from 'three';
 import { ShiftSim, FIXED_DT, type Group, type GroupState, type Member, type SimEvent, type Target } from '../../sim/shift';
 import type { Run } from '../../sim/run';
-import { DISHES, TRAITS, TUNING, nightDef, type DishId, type Mood, type Trait } from '../../sim/content';
+import { DISHES, TRAITS, TUNING, UPGRADES, nightDef, type DishId, type Mood, type PerkId, type Trait } from '../../sim/content';
 import {
   KITCHEN_SPOT,
   LINE_MOUTH,
@@ -33,8 +33,8 @@ import {
   type Vec,
 } from '../../sim/layout';
 import type { StallBuild } from '../../sim/stall';
-import { HEIGHT, World3D, groundAt, type Actor, type TableHandle } from '../../view3d/world';
-import { rayPick, snapPick } from '../../view3d/picking';
+import { HEIGHT, POP_S, World3D, groundAt, type Actor, type RevealBeat, type TableHandle } from '../../view3d/world';
+import { rayPick, snapPick, type Rect } from '../../view3d/picking';
 import { GROUP_UI, MARK, colliders, hitKey, hudLayout, inHud, markScale, pickRules, type HitTarget, type PickState } from '../../view3d/plan';
 import { addFireworks, addRain } from '../weather';
 import { DEPTH, H, W, label, PAL, SHAPE, TXT, FX, title, FLOAT } from '../theme';
@@ -52,7 +52,7 @@ import { howToTab, settingsTab } from '../menuTabs';
 import { MENU, MenuSheet, type MenuTab } from '../menu';
 import { settings } from '../settings';
 import { clearRun, markSeen, recordRun, saveRun } from '../save';
-import { shownStall } from '../devStall';
+import { shownReveal, shownStall } from '../devStall';
 import { headTexture } from '../../view3d/portraits';
 import { num, t, t as tr } from '../i18n';
 
@@ -149,6 +149,11 @@ export class ShiftScene extends Phaser.Scene {
   private world!: World3D;
   /** The stall tonight's world was built from: which perks have something to use. */
   private build!: StallBuild;
+  /** The perk kept before tonight, shown off once the night opens; only on its first try. */
+  private reveal?: PerkId;
+  /** That perk until its things have popped in; what they give off waits until then. */
+  private unseen?: PerkId;
+  private waiting: Phaser.GameObjects.Particles.ParticleEmitter[] = [];
   private acc = 0;
   private started = false;
   private paused = false;
@@ -242,6 +247,9 @@ export class ShiftScene extends Phaser.Scene {
     const cfg = this.run.shiftConfig();
     const build = shownStall(this.run.stall());
     this.build = build;
+    this.reveal = shownReveal(this.run.results[this.run.night] ? undefined : (this.run.perks.at(-1) as PerkId | undefined));
+    this.unseen = this.reveal;
+    this.waiting = [];
     // A dev view of another stall seats guests at its tables.
     cfg.tables = build.tables;
     this.sim = new ShiftSim(cfg);
@@ -259,6 +267,7 @@ export class ShiftScene extends Phaser.Scene {
       rain: !!mod.rain,
       moon: mod.id === 'moon',
       flicker: mod.id === 'dampCharcoal',
+      reveal: this.reveal,
     });
     this.world.onFrame = (dt) => this.updateFlights(dt);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.world.dispose());
@@ -391,9 +400,9 @@ export class ShiftScene extends Phaser.Scene {
           frequency: 760,
         })
         .setDepth(DEPTH.groupUi - 20);
-      this.pin(steam, () => this.world.iso.projectWorld(p));
+      this.pin(this.hold('tea', steam), () => this.world.iso.projectWorld(p));
     }
-    for (const p of this.world.smokeFrom) {
+    this.world.smokeFrom.forEach((p, i) => {
       const smoke = this.add
         .particles(0, 0, 'puff', {
           x: { min: -10, max: 10 },
@@ -406,10 +415,11 @@ export class ShiftScene extends Phaser.Scene {
           frequency: 200,
         })
         .setDepth(DEPTH.groupUi - 20);
-      this.pin(smoke, () => this.world.iso.projectWorld(p));
-    }
+      // The second is the burner's satay grill.
+      this.pin(i ? this.hold('burner', smoke) : smoke, () => this.world.iso.projectWorld(p));
+    });
     // Notes drift up off the radio corner and the busker, swaying as they go.
-    const notes = (p: THREE.Vector3, every: number) => {
+    const notes = (id: PerkId, p: THREE.Vector3, every: number) => {
       const e = this.add
         .particles(0, 0, 'note', {
           x: { min: -10, max: 10 },
@@ -423,11 +433,10 @@ export class ShiftScene extends Phaser.Scene {
           frequency: every,
         })
         .setDepth(DEPTH.groupUi - 20);
-      this.pin(e, () => this.world.iso.projectWorld(p));
-      return e;
+      this.pin(this.hold(id, e), () => this.world.iso.projectWorld(p));
     };
-    for (const p of this.world.radioNotes) notes(p, 1100);
-    if (this.world.buskerNotes) notes(this.world.buskerNotes, 900);
+    for (const p of this.world.radioNotes) notes('radio', p, 1100);
+    if (this.world.buskerNotes) notes('busker', this.world.buskerNotes, 900);
     // A wisp off the helper's stove while the coals are kept alive, more while a dish cooks. The
     // stove stands on pale tiles, where a soft puff would vanish, so its smoke curls like steam,
     // off the near side of the grill and drifting away from the helper's face.
@@ -447,7 +456,7 @@ export class ShiftScene extends Phaser.Scene {
           frequency: ANGLO_IDLE,
         })
         .setDepth(DEPTH.groupUi - 20);
-      this.pin(this.angloSmoke, () => this.world.iso.projectWorld(anglo));
+      this.pin(this.hold('burner', this.angloSmoke), () => this.world.iso.projectWorld(anglo));
     }
     // Sandals kick up a little dust as Rabbit hurries about; the bouncy pair, more of it.
     const sandals = this.build.perks.sandals;
@@ -474,7 +483,7 @@ export class ShiftScene extends Phaser.Scene {
         delay: 6400,
         loop: true,
         callback: () => {
-          if (!this.started || this.paused || this.ended) return;
+          if (!this.started || this.paused || this.ended || this.unseen === 'tipjar') return;
           const p = this.sp(slot.x - 22, slot.y + 11, slot.h - 20);
           this.fx.glint(p.x, p.y, 30);
         },
@@ -486,7 +495,7 @@ export class ShiftScene extends Phaser.Scene {
         delay: 2600,
         loop: true,
         callback: () => {
-          if (this.started && !this.paused && !this.ended && this.world.catAsleep) this.catZzz();
+          if (this.started && !this.paused && !this.ended && this.unseen !== 'cat' && this.world.catAsleep) this.catZzz();
         },
       });
     }
@@ -497,7 +506,7 @@ export class ShiftScene extends Phaser.Scene {
         delay: 5200,
         loop: true,
         callback: () => {
-          if (!this.started || this.paused || this.ended) return;
+          if (!this.started || this.paused || this.ended || this.unseen === 'bell') return;
           const p = this.world.iso.projectWorld(bell);
           this.fx.glint(p.x, p.y, 34);
         },
@@ -640,6 +649,7 @@ export class ShiftScene extends Phaser.Scene {
       this.hud.show();
       music(this)?.setIntensity(0.3);
       if (this.coaching) this.hints.show('welcome', () => t().hints.welcome, 6000, true);
+      this.time.delayedCall(320, () => this.showReveal());
     };
     if (first) {
       c.add(button(this, W / 2 - 230, f.bottom, t().intro.startTutorial, open, { w: 420, icon: 'ui_play' }));
@@ -1512,6 +1522,108 @@ export class ShiftScene extends Phaser.Scene {
         this.tipLands(tip);
       },
     });
+  }
+
+  /**
+   * Tonight's new perk comes into the stall: each piece pops in with a sparkle and a pop, and a
+   * paper label names the perk beside the piece nearest the middle of them all.
+   */
+  private showReveal() {
+    const id = this.reveal;
+    if (!id) return;
+    this.reveal = undefined;
+    const beats = this.world.reveal();
+    const shown = () => {
+      this.unseen = undefined;
+      for (const e of this.waiting) e.start();
+      this.waiting = [];
+    };
+    if (!beats.length) {
+      shown();
+      return;
+    }
+    this.time.delayedCall((Math.max(...beats.map((b) => b.delay)) + POP_S) * 1000, shown);
+    sfx(this, 'ding', { rate: 1.5, volume: 0.6 });
+    // Only what's in sight sparkles and pops: the back string of bulbs runs above the screen.
+    const e = safe();
+    const seen = beats
+      .map((b) => ({ b, p: this.world.iso.projectWorld(b.at) }))
+      .filter(({ p }) => p.x > e.left && p.x < e.right && p.y > e.top && p.y < e.bottom);
+    const many = seen.length > 4;
+    seen.forEach(({ b }, i) => {
+      this.time.delayedCall(b.delay * 1000, () => {
+        const p = this.world.iso.projectWorld(b.at);
+        this.fx.burst(p.x, p.y, many ? 8 : 24);
+        sfx(this, 'pop', { rate: 1 + Math.min(i, 12) * 0.035, volume: many ? 0.45 : 0.8 });
+      });
+    });
+    // The label goes by the thing nearest the middle of those in sight, or by a bulb if that's all.
+    const things = seen.filter(({ b }) => b.box);
+    const pick = things.length ? things : seen;
+    if (!pick.length) return;
+    const mx = pick.reduce((a, { p }) => a + p.x, 0) / pick.length;
+    const my = pick.reduce((a, { p }) => a + p.y, 0) / pick.length;
+    const off = ({ p }: (typeof pick)[number]) => Math.hypot(p.x - mx, p.y - my);
+    this.perkLabel(id, pick.reduce((best, c) => (off(c) < off(best) ? c : best)).b);
+  }
+
+  /** Hold back what a perk's thing gives off while the thing waits to pop in. */
+  private hold(id: PerkId, e: Phaser.GameObjects.Particles.ParticleEmitter) {
+    if (this.unseen === id) {
+      e.stop();
+      this.waiting.push(e);
+    }
+    return e;
+  }
+
+  /**
+   * A paper label with a perk's icon and name beside one of its pieces, for a couple of seconds:
+   * over it when there's room, else to one side or under it, on screen and never over the HUD or
+   * the piece it names.
+   */
+  private perkLabel(id: PerkId, beat: RevealBeat) {
+    const k = markScale();
+    const n = this.build.perks[id];
+    const name = () => (n > 1 ? `${t().perk[id].name} ×${n}` : t().perk[id].name);
+    const icon = UPGRADES.find((u) => u.id === id)!.icon;
+    const tag = chip(this, 0, 0, name, { icon, tone: 'paper', size: 22, world: true, weight: '700' }).setDepth(DEPTH.fx + 4);
+    const w = (tag.chipW * k) / 2;
+    const h = (tag.chipH * k) / 2;
+    const box = this.screenBox(beat.box ?? new THREE.Box3(beat.at, beat.at));
+    const e = safe();
+    const hud = hudLayout().rects;
+    const gap = 16 * k;
+    const cx = Phaser.Math.Clamp((box.x0 + box.x1) / 2, e.left + w, e.right - w);
+    const cy = Phaser.Math.Clamp((box.y0 + box.y1) / 2, e.top + h, e.bottom - h);
+    const spots = [
+      { x: cx, y: box.y0 - gap - h },
+      { x: box.x0 - gap - w, y: cy },
+      { x: box.x1 + gap + w, y: cy },
+      { x: cx, y: box.y1 + gap + h },
+    ];
+    const hits = (s: { x: number; y: number }, r: Rect) => s.x + w > r.x0 && s.x - w < r.x1 && s.y + h > r.y0 && s.y - h < r.y1;
+    const fits = (s: { x: number; y: number }) =>
+      s.x - w >= e.left && s.x + w <= e.right && s.y - h >= e.top && s.y + h <= e.bottom && !hits(s, box) && !hud.some((r) => hits(s, r));
+    // With no room anywhere, over it all the same, but under the HUD card it would have gone behind.
+    const over = Math.max(spots[0].y, ...hud.filter((r) => hits(spots[0], r)).map((r) => r.y1 + h));
+    const { x, y } = spots.find(fits) ?? { x: cx, y: Phaser.Math.Clamp(over, e.top + h, e.bottom - h) };
+    tag.setPosition(x, y + 14 * k).setScale(0);
+    this.tweens.add({ targets: tag, scale: k, y, duration: 320, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: tag, alpha: 0, duration: 300, delay: 2400, onComplete: () => tag.destroy() });
+  }
+
+  /** The screen box round a box in the world. */
+  private screenBox(b: THREE.Box3): Rect {
+    const r = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    const v = new THREE.Vector3();
+    for (let i = 0; i < 8; i++) {
+      const p = this.world.iso.projectWorld(v.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z));
+      r.x0 = Math.min(r.x0, p.x);
+      r.x1 = Math.max(r.x1, p.x);
+      r.y0 = Math.min(r.y0, p.y);
+      r.y1 = Math.max(r.y1, p.y);
+    }
+    return r;
   }
 
   /** A sleepy zzz drifting up off the stall cat, growing as it goes, away from the helper. */
