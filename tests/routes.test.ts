@@ -2,14 +2,17 @@ import { describe, expect, it } from 'vitest';
 import {
   DECOR,
   LINE_MOUTH,
+  PERK_SPOTS,
   POLES,
   QUEUE_ROPE,
   QUEUE_SPOTS,
+  SPEAKER_OFF,
   STALL_AT,
   STOOL,
   STOOL_ACROSS,
   TABLE_DEFS,
   TIP_BOX,
+  ACROSS,
   arrival,
   benches,
   clusterOffsets,
@@ -87,6 +90,11 @@ const SOLID: Shape[] = [
   box('the menu board', DECOR.board, 30, 20, -Math.PI / 4),
   ...POLES.map((p) => circle('a bulb-string pole', p, 15)),
   ...QUEUE_ROPE.posts.map((x) => circle("a rope's post", { x, y: QUEUE_ROPE.y }, 10)),
+  // upgrades.ts: the radio's cabinet 67 by 40 turned to face the camera, its speaker 36 by 34, and
+  // the busker with the tin at its feet.
+  box('the radio corner', PERK_SPOTS.radio, 34, 20, -Math.PI / 4),
+  box("the radio's speaker", { x: PERK_SPOTS.radio.x + SPEAKER_OFF * ACROSS.x, y: PERK_SPOTS.radio.y + SPEAKER_OFF * ACROSS.y }, 18, 17, -Math.PI / 4),
+  circle('the busker', PERK_SPOTS.busker, 50),
 ];
 
 /** The line's rope, met at head height. */

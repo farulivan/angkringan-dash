@@ -66,6 +66,23 @@ export const DECOR = {
   lamp: { x: -40, y: ROOM.d + 40 },
   board: { x: -60, y: ROOM.d + 15 },
 };
+/**
+ * Where the perks that stand on their own go. Each is in view on every screen, clear of the HUD
+ * and out of every route (tests/routes.test.ts, tests/iso-ux.test.ts).
+ */
+export const PERK_SPOTS = {
+  /**
+   * The radio corner on the back strip, between the two back tables as the camera sees them, so
+   * nobody at those tables sits in front of it. It faces the camera, and the tier II speaker
+   * stands at its right, toward the back edge.
+   */
+  radio: { x: 480, y: 125 },
+  /** The busker, on the street past the right edge, where nobody walks. */
+  busker: { x: 870, y: 560 },
+};
+/** How far the radio's tier II speaker stands from it, along `ACROSS`, in cm. */
+export const SPEAKER_OFF = 58;
+
 /** Bamboo poles for the bulb strings, at three corners of the deck. */
 export const POLES: Vec[] = [
   { x: 12, y: 12 },

@@ -88,6 +88,12 @@ export interface HeadSpec {
   wool?: string;
   /** A little tuft of feathers or hair on top. */
   tuft?: string;
+  /** One soft lock of hair swept down over the brow (goats). */
+  forelock?: string;
+  /** Two small horns curving up, out and back from the brow (goats). */
+  horns?: string;
+  /** A little pointed beard under the chin (goats). */
+  beard?: string;
   /** A coloured face mask over the front of the head (penguins). */
   mask?: string;
   /** Dark patches around the eyes (pandas). */
@@ -194,7 +200,9 @@ export const SPECIES: Record<string, HeadSpec> = {
     ears: { type: 'floppy', color: '#e4d6c6', size: 0.75 },
     muzzle: { color: '#fffaf3', size: [0.12, 0.09, 0.1], el: -0.32 },
     nose: '#c9a184',
-    tuft: '#e4d6c6',
+    forelock: '#e4d6c6',
+    horns: '#cbb092',
+    beard: '#e4d6c6',
   },
   gorilla: {
     fur: '#7a7090',
@@ -359,6 +367,24 @@ const MASK_BULGE = 0.014;
 
 const MOUTH = '#7a5566';
 
+/** A tube along `pts` that narrows from radius `r0` at the start to `r1` at the end, open at both. */
+function taperedTube(pts: THREE.Vector3[], r0: number, r1: number, seg = 14, radial = 10): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const g = new THREE.TubeGeometry(curve, seg, 1, radial, false);
+  const pos = g.attributes.position;
+  const v = new THREE.Vector3();
+  for (let i = 0; i <= seg; i++) {
+    const c = curve.getPointAt(i / seg);
+    const r = r0 + (r1 - r0) * (i / seg);
+    for (let j = 0; j <= radial; j++) {
+      const k = i * (radial + 1) + j;
+      v.fromBufferAttribute(pos, k).sub(c).multiplyScalar(r).add(c);
+      pos.setXYZ(k, v.x, v.y, v.z);
+    }
+  }
+  return g;
+}
+
 function buildHead(kit: Kit, spec: HeadSpec, R: number) {
   const [sx, sy, sz] = spec.shape ?? [1, 0.9, 0.94];
   const head = new Surface(R, sx, sy, sz);
@@ -483,6 +509,25 @@ function buildHead(kit: Kit, spec: HeadSpec, R: number) {
       kit.add('fur', xform(G.capsule(0.025, 0.08, 8), { rz }), spec.tuft, { x, y: R * (spec.shape?.[1] ?? 0.9) + 0.03, z: 0.02 });
     }
   }
+  if (spec.forelock) {
+    // Two soft lumps lying flat on the brow, the lock falling toward one eye.
+    for (const [az, el, r] of [[0.03, 0.76, 0.055], [-0.1, 0.64, 0.04]] as const) {
+      kit.add('fur', head.on(xform(G.ball(r, 16, 12), { sx: 1.3, sz: 0.45 }), az, el, -r * 0.15, -0.6), spec.forelock);
+    }
+  }
+  if (spec.horns) {
+    // Short and blunt, from the top of the brow up, out and back, clear of the ears.
+    for (const s of [-1, 1]) {
+      const base = head.point(s * 0.42, 0.72).addScaledVector(head.normal(s * 0.42, 0.72), -0.012);
+      const path = [base, base.clone().add(new THREE.Vector3(s * 0.014, 0.05, -0.008)), base.clone().add(new THREE.Vector3(s * 0.045, 0.085, -0.05)), base.clone().add(new THREE.Vector3(s * 0.08, 0.088, -0.1))];
+      kit.add('satin', taperedTube(path, 0.03, 0.013), spec.horns);
+      kit.add('satin', G.ball(0.013, 10, 8), spec.horns, { x: path[3].x, y: path[3].y, z: path[3].z });
+    }
+  }
+  if (spec.beard) {
+    // Below the muzzle, pointing down and a little forward, so it shows under the chin from above.
+    kit.add('fur', xform(G.ball(1, 14, 10), { sx: 0.036, sy: 0.06, sz: 0.028, rx: -0.35 }), spec.beard, { y: -R * 0.6, z: R * 0.78 });
+  }
   if (spec.beak) {
     const beak = xform(G.ball(1, 20, 14), { sx: 0.075, sy: 0.05, sz: 0.11 });
     kit.add('satin', face.on(beak, 0, -0.1, 0.02 + faceLift), spec.beak);
@@ -591,6 +636,8 @@ export class Character {
   eating = false;
   /** Waving the tool in the right hand (see `grip`), the way a satay seller fans the charcoal. */
   fanning = false;
+  /** Playing a guitar hung across the body, its neck out to the character's left (+X). */
+  strumming = false;
   /** How fast the legs go round: 1 for a stroll, more for someone hurrying between tables. */
   cadence = 1;
   /** How high each step lifts the body: the bouncy sandals put a spring in it. */
@@ -894,6 +941,16 @@ export class Character {
       this.armR.rotation.set(-1.9 + flap * 0.04, 0, -0.35);
       this.armL.rotation.set(-1.75, 0, 0.15);
       if (this.tool) this.tool.rotation.y = flap * 0.5;
+    }
+    if (this.strumming) {
+      // The arm on +X holds the neck out to the side; the other brushes the strings over the
+      // body in a lilt, and the player sways and nods along.
+      const brush = Math.sin(t * 9) * (0.7 + 0.3 * Math.sin(t * 1.3));
+      this.armR.rotation.set(-1.3, 0, -0.05);
+      this.armL.rotation.set(-1.0 + brush * 0.12, 0, 0.55 + brush * 0.06);
+      this.body.rotation.z = Math.sin(t * 2.1) * 0.05;
+      this.head.rotation.z = Math.sin(t * 2.1 + 0.6) * 0.08;
+      this.head.rotation.x = Math.max(0, Math.sin(t * 4.2)) * 0.06;
     }
     this.placeHeld();
     this.shadow.visible = !sitting;

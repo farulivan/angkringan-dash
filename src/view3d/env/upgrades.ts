@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { SPEAKER_OFF } from '../../sim/layout';
 import { seeded } from '../../view/art';
-import { propEyes } from '../actors/character';
-import { G, Kit, paintGradient, paintRadial } from '../geom';
+import { Character, propEyes, type OutfitSpec } from '../actors/character';
+import { G, Kit, paintGradient, paintRadial, paintSplit } from '../geom';
 import { PAL } from '../materials';
 import { glassGeometry } from './props';
 import { plateGeometry } from './ware';
@@ -650,4 +651,235 @@ export function buildRoosterBank(): THREE.Group {
   });
   k.add('matte', G.box(0.034, 0.004, 0.008), PAL.inkDeep, { y: 0.14, z: -0.018 });
   return k.build();
+}
+
+// ---------------------------------------------------------------------------
+// The radio corner
+// ---------------------------------------------------------------------------
+
+export interface RadioCorner {
+  object: THREE.Group;
+  /** Where music notes rise from, in the corner's own space: the radio, then the speaker if any. */
+  notesFrom: THREE.Vector3[];
+  update(now: number): void;
+}
+
+/** The cabinet's top, where the doily and the radio sit. */
+const CABINET_TOP = 0.45;
+/** The old songs on the radio go at 96 beats a minute. */
+const BEAT_HZ = 1.6;
+
+/**
+ * Old Radio: a corner of somebody's front room set out on the deck. A low cabinet on splayed
+ * legs with a lace doily on top, and on it a big valve radio in rose bakelite, its dial lit amber
+ * and its aerial pulled out. `speaker` (tier II) stands a tall wooden speaker on the floor to its
+ * right, wired to it, with a doily of its own. The radio bobs to the beat, the aerial nods and
+ * the speaker's cones push in and out. Faces +Z, with the speaker `SPEAKER_OFF` along +X.
+ */
+export function buildRadioCorner(speaker: boolean): RadioCorner {
+  const object = new THREE.Group();
+  const k = new Kit();
+  // The cabinet: two doors with brass knobs over short splayed legs.
+  const cw = 0.64;
+  const cd = 0.36;
+  const legH = 0.09;
+  const top = CABINET_TOP;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      k.add('toy', G.between(v3(sx * (cw / 2 - 0.06), legH + 0.01, sz * (cd / 2 - 0.06)), v3(sx * (cw / 2 - 0.035), 0, sz * (cd / 2 - 0.035)), 0.017, 8), PAL.woodDark);
+    }
+  }
+  k.add('toy', G.box(cw, top - legH - 0.03, cd, 0.02), PAL.woodMid, { y: (top + legH - 0.03) / 2 });
+  k.add('toy', G.box(cw + 0.03, 0.03, cd + 0.03, 0.01), PAL.woodDark, { y: top - 0.015 });
+  const doorH = top - legH - 0.1;
+  for (const s of [-1, 1]) {
+    k.add('toy', G.box(cw / 2 - 0.045, doorH, 0.012, 0.012), PAL.woodLight, { x: s * (cw / 4 - 0.006), y: legH + 0.035 + doorH / 2, z: cd / 2 + 0.004 });
+    k.add('metal', G.ball(0.017, 12, 10), PAL.honeyDeep, { x: s * 0.034, y: legH + 0.05 + doorH / 2, z: cd / 2 + 0.016 });
+  }
+  // The doily: a white lace oval with a scalloped edge, and its point hanging over the front.
+  lace(k, 0.3, 0.165, top + 0.002);
+  const point = new THREE.CylinderGeometry(0.075, 0.075, 0.004, 24, 1, false, Math.PI / 2, Math.PI);
+  k.add('cloth', point, PAL.porcelain, { y: top - 0.003, z: cd / 2 + 0.017, rx: Math.PI / 2 });
+  for (let i = 0; i <= 8; i++) {
+    const a = (i / 8) * Math.PI;
+    k.add('cloth', G.ball(0.014, 8, 6), PAL.porcelain, { x: Math.cos(a) * 0.075, y: top - 0.003 - Math.sin(a) * 0.075, z: cd / 2 + 0.017, sz: 0.3 });
+  }
+
+  // The radio, on its own so it can bob: a rounded rose case with a cream face, the speaker cloth
+  // behind brass bars on the left and the lit dial over two knobs on the right.
+  const rw = 0.56;
+  const rh = 0.34;
+  const rd = 0.24;
+  const r = new Kit();
+  for (const s of [-1, 1]) r.add('toy', G.box(0.08, 0.026, 0.16, 0.01), PAL.woodDeep, { x: s * 0.19, y: 0.013 });
+  const y0 = 0.024;
+  const mid = y0 + rh / 2;
+  r.add('gloss', G.box(rw, rh, rd, 0.075), PAL.rose, { y: mid });
+  r.add('satin', G.box(rw - 0.07, rh - 0.08, 0.014, 0.03), PAL.cream, { y: mid, z: rd / 2 - 0.002 });
+  r.add('cloth', G.box(0.25, 0.2, 0.01, 0.022), PAL.lilac, { x: -0.1, y: mid, z: rd / 2 + 0.006 });
+  for (const dy of [-0.06, -0.02, 0.02, 0.06]) r.add('metal', G.box(0.245, 0.009, 0.008, 0.003), PAL.honeyDeep, { x: -0.1, y: mid + dy, z: rd / 2 + 0.013 });
+  r.add('satin', G.box(0.17, 0.085, 0.008, 0.016), PAL.woodDeep, { x: 0.13, y: mid + 0.045, z: rd / 2 + 0.005 });
+  for (let i = 0; i < 7; i++) r.add('matte', G.box(0.003, i % 2 ? 0.012 : 0.02, 0.002), PAL.inkDeep, { x: 0.075 + i * 0.019, y: mid + 0.055, z: rd / 2 + 0.013 });
+  r.add('gloss', G.box(0.005, 0.058, 0.003), PAL.coralDark, { x: 0.115, y: mid + 0.045, z: rd / 2 + 0.015 });
+  for (const kx of [0.085, 0.175]) {
+    r.add('toy', G.cyl(0.028, 0.031, 0.026, 20), PAL.woodDeep, { x: kx, y: mid - 0.06, z: rd / 2 + 0.013, rx: Math.PI / 2 });
+    r.add('gloss', G.cyl(0.016, 0.016, 0.006, 16), PAL.cream, { x: kx, y: mid - 0.06, z: rd / 2 + 0.028, rx: Math.PI / 2 });
+  }
+  const dial = new Kit();
+  dial.add('glow', G.box(0.155, 0.07, 0.004, 0.012), '#ffdc9c', { x: 0.13, y: mid + 0.045, z: rd / 2 + 0.01 }, 1.2);
+  const lamp = dial.build();
+  const glow = lamp.children[0] as THREE.Mesh;
+  const glowMat = (glow.material as THREE.MeshBasicMaterial).clone();
+  glow.material = glowMat;
+  // The aerial, pulled out at a slant from the back corner, nodding on a pivot at its foot.
+  const a = new Kit();
+  const rod = [v3(0, 0, 0), v3(-0.05, 0.13, -0.04), v3(-0.1, 0.26, -0.08), v3(-0.14, 0.36, -0.11)];
+  [0.0065, 0.005, 0.0036].forEach((rr, i) => a.add('metal', G.between(rod[i], rod[i + 1], rr, 6), PAL.alu));
+  a.add('metal', G.ball(0.011, 10, 8), PAL.alu, { x: rod[3].x, y: rod[3].y, z: rod[3].z });
+  a.add('metal', G.cyl(0.014, 0.014, 0.02, 10), PAL.alu, {});
+  const aerial = a.build();
+  aerial.position.set(0.21, y0 + rh - 0.005, -0.06);
+  const radio = new THREE.Group();
+  radio.add(r.build(), lamp, aerial);
+  radio.position.y = top + 0.004;
+  object.add(k.build(), radio);
+  const notesFrom = [v3(-0.12, top + rh + 0.12, 0.04)];
+
+  const cones: THREE.Object3D[] = [];
+  if (speaker) {
+    // A tall wooden speaker box on the floor, its cones behind lilac cloth, a doily on top.
+    const s = new Kit();
+    const x = SPEAKER_OFF / 100;
+    const sw = 0.34;
+    const sh = 0.74;
+    const sd = 0.3;
+    s.add('toy', G.box(sw, sh, sd, 0.025), PAL.woodMid, { x, y: sh / 2 });
+    s.add('cloth', G.box(sw - 0.05, sh - 0.07, 0.01, 0.02), PAL.lilac, { x, y: sh / 2 + 0.005, z: sd / 2 + 0.002 });
+    s.add('toy', G.box(sw + 0.012, 0.03, sd + 0.012, 0.01), PAL.woodDark, { x, y: 0.015 });
+    lace(s, 0.13, 0.11, sh + 0.002, x);
+    // The cable from the back of the radio, drooping down to the speaker.
+    const cable = new THREE.CatmullRomCurve3([v3(0.27, top + 0.1, -0.06), v3(0.35, top - 0.12, -0.08), v3(0.4, sh - 0.2, -0.07), v3(x - sw / 2 + 0.01, sh - 0.12, -0.05)]);
+    s.add('satin', new THREE.TubeGeometry(cable, 20, 0.006, 5), PAL.ink);
+    object.add(s.build());
+    for (const [cy, cr] of [[0.25, 0.105], [0.55, 0.05]] as const) {
+      const c = new Kit();
+      c.add('toy', G.torus(cr, cr * 0.16, Math.PI * 2, 8, 32), PAL.charcoal, {});
+      c.add('toy', G.cone(cr * 0.9, cr * 0.45, 28), PAL.soot, { z: -cr * 0.18, rx: -Math.PI / 2 });
+      c.add('metal', G.ball(cr * 0.3, 14, 10), PAL.honeyDeep, { z: cr * 0.05, sz: 0.5 });
+      const cone = c.build();
+      cone.position.set(x, cy, sd / 2 + 0.012);
+      object.add(cone);
+      cones.push(cone);
+    }
+    notesFrom.push(v3(x, sh + 0.12, 0.02));
+  }
+
+  return {
+    object,
+    notesFrom,
+    update(now) {
+      const t = now / 1000;
+      // A sharp pulse on each beat, easing off before the next.
+      const beat = Math.pow(0.5 + 0.5 * Math.cos(t * BEAT_HZ * Math.PI * 2), 4);
+      radio.scale.set(1 - beat * 0.012, 1 + beat * 0.03, 1 - beat * 0.012);
+      aerial.rotation.z = Math.sin(t * BEAT_HZ * Math.PI) * 0.06;
+      glowMat.color.setScalar(0.88 + beat * 0.2);
+      for (const c of cones) c.scale.set(1 + beat * 0.06, 1 + beat * 0.06, 1 + beat * 0.5);
+    },
+  };
+}
+
+/** A lace doily on a surface at height `y`: a white oval `rx` by `rz` with a scalloped edge. */
+function lace(k: Kit, rx: number, rz: number, y: number, x = 0) {
+  k.add('cloth', G.cyl(1, 1, 0.004, 40), PAL.porcelain, { x, y: y + 0.002, sx: rx, sz: rz });
+  const n = Math.round((rx + rz) * 60);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    k.add('cloth', G.ball(0.013, 8, 6), PAL.porcelain, { x: x + Math.cos(a) * rx, y: y + 0.002, z: Math.sin(a) * rz, sy: 0.3 });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The busker
+// ---------------------------------------------------------------------------
+
+/** The busker: a butter shirt and a coral scarf, and a kentrung across the chest. No hat, for the horns. */
+export const BUSKER_OUTFIT: OutfitSpec = { top: PAL.butter, legs: '#6f6888', shoes: '#a88a78', extra: 'scarf', trim: PAL.coral };
+
+/**
+ * A kentrung, the little four-string guitar Javanese buskers strum: a flat figure-of-eight body
+ * with a dark rim, a cream rosette round the sound hole, a slim neck and a headstock with four
+ * pegs. Its face looks along +Z and its neck runs along +X from the body's centre.
+ */
+function kentrung(): THREE.Group {
+  const k = new Kit();
+  const face = '#ebc38d';
+  const rim = PAL.woodDark;
+  const d = 0.05;
+  const disc = (r: number, x: number, c: string, depth: number, z: number) => k.add('toy', G.cyl(r, r, depth, 36), c, { x, z, rx: Math.PI / 2 });
+  // Sides and back in dark wood, the top a little smaller and lighter, so a rim shows round it.
+  disc(0.1, 0, rim, d, 0);
+  disc(0.078, 0.11, rim, d, 0);
+  disc(0.091, 0, face, 0.004, d / 2);
+  disc(0.069, 0.11, face, 0.004, d / 2);
+  // The sound hole in the upper bout, the rosette round it, both flush with the top.
+  disc(0.036, 0.1, PAL.cream, 0.002, d / 2 + 0.002);
+  disc(0.027, 0.1, PAL.inkDeep, 0.002, d / 2 + 0.003);
+  // A low bridge on the lower bout, where the strings end.
+  k.add('toy', G.box(0.012, 0.056, 0.004, 0.002), PAL.woodDeep, { x: -0.045, z: d / 2 + 0.003 });
+  // Neck and fretboard, then the headstock with two pegs a side.
+  k.add('toy', G.box(0.25, 0.034, 0.026, 0.008), rim, { x: 0.29, z: d / 2 - 0.012 });
+  k.add('toy', G.box(0.25, 0.028, 0.005, 0.002), PAL.woodDeep, { x: 0.29, z: d / 2 + 0.003 });
+  k.add('toy', G.box(0.08, 0.052, 0.02, 0.009), rim, { x: 0.45, z: d / 2 - 0.012 });
+  for (const px of [0.43, 0.47]) for (const s of [-1, 1]) k.add('satin', G.cyl(0.008, 0.008, 0.03, 8), PAL.porcelain, { x: px, y: s * 0.034, z: d / 2 - 0.012 });
+  for (let i = 0; i < 4; i++) {
+    const y = (i - 1.5) * 0.006;
+    k.add('satin', G.between(v3(-0.045, y, d / 2 + 0.006), v3(0.415, y * 0.8, d / 2 + 0.006), 0.0012, 3), PAL.porcelain);
+  }
+  return k.build();
+}
+
+export interface Busker {
+  character: Character;
+  object: THREE.Group;
+  /** Where music notes rise from, in the busker's own space. */
+  notesFrom: THREE.Vector3;
+  /** A happy guest at the tables: a little hop and a flourish. */
+  cheer(): void;
+  update(dt: number, now: number): void;
+}
+
+/**
+ * The Street Musician: a goat with a kentrung across the chest, strumming and swaying, with an
+ * open tin for coins at its feet. Faces +Z.
+ */
+export function buildBusker(species: string): Busker {
+  const character = new Character({ species, outfit: BUSKER_OUTFIT });
+  const guitar = kentrung();
+  guitar.scale.setScalar(1.15);
+  guitar.position.set(-0.1, 0.37, 0.25);
+  guitar.rotation.set(-0.3, 0, 0.42);
+  character.body.add(guitar);
+  character.strumming = true;
+  const k = new Kit();
+  k.addPainted('satin', paintSplit(G.vessel([[0, 0], [0.055, 0], [0.055, 0.075]], 0.004, 20), PAL.alu, PAL.periwinkle, 0.05), { x: 0.3, z: 0.22 });
+  for (let i = 0; i < 4; i++) k.add('metal', G.cyl(0.014, 0.014, 0.004, 12), PAL.honey, { x: 0.3 + Math.cos(i * 2) * 0.022, y: 0.012 + i * 0.003, z: 0.22 + Math.sin(i * 2) * 0.022 });
+  const object = new THREE.Group();
+  object.add(character.root, k.build());
+  let hop = 1;
+  return {
+    character,
+    object,
+    notesFrom: v3(0.1, 1.45, 0.1),
+    cheer() {
+      hop = 0;
+    },
+    update(dt, now) {
+      character.update(dt, now);
+      if (hop < 1) {
+        hop = Math.min(1, hop + dt / 0.45);
+        character.root.position.y = Math.sin(hop * Math.PI) * 0.1;
+      }
+    },
+  };
 }

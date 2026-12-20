@@ -403,6 +403,26 @@ export class ShiftScene extends Phaser.Scene {
         .setDepth(DEPTH.groupUi - 20);
       this.pin(smoke, () => this.world.iso.projectWorld(p));
     }
+    // Notes drift up off the radio corner and the busker, swaying as they go.
+    const notes = (p: THREE.Vector3, every: number) => {
+      const e = this.add
+        .particles(0, 0, 'note', {
+          x: { min: -10, max: 10 },
+          speedY: { min: -30, max: -20 },
+          speedX: { min: -12, max: 12 },
+          lifespan: 2600,
+          scale: { start: 0.7, end: 0.95 },
+          alpha: { values: [0, 1, 1, 0] },
+          rotate: { min: -20, max: 20 },
+          tint: FX.notes,
+          frequency: every,
+        })
+        .setDepth(DEPTH.groupUi - 20);
+      this.pin(e, () => this.world.iso.projectWorld(p));
+      return e;
+    };
+    for (const p of this.world.radioNotes) notes(p, 1100);
+    if (this.world.buskerNotes) notes(this.world.buskerNotes, 900);
     // Sandals kick up a little dust as Rabbit hurries about; the bouncy pair, more of it.
     const sandals = this.build.perks.sandals;
     this.dust = undefined;
@@ -924,6 +944,12 @@ export class ShiftScene extends Phaser.Scene {
         const v = this.groupViews.get(e.groupId);
         if (v) this.fx.emote(v.uiAt.x, v.uiAt.y - 10, 'emote_sparkle', 60);
         this.hud.bump();
+        // The busker plays the guests round: a hop and a flourish of notes.
+        const busker = this.world.buskerNotes;
+        if (busker) {
+          this.world.buskerCheer();
+          this.noteFlourish(busker);
+        }
         break;
       }
       case 'dishDiscarded': {
@@ -1443,6 +1469,18 @@ export class ShiftScene extends Phaser.Scene {
         this.tipLands(tip);
       },
     });
+  }
+
+  /** A fan of notes thrown up off the busker, each its own colour. */
+  private noteFlourish(at: THREE.Vector3) {
+    const p = this.world.iso.projectWorld(at);
+    const k = markScale();
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + (i - 2) * 0.42;
+      const n = this.add.image(p.x, p.y, 'note').setTint(FX.notes[i]).setScale(0).setAngle((i - 2) * 12).setDepth(DEPTH.groupUi - 20);
+      this.tweens.add({ targets: n, x: p.x + Math.cos(a) * 74 * k, y: p.y + Math.sin(a) * 74 * k, scale: 0.95 * k, duration: 520, delay: i * 40, ease: 'Back.easeOut' });
+      this.tweens.add({ targets: n, alpha: 0, y: p.y + Math.sin(a) * 74 * k - 26 * k, duration: 380, delay: 900 + i * 40, onComplete: () => n.destroy() });
+    }
   }
 
   /** A tip in the box: a clink, the box jumps and fills, and the coins fly up to the HUD. */

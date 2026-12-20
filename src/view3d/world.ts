@@ -30,21 +30,24 @@ import { nightRig, warmLight } from './lighting';
 import { Character, OUTFITS, SPECIES, seatOffset, type OutfitSpec } from './actors/character';
 import { G, Kit, batchStatic } from './geom';
 import { PAL, poolTexture, ringTexture } from './materials';
-import { BOH, DECOR, POLES, QUEUE_MAT, QUEUE_ROPE, QUEUE_SPOTS, ROOM, STALL_AT, STOOL_ACROSS, STREET_DROP, TABLE_DEFS, TIP_BOX, WASH_AT, benches, stoolSpot, stoolTurn, tabletop, type Seat, type Vec } from '../sim/layout';
+import { BOH, DECOR, PERK_SPOTS, POLES, QUEUE_MAT, QUEUE_ROPE, QUEUE_SPOTS, ROOM, STALL_AT, STOOL_ACROSS, STREET_DROP, TABLE_DEFS, TIP_BOX, WASH_AT, benches, stoolSpot, stoolTurn, tabletop, type Seat, type Vec } from '../sim/layout';
 import type { StallBuild } from '../sim/stall';
 import {
   SHELLS,
   STOOL_TOP,
   buildBareBulb,
+  buildBusker,
   buildDeskBell,
   buildDeskFan,
   buildPeanutBasket,
   buildPostLamp,
+  buildRadioCorner,
   buildShellDish,
   buildStool,
   buildTeaSet,
   buildTipBox,
   buildWovenTray,
+  type Busker,
   type TipBox,
 } from './env/upgrades';
 
@@ -365,6 +368,10 @@ export class World3D {
   readonly smokeFrom: THREE.Vector3[];
   /** Where steam rises off each table's teapot, once the stall serves teh nasgitel. */
   readonly teaSteam: THREE.Vector3[] = [];
+  /** Where music notes rise from the radio corner, in world metres. */
+  readonly radioNotes: THREE.Vector3[] = [];
+  /** Where they rise from the busker, if the stall has one. */
+  buskerNotes: THREE.Vector3 | null = null;
   /** Panda works the grill harder while anything is cooking. */
   cooking = false;
   /** Runs at the end of each 3D frame, after the characters have moved. */
@@ -377,6 +384,7 @@ export class World3D {
   private readonly perkUpdates: ((dt: number, now: number) => void)[] = [];
   /** The Tip Box at the front edge of the deck. */
   private tipBox: TipBox | null = null;
+  private busker: Busker | null = null;
   /** The service bell on the cart, and where its dome is in the world. */
   private bell: { ring(): void; at: THREE.Vector3 } | null = null;
   /** A fan blows on the charcoal, so it glows hotter while anything cooks. */
@@ -558,6 +566,32 @@ export class World3D {
       this.tipBox = box;
       this.perkUpdates.push((dt) => box.update(dt));
     }
+    // Old Radio: a corner on the back strip, turned to face the camera.
+    if (build.perks.radio) {
+      const corner = buildRadioCorner(build.perks.radio > 1);
+      const spot = PERK_SPOTS.radio;
+      put(corner.object, spot.x, spot.y);
+      corner.object.rotation.y = Math.PI / 4;
+      corner.object.name = 'perk:radio';
+      scene.add(corner.object);
+      corner.object.updateMatrixWorld(true);
+      for (const p of corner.notesFrom) this.radioNotes.push(p.clone().applyMatrix4(corner.object.matrixWorld));
+      this.perkUpdates.push((_, now) => corner.update(now));
+    }
+    // Street Musician: on the street past the right edge, playing to the camera and a little
+    // toward the tables.
+    if (build.perks.busker) {
+      const b = buildBusker('goat');
+      const spot = PERK_SPOTS.busker;
+      put(b.object, spot.x, spot.y, groundAt(spot.x, spot.y));
+      b.object.rotation.y = Math.PI / 4 - 0.3;
+      b.object.name = 'perk:busker';
+      scene.add(b.object);
+      b.object.updateMatrixWorld(true);
+      this.buskerNotes = b.notesFrom.clone().applyMatrix4(b.object.matrixWorld);
+      this.busker = b;
+      this.perkUpdates.push((dt, now) => b.update(dt, now));
+    }
 
     // A petromax on a bamboo pole by the entrance. Strings of bulbs come with the String Lights
     // perk: the first across the dining area, the second along the back. None runs along the
@@ -675,6 +709,11 @@ export class World3D {
     const box = this.tipBox;
     if (!box) return null;
     return { x: TIP_BOX.x + box.slot.x * 100, y: TIP_BOX.y + box.slot.z * 100, h: box.slot.y * 100 };
+  }
+
+  /** A grumpy guest won over: the busker hops and plays a flourish. */
+  buskerCheer() {
+    this.busker?.cheer();
   }
 
   /** A tip dropped into the box: it jumps, and the coins inside heap up to `full` (0 to 1). */

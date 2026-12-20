@@ -144,6 +144,8 @@ export const FX = {
   glint: 0xfff3c4,
   /** Dust off Rabbit's sandals, the colour of the deck in the lamplight. */
   dust: 0xf1dcc4,
+  /** Music notes off the radio and the busker. */
+  notes: [0xf2d08e, 0xf3b4c1, 0xa9d4c2, 0xc7b8e8, 0xa2b3e2],
   /** The celebrity's golden ring on the floor, and the table auras. */
   starRing: '#ffd23f',
   auraSunny: '#ffd98a',

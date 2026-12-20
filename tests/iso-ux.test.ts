@@ -22,7 +22,7 @@ import {
   type HitTarget,
   type PickState,
 } from '../src/view3d/plan';
-import { EXIT, QUEUE_SPOTS, ROOM, STALL_AT, TABLE_DEFS, TIP_BOX, WASH_AT, arrival, lineExit, seats, tableExit, tabletop, turnBack } from '../src/sim/layout';
+import { ACROSS, EXIT, PERK_SPOTS, QUEUE_SPOTS, ROOM, SPEAKER_OFF, STALL_AT, TABLE_DEFS, TIP_BOX, WASH_AT, arrival, lineExit, seats, tableExit, tabletop, turnBack, type Vec } from '../src/sim/layout';
 import { H, W, safe, setScreen, textScale, visible, type Screen } from '../src/view/size';
 
 /**
@@ -165,15 +165,26 @@ describe('iso layout', () => {
     }
   });
 
-  it('keeps the tip box on screen and out from under the HUD cards, on every screen', () => {
-    // From the foot of its crate up to the top of the clay rooster on its lid.
-    const tipBox = { target: null, x0: TIP_BOX.x - 26, x1: TIP_BOX.x + 26, y0: TIP_BOX.y - 13, y1: TIP_BOX.y + 13, h0: 0, h1: 83 };
+  it('keeps the perks that stand on their own on screen and out from under the HUD cards, on every screen', () => {
+    const around = (c: Vec, hx: number, hy: number, h0: number, h1: number) => ({ target: null, x0: c.x - hx, x1: c.x + hx, y0: c.y - hy, y1: c.y + hy, h0, h1 });
+    const speaker = { x: PERK_SPOTS.radio.x + SPEAKER_OFF * ACROSS.x, y: PERK_SPOTS.radio.y + SPEAKER_OFF * ACROSS.y };
+    const perks = {
+      // From the foot of its crate up to the top of the clay rooster on its lid.
+      'the tip box': around(TIP_BOX, 26, 13, 0, 83),
+      // The cabinet turned to face the camera, up to the top of the radio (its aerial is thin).
+      'the radio corner': around(PERK_SPOTS.radio, 38, 38, 0, 85),
+      "the radio's speaker": around(speaker, 25, 25, 0, 76),
+      // On the street, feet to the tips of the horns.
+      'the busker': around(PERK_SPOTS.busker, 30, 30, STREET_Z, STREET_Z + 135),
+    };
     for (const [name, s] of Object.entries(SCREENS)) {
       on(s, () => {
-        const r = screenRect(gameCamera(), tipBox);
         const e = safe();
-        expect(r.x0 >= e.left && r.x1 <= e.right && r.y0 >= e.top && r.y1 <= e.bottom, `the tip box on ${name}`).toBe(true);
-        for (const rect of hudLayout().rects) expect(overlaps(r, rect), `the tip box under the HUD on ${name}`).toBe(false);
+        for (const [perk, part] of Object.entries(perks)) {
+          const r = screenRect(gameCamera(), part);
+          expect(r.x0 >= e.left && r.x1 <= e.right && r.y0 >= e.top && r.y1 <= e.bottom, `${perk} on ${name}`).toBe(true);
+          for (const rect of hudLayout().rects) expect(overlaps(r, rect), `${perk} under the HUD on ${name}`).toBe(false);
+        }
       });
     }
   });

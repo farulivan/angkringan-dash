@@ -176,6 +176,28 @@ export function buildTextures(scene: Phaser.Scene) {
     ctx.globalAlpha = 1;
   });
 
+  // A music note, white so a tint colours it, in one ink outline: the stroke goes down first and
+  // the fill over it, so the head, stem and flag join without lines between them.
+  make(scene, 'note', 34, 44, (ctx) => {
+    const shape = () => {
+      ctx.beginPath();
+      ctx.ellipse(12, 34, 8.5, 6.2, -0.45, 0, Math.PI * 2);
+      ctx.rect(17.6, 7, 3.6, 27);
+      ctx.moveTo(19, 6);
+      ctx.bezierCurveTo(24, 9, 31, 12, 28.5, 24);
+      ctx.bezierCurveTo(27.5, 18, 24, 15.5, 19, 14);
+      ctx.closePath();
+    };
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = ink;
+    shape();
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    shape();
+    ctx.fill();
+  });
+
   make(scene, 'heartEmpty', 40, 36, (ctx) => {
     heartPath(ctx, 20, 18, 32);
     ctx.fillStyle = css(PAL.keyline);
