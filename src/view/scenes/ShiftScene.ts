@@ -160,6 +160,8 @@ export class ShiftScene extends Phaser.Scene {
   private fx!: Fx;
   private reviews!: Reviews;
   private washBubbles!: Phaser.GameObjects.Particles.ParticleEmitter;
+  /** Dust kicked up by Rabbit's sandals, once the stall has bought them. */
+  private dust?: Phaser.GameObjects.Particles.ParticleEmitter;
   private overlay?: Phaser.GameObjects.Container;
   private arrow!: Phaser.GameObjects.Container;
   private arrowLabel!: Bubble;
@@ -385,6 +387,37 @@ export class ShiftScene extends Phaser.Scene {
         })
         .setDepth(DEPTH.groupUi - 20);
       this.pin(smoke, () => this.world.iso.projectWorld(p));
+    }
+    // Sandals kick up a little dust as Rabbit hurries about; the bouncy pair, more of it.
+    const sandals = this.build.perks.sandals;
+    this.dust = undefined;
+    if (sandals) {
+      this.dust = this.add
+        .particles(0, 0, 'puff', {
+          x: { min: -10, max: 10 },
+          speedY: { min: -24, max: -8 },
+          speedX: { min: -26, max: 26 },
+          lifespan: 480,
+          scale: { start: 0.14, end: sandals > 1 ? 0.4 : 0.3 },
+          alpha: { start: 0.6, end: 0 },
+          tint: FX.dust,
+          frequency: sandals > 1 ? 85 : 130,
+          emitting: false,
+        })
+        .setDepth(DEPTH.groupUi - 30);
+    }
+    // Now and then the lamplight catches the service bell.
+    const bell = this.world.bellAt;
+    if (bell) {
+      this.time.addEvent({
+        delay: 5200,
+        loop: true,
+        callback: () => {
+          if (!this.started || this.paused || this.ended) return;
+          const p = this.world.iso.projectWorld(bell);
+          this.fx.glint(p.x, p.y, 34);
+        },
+      });
     }
     this.washBubbles = this.add
       .particles(0, 0, 'puff', {
@@ -778,6 +811,7 @@ export class ShiftScene extends Phaser.Scene {
         sfx(this, 'order', { rate: 0.85 });
         const p = this.overHero(150);
         this.fx.puff(p.x, p.y, 3, PAL.paper);
+        this.callOrder();
         break;
       }
       case 'dishReady':
@@ -1285,6 +1319,23 @@ export class ShiftScene extends Phaser.Scene {
   // Tables
   // ---------------------------------------------------------------------------
 
+  /**
+   * With the Service Bell, Rabbit calls the order in the way a waiter does: a tap on the bell at
+   * the pass as the slips go down, and the ding comes as the hand lands.
+   */
+  private callOrder() {
+    const at = this.world.bellAt;
+    if (!at) return;
+    // The ding keeps its own time, since a plate picked up on the same visit takes over the arms.
+    this.tweens.add({ targets: this.world.hero.char, reach: 0.7, duration: 140, yoyo: true, hold: 90, ease: 'Sine.easeOut' });
+    this.time.delayedCall(140, () => {
+      this.world.ringBell();
+      sfx(this, 'ding', { rate: 1.12 });
+      const p = this.world.iso.projectWorld(at);
+      this.fx.ripple(p.x, p.y, FX.ripple);
+    });
+  }
+
   private mealPoint(tableId: number): [number, number, number] {
     const d = TABLE_DEFS[tableId];
     const meal = tabletop(d.size).meal;
@@ -1466,6 +1517,11 @@ export class ShiftScene extends Phaser.Scene {
     hero.x = h.x;
     hero.y = h.y;
     hero.walking = h.moving;
+    if (this.dust) {
+      const feet = this.sp(h.x, h.y, 3);
+      this.dust.setPosition(feet.x, feet.y);
+      this.dust.emitting = h.moving && this.started && !this.paused;
+    }
     hero.char.cadence = THREE.MathUtils.clamp(this.sim.stats.heroSpeed / 150, 1, 3.4);
     // Turn to face what's being done: the cart and the sink are toward -x, a table toward -y.
     if (!h.moving) {
@@ -1528,6 +1584,7 @@ export class ShiftScene extends Phaser.Scene {
       }
       const entry: Held = { obj, kind: it.kind, groupId: it.kind === 'dish' ? it.groupId : -1, tableId: it.tableId, landed: false };
       this.held.set(key, entry);
+      this.tweens.killTweensOf(this.world.hero.char);
       this.world.hero.char.reach = 1;
       this.fly(obj, (out) => this.world.hero.char.handsPoint(out), 0.24, 0.1, () => {
         entry.landed = true;

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { IsoCamera, M, type ScreenPoint } from './camera';
 import { GAME_VIEW, PLAN_H, frameFor, passPoint } from './plan';
 import { Stage } from './stage';
-import { bambooFan, buildStall, type StallParts } from './env/stall';
+import { STALL, bambooFan, buildStall, type StallParts } from './env/stall';
 import {
   BulbString,
   SEAT_TOP_Y,
@@ -31,7 +31,7 @@ import { G, Kit, batchStatic } from './geom';
 import { PAL, poolTexture, ringTexture } from './materials';
 import { BOH, DECOR, POLES, QUEUE_MAT, QUEUE_ROPE, ROOM, STALL_AT, STREET_DROP, TABLE_DEFS, WASH_AT, benches, tabletop, type Seat, type Vec } from '../sim/layout';
 import type { StallBuild } from '../sim/stall';
-import { SHELLS, buildBareBulb, buildPeanutBasket, buildPostLamp, buildShellDish, buildTeaSet } from './env/upgrades';
+import { SHELLS, buildBareBulb, buildDeskBell, buildDeskFan, buildPeanutBasket, buildPostLamp, buildShellDish, buildTeaSet, buildWovenTray } from './env/upgrades';
 
 export { GAME_VIEW };
 
@@ -340,6 +340,12 @@ export class World3D {
   private readonly strings: BulbString[] = [];
   /** Each table's pile of peanut shells, and how many shells it shows. */
   private readonly shellPiles = new Map<number, { show(n: number): void; n: number }>();
+  /** What the perks added that moves on its own: the fan's blades, the bell's shiver. */
+  private readonly perkUpdates: ((dt: number, now: number) => void)[] = [];
+  /** The service bell on the cart, and where its dome is in the world. */
+  private bell: { ring(): void; at: THREE.Vector3 } | null = null;
+  /** A fan blows on the charcoal, so it glows hotter while anything cooks. */
+  private fanned = false;
   private readonly heroRing: THREE.Mesh;
   private readonly coals: THREE.PointLight;
   private readonly coalBase: number;
@@ -391,7 +397,7 @@ export class World3D {
     });
 
     // The angkringan cart on the back-left wall, its counter facing the dining area.
-    this.stall = buildStall('Angkringan', opts.name);
+    this.stall = buildStall('Angkringan', opts.name, { sateGrill: opts.build.perks.burner > 0 });
     put(this.stall.group, STALL_AT.x, STALL_AT.y);
     scene.add(this.stall.group);
     const [petromaxAt, coalsAt] = this.stall.lamps.map((p) => p.clone().add(this.stall.group.position));
@@ -533,7 +539,8 @@ export class World3D {
     }
 
     // Rabbit, the player, with a soft ring underfoot so the eye finds them first.
-    const rabbit = new Character({ species: 'rabbit', outfit: OUTFITS.hero, hat: 'headband' });
+    const sandals = opts.build.perks.sandals;
+    const rabbit = new Character({ species: 'rabbit', outfit: OUTFITS.hero, hat: 'headband', feet: sandals > 1 ? 'bouncy' : sandals ? 'sandals' : undefined });
     this.heroRing = new THREE.Mesh(
       new THREE.PlaneGeometry(0.95, 0.95),
       new THREE.MeshBasicMaterial({ map: ringTexture(), color: '#fff0e6', transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }),
@@ -545,11 +552,77 @@ export class World3D {
     scene.add(rabbit.root);
     this.hero = new Actor(rabbit, 0, 0);
 
+    this.buildCartPerks(opts.build);
     scene.add(batchStatic(statics));
     this.steamFrom = this.stall.steam.map((p) => p.clone().add(this.stall.group.position));
     this.smokeFrom = this.stall.smoke.map((p) => p.clone().add(this.stall.group.position));
 
     this.stage.show({ scene, camera: this.iso.camera, update: (dt, now) => this.update(dt, now) });
+  }
+
+  /**
+   * What the perks add to the cart, in the cart's own metres (+X toward the guests, Z along it).
+   * Panda's head, the banner and the tarp hide most of the back of the cart from the camera, so
+   * each thing stands where it shows: the fan behind the stove, facing the room across the coals,
+   * the bell on the front edge where Rabbit hands in orders, the spare trays on the near post.
+   */
+  private buildCartPerks(build: StallBuild) {
+    const perk = build.perks;
+    const cart = this.stall.group;
+    if (perk.fan) {
+      // Behind the charcoal stove on a wooden box, so its head clears the kettles: it blows across
+      // the coals toward the room, and the camera sees its face.
+      const box = new Kit();
+      box.add('toy', G.box(0.24, 0.16, 0.3, 0.014), PAL.woodMid, { y: 0.08 });
+      for (const y of [0.035, 0.125]) box.add('toy', G.box(0.246, 0.024, 0.306, 0.006), PAL.woodDark, { y });
+      const riser = box.build();
+      riser.position.set(-0.2, STALL.counterY, 0.86);
+      const fan = buildDeskFan();
+      fan.object.position.set(-0.2, STALL.counterY + 0.16, 0.86);
+      fan.object.rotation.y = Math.PI / 2 - 0.25;
+      fan.object.name = 'perk:fan';
+      cart.add(riser, fan.object);
+      this.fanned = true;
+      this.perkUpdates.push((dt, now) => fan.update(dt, now, this.cooking));
+    }
+    if (perk.bell) {
+      // On the front edge between the first two plates of the pass, in reach of Rabbit at the cart
+      // and clear of Rabbit's ears from the camera.
+      const bell = buildDeskBell();
+      bell.object.position.set(0.68, STALL.counterY, -0.08);
+      bell.object.name = 'perk:bell';
+      cart.add(bell.object);
+      this.bell = { ring: bell.ring, at: new THREE.Vector3(0.68, STALL.counterY + 0.12, -0.08).add(cart.position) };
+      this.perkUpdates.push((dt) => bell.update(dt));
+    }
+    if (perk.tray) {
+      // Spare trays hung by a loop of string on the near front post, face to the room.
+      const post = new THREE.Vector3(STALL.frontX - 0.04, 0, STALL.length / 2 - 0.08);
+      const out = new THREE.Vector3(Math.SQRT1_2, 0, Math.SQRT1_2);
+      const hang = (r: number, y: number) => {
+        const tray = buildWovenTray(r);
+        tray.position.copy(post).addScaledVector(out, 0.064).setY(y);
+        tray.rotation.set(Math.PI / 2, Math.PI / 4, 0, 'YXZ');
+        tray.name = 'perk:tray';
+        const k = new Kit();
+        const nail = post.clone().addScaledVector(out, 0.045).setY(y + r + 0.07);
+        k.add('satin', G.between(nail, tray.position.clone().add(new THREE.Vector3(0, r - 0.01, 0)), 0.0035, 4), PAL.ink);
+        k.add('satin', G.ball(0.009, 8, 6), PAL.steel, { x: nail.x, y: nail.y, z: nail.z });
+        cart.add(tray, k.build());
+      };
+      hang(0.2, 1.28);
+      if (perk.tray > 1) hang(0.16, 1.72);
+    }
+  }
+
+  /** Where the service bell's dome is in the world, if the stall has one. */
+  get bellAt(): THREE.Vector3 | null {
+    return this.bell?.at ?? null;
+  }
+
+  /** Ring the service bell: the knob goes down and the dome shivers. */
+  ringBell() {
+    this.bell?.ring();
   }
 
   /** Where a ready plate waits on the pass, in floor cm (h is the counter top). */
@@ -580,12 +653,9 @@ export class World3D {
     return d;
   }
 
-  /** A round enamel tray, for carrying more than two plates at once. */
+  /** The Bamboo Tray, for carrying more than two plates at once. */
   tray(): THREE.Group {
-    const k = new Kit();
-    k.add('gloss', G.cyl(0.2, 0.185, 0.016, 40), PAL.porcelain, { y: 0.008 });
-    k.add('gloss', G.torus(0.2, 0.012, Math.PI * 2, 8, 48), PAL.periwinkle, { y: 0.017, rx: Math.PI / 2 });
-    const g = k.build();
+    const g = buildWovenTray(0.22);
     this.scene.add(g);
     return g;
   }
@@ -635,7 +705,8 @@ export class World3D {
     // After a resize the camera widens or heightens to the new screen before this frame draws.
     this.iso.sync();
     for (const s of this.strings) s.update(now);
-    this.stall.update(now);
+    this.stall.update(now, this.cooking && this.fanned);
+    for (const u of this.perkUpdates) u(dt, now);
     this.cook.fanning = this.cooking;
     this.cook.update(dt, now);
     if (this.cooking) this.cook.body.position.y += Math.abs(Math.sin(now / 420)) * 0.012;
@@ -654,7 +725,7 @@ export class World3D {
       const dip = Math.max(0, Math.sin(t * 2.3) * Math.sin(t * 7.1 + 1.3)) * 0.85;
       this.coals.intensity = this.coalBase * (1 - dip) * (0.9 + Math.random() * 0.1);
     } else {
-      this.coals.intensity = this.coalBase * (this.cooking ? 1.25 : 1);
+      this.coals.intensity = this.coalBase * (this.cooking ? (this.fanned ? 1.6 : 1.25) : 1);
     }
 
     if (this.shakeLeft > 0) {

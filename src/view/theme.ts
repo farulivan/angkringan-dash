@@ -140,6 +140,10 @@ export const FX = {
   confetti: [0xf2c46d, 0xf3b4c1, 0xa9d4c2, 0xc7b8e8, 0xec8c80],
   crumbs: [0xf2c063, 0xd98a3a, 0xfff4e0],
   ripple: 0xffe2a8,
+  /** Light glinting off brass. */
+  glint: 0xfff3c4,
+  /** Dust off Rabbit's sandals, the colour of the deck in the lamplight. */
+  dust: 0xf1dcc4,
   /** The celebrity's golden ring on the floor, and the table auras. */
   starRing: '#ffd23f',
   auraSunny: '#ffd98a',

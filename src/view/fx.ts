@@ -117,6 +117,13 @@ export class Fx {
     }
   }
 
+  /** Light catching something shiny: a glint that opens, turns a little and closes. */
+  glint(x: number, y: number, size = 30) {
+    const s = (size * this.scale()) / 48;
+    const g = this.scene.add.image(x, y, 'glint').setScale(0).setTint(FX.glint).setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.fx);
+    this.scene.tweens.add({ targets: g, scale: s, angle: 45, duration: 260, ease: 'Sine.easeOut', yoyo: true, onComplete: () => g.destroy() });
+  }
+
   /** A ring that expands from a click, so every tap feels acknowledged. */
   ripple(x: number, y: number, color: number = FX.steam) {
     const g = this.scene.add.graphics().setDepth(DEPTH.markers - 1);

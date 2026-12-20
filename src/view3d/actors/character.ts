@@ -548,6 +548,11 @@ export interface CharacterSpec {
   species: string;
   outfit: OutfitSpec;
   hat?: 'chef' | 'headband' | 'blangkon';
+  /**
+   * Bare feet in sandals instead of shoes: flip-flops with a sage sole, or the bouncy pair with a
+   * thick butter sole.
+   */
+  feet?: 'sandals' | 'bouncy';
 }
 
 export class Character {
@@ -573,6 +578,8 @@ export class Character {
   fanning = false;
   /** How fast the legs go round: 1 for a stroll, more for someone hurrying between tables. */
   cadence = 1;
+  /** How high each step lifts the body: the bouncy sandals put a spring in it. */
+  private readonly hop: number;
   /** Seconds offset so a crowd doesn't breathe in sync. */
   private readonly phase = Math.random() * 10;
   private walkT = 0;
@@ -585,12 +592,23 @@ export class Character {
     const head = SPECIES[spec.species] ?? SPECIES.bear;
     const o = spec.outfit;
     const furHand = head.fur;
+    this.hop = spec.feet === 'bouncy' ? 0.075 : 0.045;
 
     // Legs and shoes, pivoting at the hip.
     for (const [leg, s] of [[this.legL, -1], [this.legR, 1]] as const) {
       const k = new Kit();
       k.add('fabric', G.capsule(0.072, 0.1, 12), o.legs ?? PAL.charcoal, { y: -0.11 });
-      k.add('satin', G.ball(1, 16, 12), o.shoes ?? PAL.ink, { sx: 0.085, sy: 0.06, sz: 0.12, y: -0.2, z: 0.03 });
+      if (spec.feet) {
+        // A foot in the fur's colour on a flat sole, a Y strap between the toes.
+        const thick = spec.feet === 'bouncy' ? 0.04 : 0.022;
+        const sole = spec.feet === 'bouncy' ? PAL.butter : PAL.sage;
+        const strap = spec.feet === 'bouncy' ? PAL.coral : PAL.periwinkle;
+        k.add('satin', G.box(0.15, thick, 0.22, thick / 2), sole, { y: -0.245 + thick / 2, z: 0.035 });
+        k.add('fur', G.ball(1, 16, 12), furHand, { sx: 0.07, sy: 0.045, sz: 0.1, y: -0.215 + thick, z: 0.035 });
+        for (const sx of [-1, 1]) k.add('satin', G.between(new THREE.Vector3(0, -0.2 + thick, 0.1), new THREE.Vector3(sx * 0.065, -0.235 + thick, 0.0), 0.009, 6), strap);
+      } else {
+        k.add('satin', G.ball(1, 16, 12), o.shoes ?? PAL.ink, { sx: 0.085, sy: 0.06, sz: 0.12, y: -0.2, z: 0.03 });
+      }
       parts.push([k, leg, null]);
       leg.position.set(s * 0.1, BODY.hipY, 0);
     }
@@ -830,7 +848,7 @@ export class Character {
     if (walking) this.walkT += dt * 9.5 * this.cadence;
     const w = this.walkT;
 
-    this.body.position.y = sitting ? 0.06 : walking ? Math.abs(Math.sin(w)) * 0.045 : 0;
+    this.body.position.y = sitting ? 0.06 : walking ? Math.abs(Math.sin(w)) * this.hop : 0;
     this.body.rotation.z = walking ? Math.sin(w) * 0.07 : 0;
     this.body.scale.y = 1 + Math.sin(t * 2.4) * (walking ? 0 : 0.018);
     this.head.rotation.z = walking ? -Math.sin(w) * 0.05 : Math.sin(t * 1.3) * 0.03;

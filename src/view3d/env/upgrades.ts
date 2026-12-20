@@ -267,3 +267,167 @@ export function buildShellDish(): { saucer: THREE.Group; pile: THREE.Mesh; show(
   pile.geometry.setDrawRange(0, 0);
   return { saucer: saucer.build(), pile, show: (n) => pile.geometry.setDrawRange(0, Math.min(SHELLS, n) * per) };
 }
+
+// ---------------------------------------------------------------------------
+// On the cart: the fan, the bell and the trays
+// ---------------------------------------------------------------------------
+
+/** A retro mint fan, so it stands apart from the cart's wood and the steel kettles. */
+const FAN = PAL.sage;
+const FAN_DEEP = PAL.sageDark;
+/** The fan's cage, from the hub to the outer ring. */
+const CAGE_R = 0.165;
+/** The fan is modelled at desk size and shown 1.3 times bigger, to read from across the room. */
+const FAN_SCALE = 1.3;
+
+/**
+ * A desk fan (kipas angin meja), the kind every warung has blowing on the charcoal: a sage base
+ * with a row of piano keys, a short neck, and a head with a steel cage and ribbons tied to the
+ * grille. The head faces +Z, tipped down a little, and sways from side to side. `update(dt, hard)`
+ * spins the blades, hard while anything is cooking, and the ribbons stream out the faster it goes.
+ */
+export function buildDeskFan(): { object: THREE.Group; update(dt: number, now: number, hard: boolean): void } {
+  const k = new Kit();
+  k.add('satin', G.box(0.2, 0.05, 0.17, 0.022), FAN, { y: 0.025 });
+  k.add('satin', G.box(0.17, 0.012, 0.14, 0.006), FAN_DEEP, { y: 0.054 });
+  // The speed keys along the front, the second one down.
+  for (let i = 0; i < 4; i++) {
+    const down = i === 1;
+    k.add('gloss', G.box(0.03, 0.016, 0.034, 0.005), down ? PAL.coral : PAL.porcelain, { x: -0.051 + i * 0.034, y: down ? 0.052 : 0.06, z: 0.06 });
+  }
+  k.add('satin', G.cyl(0.022, 0.03, 0.03, 16), FAN_DEEP, { y: 0.07, z: -0.035 });
+  k.add('satin', G.cyl(0.018, 0.018, 0.16, 12), PAL.porcelain, { y: 0.165, z: -0.035 });
+  k.add('satin', G.cyl(0.024, 0.024, 0.026, 14), FAN_DEEP, { y: 0.255, z: -0.035 });
+
+  // The head pivots on top of the neck: a yoke under the motor, the cage in front of both.
+  const h = new Kit();
+  h.add('satin', G.cyl(0.024, 0.024, 0.06, 12), FAN_DEEP, { y: 0.03, z: -0.1 });
+  h.add('satin', G.capsule(0.058, 0.05, 16), FAN, { y: 0.1, z: -0.07, rx: Math.PI / 2 });
+  h.add('satin', G.cyl(0.03, 0.03, 0.012, 16), FAN_DEEP, { y: 0.1, z: -0.135, rx: Math.PI / 2 });
+  const hub = 0.1;
+  for (const z of [-0.022, 0.036]) h.add('metal', G.torus(CAGE_R, 0.0055, Math.PI * 2, 6, 56), PAL.steel, { y: hub, z });
+  for (const r of [0.062, 0.115]) h.add('metal', G.torus(r, 0.0035, Math.PI * 2, 5, 40), PAL.steel, { y: hub, z: 0.042 });
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const c = Math.cos(a) * CAGE_R;
+    const s = Math.sin(a) * CAGE_R;
+    h.add('metal', G.between(v3(c, hub + s, -0.022), v3(c, hub + s, 0.036), 0.003, 4), PAL.steel);
+    h.add('metal', G.between(v3(c * 0.2, hub + s * 0.2, 0.046), v3(c, hub + s, 0.036), 0.0024, 4), PAL.steel);
+    if (i % 2 === 0) h.add('metal', G.between(v3(c * 0.3, hub + s * 0.3, -0.05), v3(c, hub + s, -0.022), 0.0022, 4), PAL.steel);
+  }
+  h.add('gloss', G.cyl(0.034, 0.034, 0.012, 24), PAL.coral, { y: hub, z: 0.05, rx: Math.PI / 2 });
+  h.add('gloss', G.cyl(0.016, 0.016, 0.014, 16), PAL.butter, { y: hub, z: 0.052, rx: Math.PI / 2 });
+
+  // Three wide blades round a hub, each pitched into the wind.
+  const b = new Kit();
+  b.add('gloss', G.ball(0.026, 16, 12), PAL.periwinkle, { sz: 0.7 });
+  for (let i = 0; i < 3; i++) {
+    const blade = G.ball(1, 18, 12);
+    blade.scale(0.06, 0.085, 0.007).rotateY(0.38).translate(0, 0.072, 0).rotateZ((i / 3) * Math.PI * 2);
+    b.add('gloss', blade, PAL.periwinkle);
+  }
+  const blades = b.build();
+  blades.position.set(0, hub, 0.006);
+
+  // Ribbons tied round the grille, flat to the wind, streaming forward.
+  const ribbons: THREE.Object3D[] = [];
+  const colors = [PAL.coral, PAL.butter, PAL.coral, PAL.butter];
+  const tie = new THREE.Group();
+  for (let i = 0; i < 4; i++) {
+    const a = Math.PI / 4 + (i / 4) * Math.PI * 2;
+    const pivot = new THREE.Group();
+    pivot.position.set(Math.cos(a) * CAGE_R, hub + Math.sin(a) * CAGE_R, 0.036);
+    pivot.rotation.z = a - Math.PI / 2;
+    const r = new Kit();
+    r.add('cloth', G.box(0.026, 0.003, 0.17, 0.001), colors[i], { z: 0.085 });
+    r.add('cloth', G.box(0.03, 0.008, 0.012, 0.003), colors[i], {});
+    const strip = r.build();
+    pivot.add(strip);
+    tie.add(pivot);
+    ribbons.push(strip);
+  }
+
+  const face = new THREE.Group();
+  face.add(h.build(), blades, tie);
+  face.position.z = 0.1;
+  const head = new THREE.Group();
+  head.add(face);
+  head.position.set(0, 0.268, -0.035);
+  const object = new THREE.Group();
+  object.add(k.build(), head);
+  object.scale.setScalar(FAN_SCALE);
+  let speed = 9;
+  return {
+    object,
+    update(dt, now, hard) {
+      speed += ((hard ? 30 : 9) - speed) * Math.min(1, dt * 1.5);
+      const t = now / 1000;
+      blades.rotation.z = (blades.rotation.z - dt * speed) % (Math.PI * 2);
+      // It sways slowly from side to side, tipped down at what it's blowing on.
+      head.rotation.set(0.22, Math.sin(t * 0.7) * 0.32, 0, 'YXZ');
+      const wind = Math.min(1, speed / 30);
+      ribbons.forEach((s, i) => {
+        s.rotation.x = -0.25 - (1 - wind) * 0.35 + Math.sin(t * (8 + wind * 10) + i * 1.9) * (0.1 + wind * 0.16);
+        s.scale.z = 0.7 + wind * 0.3;
+      });
+    },
+  };
+}
+
+/** Brass, a shade warmer than honey, so the bell reads as metal and not as wood. */
+const BRASS = '#e7b65a';
+
+/**
+ * A brass service bell on a turned wooden base, like the perk's icon, sized up so it reads from
+ * across the room. `ring()` presses the knob and sets the dome shivering; `update(dt)` plays it
+ * out.
+ */
+export function buildDeskBell(): { object: THREE.Group; ring(): void; update(dt: number): void } {
+  const k = new Kit();
+  k.add('toy', G.cyl(0.104, 0.11, 0.03, 40), PAL.woodDark, { y: 0.015 });
+  k.add('toy', G.cyl(0.094, 0.102, 0.014, 40), PAL.woodMid, { y: 0.037 });
+  const base = 0.044;
+  const d = new Kit();
+  d.add('metal', G.lathe([[0.088, 0], [0.087, 0.015], [0.08, 0.042], [0.062, 0.064], [0.034, 0.078], [0.001, 0.082]], 48), BRASS);
+  d.add('metal', G.torus(0.087, 0.0055, Math.PI * 2, 6, 52), PAL.honey, { y: 0.003, rx: Math.PI / 2 });
+  const dome = d.build();
+  dome.position.y = base;
+  const n = new Kit();
+  n.add('metal', G.cyl(0.0075, 0.0075, 0.03, 8), PAL.steel, { y: 0.015 });
+  n.add('metal', G.ball(0.021, 16, 12), BRASS, { y: 0.036, sy: 0.72 });
+  const knob = n.build();
+  knob.position.y = base + 0.077;
+  const object = new THREE.Group();
+  object.add(k.build(), dome, knob);
+  let t = 1;
+  return {
+    object,
+    ring() {
+      t = 0;
+    },
+    update(dt) {
+      if (t >= 1) return;
+      t = Math.min(1, t + dt / 0.7);
+      const shiver = Math.sin(t * Math.PI * 9) * (1 - t) ** 2;
+      dome.scale.set(1 + shiver * 0.07, 1 - shiver * 0.09, 1 + shiver * 0.07);
+      dome.rotation.z = shiver * 0.1;
+      knob.position.y = base + 0.077 - Math.max(0, 1 - t * 6) * 0.014 + shiver * 0.005;
+    },
+  };
+}
+
+/**
+ * A round woven bamboo tray (nampan) with a honey rim, face up on its origin: pale weave, rings
+ * and spokes a shade darker. `r` is its radius; the carrying surface is 0.016 up.
+ */
+export function buildWovenTray(r: number): THREE.Group {
+  const k = new Kit();
+  k.add('toy', G.cyl(r - 0.008, r - 0.02, 0.012, 48), PAL.bamboo, { y: 0.006 });
+  for (let i = 1; i <= 4; i++) k.add('toy', G.torus((r - 0.014) * (i / 5), 0.0028, Math.PI * 2, 4, 44), PAL.bambooDark, { y: 0.0125, rx: Math.PI / 2 });
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    k.add('toy', G.box(r - 0.03, 0.0025, 0.006), PAL.bambooDark, { x: (Math.cos(a) * r) / 2, y: 0.0125, z: (Math.sin(a) * r) / 2, ry: -a });
+  }
+  k.add('toy', G.torus(r - 0.008, 0.013, Math.PI * 2, 8, 56), PAL.honeyDeep, { y: 0.016, rx: Math.PI / 2 });
+  return k.build();
+}

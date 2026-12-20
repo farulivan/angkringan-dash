@@ -91,6 +91,25 @@ export function buildTextures(scene: Phaser.Scene) {
     ctx.fillRect(0, 0, 24, 24);
   });
 
+  // A four-pointed glint, for light catching brass.
+  make(scene, 'glint', 48, 48, (ctx) => {
+    ctx.fillStyle = '#ffffff';
+    for (const [w, h] of [[3.2, 23], [23, 3.2]]) {
+      ctx.beginPath();
+      ctx.moveTo(24, 24 - h);
+      ctx.quadraticCurveTo(24 + w * 0.3, 24 - w * 0.3, 24 + w, 24);
+      ctx.quadraticCurveTo(24 + w * 0.3, 24 + w * 0.3, 24, 24 + h);
+      ctx.quadraticCurveTo(24 - w * 0.3, 24 + w * 0.3, 24 - w, 24);
+      ctx.quadraticCurveTo(24 - w * 0.3, 24 - w * 0.3, 24, 24 - h);
+      ctx.fill();
+    }
+    ctx.fillStyle = radial(ctx, 24, 24, 9, [
+      [0, 'rgba(255,255,255,1)'],
+      [1, 'rgba(255,255,255,0)'],
+    ]);
+    ctx.fillRect(0, 0, 48, 48);
+  });
+
   make(scene, 'puff', 64, 64, (ctx) => {
     ctx.fillStyle = radial(ctx, 32, 32, 32, [
       [0, 'rgba(255,255,255,0.85)'],

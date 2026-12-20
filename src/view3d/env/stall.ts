@@ -45,8 +45,8 @@ export interface StallParts {
   steam: THREE.Vector3[];
   /** The grill, where smoke rises, local. */
   smoke: THREE.Vector3[];
-  /** Embers breathe and the middle kettle's lid rattles. */
-  update(now: number): void;
+  /** Embers breathe and the middle kettle's lid rattles; `roaring` while a fan blows on them. */
+  update(now: number, roaring?: boolean): void;
 }
 
 /** The cart body under the food, separate from the tent around it. */
@@ -384,6 +384,37 @@ export function bambooFan(): THREE.Group {
 }
 
 /**
+ * The Extra Grill: a long satay grill (panggangan sate), a tin trough of live coals with a row of
+ * skewers lying across it, handles out toward the front. Long and narrow, so it never reads as a
+ * copy of the round grill beside it. Coals and air holes go into `embers`. Returns where its smoke
+ * rises from, local.
+ */
+function sateGrill(kit: Kit, embers: Kit, top: number, x: number, z: number): THREE.Vector3 {
+  const w = 0.15;
+  const l = 0.34;
+  const h = 0.07;
+  const tin = '#8c87a0';
+  kit.add('satin', G.box(w, 0.012, l, 0.004), tin, { x, y: top + 0.006, z });
+  for (const s of [-1, 1]) {
+    kit.add('satin', G.box(0.012, h, l + 0.012, 0.004), tin, { x: x + (s * w) / 2, y: top + h / 2, z });
+    kit.add('satin', G.box(w, h, 0.012, 0.004), tin, { x, y: top + h / 2, z: z + (s * l) / 2 });
+    kit.add('satin', G.cyl(0.008, 0.008, l + 0.02, 8), GRATE, { x: x + (s * w) / 2, y: top + h + 0.004, z, rx: Math.PI / 2 });
+  }
+  // A bed of coals, glowing between the black lumps, and air holes along the front wall.
+  kit.add('matte', G.box(w - 0.02, 0.012, l - 0.02), PAL.soot, { x, y: top + h - 0.03, z });
+  for (let i = 0; i < 16; i++) {
+    const at = { x: x - w / 2 + 0.03 + (i % 3) * 0.045, y: top + h - 0.02 + (i % 2) * 0.004, z: z - l / 2 + 0.03 + Math.floor(i / 3) * 0.058, sy: 0.6, ry: i };
+    if (i % 3 === 1) kit.add('matte', G.ball(0.02, 7, 5), PAL.soot, at);
+    else embers.add('glow', G.ball(0.019, 7, 5), i % 2 ? '#ff8a52' : PAL.ember, at, 1.3);
+  }
+  for (let i = 0; i < 4; i++) embers.add('glow', G.cyl(0.009, 0.009, 0.006, 10), PAL.ember, { x: x + w / 2 + 0.005, y: top + 0.024, z: z - l / 2 + 0.06 + i * 0.073, rz: Math.PI / 2 }, 1.4);
+  // Six skewers across the trough, the meat over the coals and the sticks out to the front.
+  const kinds: Sate[] = ['ati', 'usus', 'puyuh'];
+  for (let i = 0; i < 6; i++) sate(kit, kinds[i % 3], v3(x - w / 2 - 0.01, top + h + 0.012, z - l / 2 + 0.03 + i * 0.056), v3(1, 0.05, 0), 20 + i);
+  return v3(x - 0.03, top + h + 0.03, z);
+}
+
+/**
  * A petromax pressure lamp hanging from a cord: brass tank, bright glass globe and a vented hood.
  * `at` is the globe's centre and `cordTop` the height the cord hangs from.
  */
@@ -402,7 +433,12 @@ export function petromax(kit: Kit, glow: Kit, at: THREE.Vector3, cordTop: number
   kit.add('satin', G.cyl(0.012, 0.012, 0.05, 8), PAL.honeyDeep, { x: x + 0.09, y: y - 0.06, z, rz: Math.PI / 2 });
 }
 
-export function buildStall(kind: string, name: string): StallParts {
+/** What the cart carries beyond the base: the long satay grill of the Extra Grill perk. */
+export interface StallOptions {
+  sateGrill?: boolean;
+}
+
+export function buildStall(kind: string, name: string, opts: StallOptions = {}): StallParts {
   const kit = new Kit();
   const S = STALL;
   const cz = (CART.z0 + CART.z1) / 2;
@@ -469,6 +505,7 @@ export function buildStall(kind: string, name: string): StallParts {
   });
   // --- The grill, at the back edge where the vendor can reach it ------------------------------
   const smoke = [charcoalGrill(kit, embers, top, -0.1, 0.12)];
+  if (opts.sateGrill) smoke.push(sateGrill(kit, embers, top, -0.07, -0.25));
 
   // --- The day's food, laid out the way an angkringan does it --------------------------------
   // Along the front: trays of satay, braised tempe and tofu, and chicken, skewers fanned up.
@@ -493,9 +530,10 @@ export function buildStall(kind: string, name: string): StallParts {
     else kit.add('toy', G.box(0.08, 0.014, 0.06, 0.006), i % 2 ? '#ebc47f' : '#e4b873', at);
   }
   leafParcels(kit, top, 0.22, -1.38);
-  // Sambal and sweet soy by the grill.
-  sauceBowl(kit, top, -0.02, -0.17, '#e27f70');
-  sauceBowl(kit, top, -0.13, -0.3, '#6f5654');
+  // Sambal and sweet soy between the grills and the rice, leaving the back edge by the vendor free
+  // for a second grill and the service bell.
+  sauceBowl(kit, top, 0.1, -0.38, '#e27f70');
+  sauceBowl(kit, top, 0.03, -0.48, '#6f5654');
   // Plates stacked at the hot end, where orders are plated. The pass between the grill and the
   // trays stays clear, so a ready plate never gets lost among the food on display.
   holderStack(kit, top, 0.6, 0.72, 8);
@@ -625,9 +663,9 @@ export function buildStall(kind: string, name: string): StallParts {
     lamps: [pm.clone(), coals],
     steam,
     smoke,
-    update(now: number) {
+    update(now: number, roaring = false) {
       const t = now / 1000;
-      const breathe = 0.82 + 0.12 * Math.sin(t * 2.1) + 0.06 * Math.sin(t * 5.3 + 1.7);
+      const breathe = roaring ? 1.12 + 0.1 * Math.sin(t * 6.3) + 0.06 * Math.sin(t * 13.1 + 1.7) : 0.82 + 0.12 * Math.sin(t * 2.1) + 0.06 * Math.sin(t * 5.3 + 1.7);
       emberMat.color.setScalar(breathe);
       // The lid jumps in short bursts, the way it does when the water is at a rolling boil.
       const burst = Math.max(0, Math.sin(t * 1.3)) ** 6;
