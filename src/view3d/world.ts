@@ -756,16 +756,15 @@ export class World3D {
       this.strings.push(new BulbString(top(left), top(right), 0.75, 0.62, 3));
       if (lights > 1) {
         // The second string runs along the back, above most frames. What the player sees of it is
-        // a hurricane lamp on each of the line's rope posts, lighting the guests waiting to come in.
+        // a hurricane lamp on each of the line's rope posts, and the warm light they throw on the
+        // mat. A point light of their own would cost every lit surface another light on a full
+        // night, so the mat takes a pool, and the lamps' glow and the lamp post at the mat's end
+        // do the rest.
         this.strings.push(new BulbString(top(back), top(right), 0.4, 0.6, 0));
         for (const x of QUEUE_ROPE.posts) keep('lights', put(buildPostLamp().object, QUEUE_MAT.x + x, QUEUE_ROPE.y, STREET_Y * 100), statics);
-        const lamps = warmLight(rig, scene, at(QUEUE_MAT.x + 330, QUEUE_ROPE.y + 40, 130), '#ffd9b0', 1.8, 4.5);
-        const pool = put(lightPool('#ffd6b0', 2.4, 0.12), QUEUE_MAT.x + 330, QUEUE_MAT.y - 10, STREET_Y * 100 + 3.2);
+        const pool = put(lightPool('#ffd6b0', 2.4, 0.2), QUEUE_MAT.x + 330, QUEUE_MAT.y - 10, STREET_Y * 100 + 3.2);
         scene.add(pool);
-        glow((k) => {
-          lamps.intensity = 1.8 * k;
-          poolGlow(pool, '#ffd6b0', 0.12 * k);
-        });
+        glow((k) => poolGlow(pool, '#ffd6b0', 0.2 * k));
       }
       for (const s of this.strings) scene.add(s.group);
       if (this.revealing === 'lights') {

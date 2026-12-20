@@ -65,11 +65,11 @@ export function buildPostLamp(): { object: THREE.Group; flame: THREE.Vector3 } {
   // The shelf, pegged onto the post's cap.
   k.add('toy', G.box(0.15, 0.022, 0.15, 0.008), PAL.woodMid, { y: POST_TOP + 0.011 });
   // The tank: a squat drum with a rolled rim, and the wick's brass knob on one side.
-  k.add('gloss', G.lathe([[0.001, 0], [0.068, 0], [0.074, 0.01], [0.074, 0.045], [0.066, 0.058], [0.03, 0.064], [0.001, 0.064]], 28), PAL.periwinkle, { y: y0 });
-  k.add('metal', G.torus(0.071, 0.005, Math.PI * 2, 6, 28), PAL.steel, { y: y0 + 0.052, rx: Math.PI / 2 });
+  k.add('gloss', G.lathe([[0.001, 0], [0.068, 0], [0.074, 0.01], [0.074, 0.045], [0.066, 0.058], [0.03, 0.064], [0.001, 0.064]], 18), PAL.periwinkle, { y: y0 });
+  k.add('metal', G.torus(0.071, 0.005, Math.PI * 2, 6, 18), PAL.steel, { y: y0 + 0.052, rx: Math.PI / 2 });
   k.add('metal', G.cyl(0.012, 0.012, 0.028, 10), PAL.honeyDeep, { x: 0.058, y: y0 + 0.074, rz: Math.PI / 2 });
   // The globe, brightest where the flame burns.
-  const globe = G.lathe([[0.026, 0], [0.046, 0.022], [0.058, 0.07], [0.05, 0.112], [0.03, 0.132], [0.026, 0.14]], 28);
+  const globe = G.lathe([[0.026, 0], [0.046, 0.022], [0.058, 0.07], [0.05, 0.112], [0.03, 0.132], [0.026, 0.14]], 18);
   paintGradient(globe, '#ffcf8e', '#fff1cf', 0.01, 0.07, 2.3);
   glow.addPainted('glow', globe, { y: y0 + 0.064 });
   // The wire guard: four bowed rods from the tank to the cap.
@@ -80,7 +80,7 @@ export function buildPostLamp(): { object: THREE.Group; flame: THREE.Vector3 } {
   }
   // The cap with its vents, and the carrying ring.
   const capY = y0 + 0.064 + 0.15;
-  k.add('gloss', G.lathe([[0.062, 0], [0.058, 0.018], [0.036, 0.04], [0.018, 0.048], [0.001, 0.05]], 28), PAL.periwinkle, { y: capY });
+  k.add('gloss', G.lathe([[0.062, 0], [0.058, 0.018], [0.036, 0.04], [0.018, 0.048], [0.001, 0.05]], 18), PAL.periwinkle, { y: capY });
   k.add('metal', G.torus(0.04, 0.004, Math.PI, 6, 16), PAL.steel, { y: capY + 0.05 });
   // A size up from life, so the lamps read at a glance from the camera. They sit on the shelf.
   const object = new THREE.Group();
@@ -123,7 +123,7 @@ const BLIRIK_RIM = PAL.coralDark;
  * spout's tip.
  */
 function tekoBlirik(k: Kit): THREE.Vector3 {
-  k.add('gloss', G.lathe(TEKO, 36), BLIRIK);
+  k.add('gloss', G.lathe(TEKO, 20), BLIRIK);
   // Speckles: little cream flecks lying on the belly, scattered but even.
   const rand = seeded(7);
   for (let i = 0; i < 46; i++) {
@@ -133,15 +133,15 @@ function tekoBlirik(k: Kit): THREE.Vector3 {
     const size = 0.006 + rand() * 0.006;
     k.add('gloss', G.cyl(size, size, 0.002, 8), PAL.cream, { x: Math.cos(a) * r, y, z: Math.sin(a) * r, rz: -Math.PI / 2, ry: -a });
   }
-  k.add('gloss', G.torus(0.056, 0.006, Math.PI * 2, 8, 32), BLIRIK_RIM, { y: 0.163, rx: Math.PI / 2 });
-  k.add('gloss', G.lathe([[0.058, 0], [0.056, 0.01], [0.045, 0.028], [0.022, 0.04], [0.001, 0.043]], 32), BLIRIK, { y: 0.164 });
-  k.add('gloss', G.ball(0.017, 14, 10), BLIRIK_RIM, { y: 0.214, sy: 0.8 });
+  k.add('gloss', G.torus(0.056, 0.006, Math.PI * 2, 6, 20), BLIRIK_RIM, { y: 0.163, rx: Math.PI / 2 });
+  k.add('gloss', G.lathe([[0.058, 0], [0.056, 0.01], [0.045, 0.028], [0.022, 0.04], [0.001, 0.043]], 20), BLIRIK, { y: 0.164 });
+  k.add('gloss', G.ball(0.017, 10, 8), BLIRIK_RIM, { y: 0.214, sy: 0.8 });
   // The spout climbs out of the belly in three tapering lengths; the handle curls on the far side.
   const pts = [v3(0.078, 0.05, 0), v3(0.122, 0.084, 0), v3(0.152, 0.124, 0), v3(0.17, 0.158, 0)];
   const radii = [0.021, 0.017, 0.014];
   for (let i = 0; i < 3; i++) {
     k.add('gloss', G.between(pts[i], pts[i + 1], radii[i], 14), BLIRIK);
-    if (i) k.add('gloss', G.ball(radii[i], 12, 8), BLIRIK, { x: pts[i].x, y: pts[i].y, z: pts[i].z });
+    if (i) k.add('gloss', G.ball(radii[i], 8, 6), BLIRIK, { x: pts[i].x, y: pts[i].y, z: pts[i].z });
   }
   k.add('gloss', G.torus(0.013, 0.004, Math.PI * 2, 6, 16), BLIRIK_RIM, { x: 0.17, y: 0.158, rz: -0.55, rx: Math.PI / 2 });
   k.add('gloss', G.torus(0.05, 0.011, Math.PI, 8, 20), BLIRIK, { x: -0.088, y: 0.086, rz: Math.PI / 2 });
@@ -162,9 +162,9 @@ const TEA_FILL = 0.082;
  */
 export function buildTeaSet(seats: number, r: number): { object: THREE.Group; steam: THREE.Vector3 } {
   const k = new Kit();
-  const tray = G.vessel([[0, 0], [r - 0.024, 0], [r - 0.008, 0.006], [r, 0.02]], 0.006, 48);
+  const tray = G.vessel([[0, 0], [r - 0.024, 0], [r - 0.008, 0.006], [r, 0.02]], 0.006, 28);
   k.addPainted('gloss', paintRadial(tray, PAL.porcelain, PAL.periwinkle, r - 0.026));
-  k.add('gloss', G.torus(r - 0.05, 0.0025, Math.PI * 2, 4, 48), PAL.periwinkle, { y: 0.008, rx: Math.PI / 2 });
+  k.add('gloss', G.torus(r - 0.05, 0.0025, Math.PI * 2, 4, 28), PAL.periwinkle, { y: 0.008, rx: Math.PI / 2 });
 
   // Glasses of tea on an arc in front of the pot, toward the camera. The tea is satin, so it
   // keeps its amber instead of turning into a reflection of the sky.
@@ -177,8 +177,8 @@ export function buildTeaSet(seats: number, r: number): { object: THREE.Group; st
     const a = from + ((to - from) * i) / Math.max(1, seats - 1);
     const x = Math.cos(a) * arc;
     const z = Math.sin(a) * arc;
-    k.addPainted('satin', glassGeometry(TEA, TEA_FILL), { x, y: 0.006, z, s });
-    k.add('satin', G.cyl(surface, surface, 0.003, 20), TEA_TOP, { x, y: 0.006 + TEA_FILL * s, z });
+    k.addPainted('satin', glassGeometry(TEA, TEA_FILL, 16), { x, y: 0.006, z, s });
+    k.add('satin', G.cyl(surface, surface, 0.003, 14), TEA_TOP, { x, y: 0.006 + TEA_FILL * s, z });
   }
 
   const pot = new Kit();
@@ -206,7 +206,7 @@ function podGeometry(): THREE.BufferGeometry {
 }
 
 function xformBall(x: number): THREE.BufferGeometry {
-  const g = G.ball(0.0158, 8, 6);
+  const g = G.ball(0.0158, 6, 5);
   g.translate(x, 0, 0);
   g.deleteAttribute('uv');
   return g;
@@ -219,7 +219,7 @@ function xformBall(x: number): THREE.BufferGeometry {
 export function buildPeanutBasket(r: number): THREE.Group {
   const k = new Kit();
   const h = 0.066;
-  k.add('toy', G.vessel([[0, 0], [r - 0.035, 0], [r - 0.012, 0.02], [r - 0.002, 0.05], [r, h]], 0.008, 40), PAL.bambooDark);
+  k.add('toy', G.vessel([[0, 0], [r - 0.035, 0], [r - 0.012, 0.02], [r - 0.002, 0.05], [r, h]], 0.008, 24), PAL.bambooDark);
   // The weave: ribs up the side and two bands round it, a shade darker, and a thick rim.
   const ribs = 16;
   for (let i = 0; i < ribs; i++) {
@@ -228,8 +228,8 @@ export function buildPeanutBasket(r: number): THREE.Group {
     const sn = Math.sin(a);
     k.add('toy', G.between(v3(c * (r - 0.03), 0.006, sn * (r - 0.03)), v3(c * (r + 0.002), h - 0.004, sn * (r + 0.002)), 0.003, 5), PAL.woodMid);
   }
-  for (const [y, rr] of [[0.022, r - 0.01], [0.045, r - 0.003]]) k.add('toy', G.torus(rr, 0.0035, Math.PI * 2, 5, 40), PAL.woodMid, { y, rx: Math.PI / 2 });
-  k.add('toy', G.torus(r, 0.008, Math.PI * 2, 6, 40), PAL.woodDark, { y: h, rx: Math.PI / 2 });
+  for (const [y, rr] of [[0.022, r - 0.01], [0.045, r - 0.003]]) k.add('toy', G.torus(rr, 0.0035, Math.PI * 2, 4, 24), PAL.woodMid, { y, rx: Math.PI / 2 });
+  k.add('toy', G.torus(r, 0.008, Math.PI * 2, 6, 24), PAL.woodDark, { y: h, rx: Math.PI / 2 });
   // The heap: pods spiral out from a peak above the middle and settle toward the rim.
   const rand = seeded(11);
   const n = Math.round(150 * r * r * 10);
@@ -308,8 +308,8 @@ export function buildDeskFan(): { object: THREE.Group; update(dt: number, now: n
   h.add('satin', G.capsule(0.058, 0.05, 16), FAN, { y: 0.1, z: -0.07, rx: Math.PI / 2 });
   h.add('satin', G.cyl(0.03, 0.03, 0.012, 16), FAN_DEEP, { y: 0.1, z: -0.135, rx: Math.PI / 2 });
   const hub = 0.1;
-  for (const z of [-0.022, 0.036]) h.add('metal', G.torus(CAGE_R, 0.0055, Math.PI * 2, 6, 56), PAL.steel, { y: hub, z });
-  for (const r of [0.062, 0.115]) h.add('metal', G.torus(r, 0.0035, Math.PI * 2, 5, 40), PAL.steel, { y: hub, z: 0.042 });
+  for (const z of [-0.022, 0.036]) h.add('metal', G.torus(CAGE_R, 0.0055, Math.PI * 2, 5, 36), PAL.steel, { y: hub, z });
+  for (const r of [0.062, 0.115]) h.add('metal', G.torus(r, 0.0035, Math.PI * 2, 4, 28), PAL.steel, { y: hub, z: 0.042 });
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2;
     const c = Math.cos(a) * CAGE_R;
@@ -318,7 +318,7 @@ export function buildDeskFan(): { object: THREE.Group; update(dt: number, now: n
     h.add('metal', G.between(v3(c * 0.2, hub + s * 0.2, 0.046), v3(c, hub + s, 0.036), 0.0024, 4), PAL.steel);
     if (i % 2 === 0) h.add('metal', G.between(v3(c * 0.3, hub + s * 0.3, -0.05), v3(c, hub + s, -0.022), 0.0022, 4), PAL.steel);
   }
-  h.add('gloss', G.cyl(0.034, 0.034, 0.012, 24), PAL.coral, { y: hub, z: 0.05, rx: Math.PI / 2 });
+  h.add('gloss', G.cyl(0.034, 0.034, 0.012, 16), PAL.coral, { y: hub, z: 0.05, rx: Math.PI / 2 });
   h.add('gloss', G.cyl(0.016, 0.016, 0.014, 16), PAL.butter, { y: hub, z: 0.052, rx: Math.PI / 2 });
 
   // Three wide blades round a hub, each pitched into the wind.
@@ -387,12 +387,12 @@ const BRASS = '#e7b65a';
  */
 export function buildDeskBell(): { object: THREE.Group; ring(): void; update(dt: number): void } {
   const k = new Kit();
-  k.add('toy', G.cyl(0.104, 0.11, 0.03, 40), PAL.woodDark, { y: 0.015 });
-  k.add('toy', G.cyl(0.094, 0.102, 0.014, 40), PAL.woodMid, { y: 0.037 });
+  k.add('toy', G.cyl(0.104, 0.11, 0.03, 28), PAL.woodDark, { y: 0.015 });
+  k.add('toy', G.cyl(0.094, 0.102, 0.014, 28), PAL.woodMid, { y: 0.037 });
   const base = 0.044;
   const d = new Kit();
-  d.add('metal', G.lathe([[0.088, 0], [0.087, 0.015], [0.08, 0.042], [0.062, 0.064], [0.034, 0.078], [0.001, 0.082]], 48), BRASS);
-  d.add('metal', G.torus(0.087, 0.0055, Math.PI * 2, 6, 52), PAL.honey, { y: 0.003, rx: Math.PI / 2 });
+  d.add('metal', G.lathe([[0.088, 0], [0.087, 0.015], [0.08, 0.042], [0.062, 0.064], [0.034, 0.078], [0.001, 0.082]], 28), BRASS);
+  d.add('metal', G.torus(0.087, 0.0055, Math.PI * 2, 6, 32), PAL.honey, { y: 0.003, rx: Math.PI / 2 });
   const dome = d.build();
   dome.position.y = base;
   const n = new Kit();
@@ -425,13 +425,13 @@ export function buildDeskBell(): { object: THREE.Group; ring(): void; update(dt:
  */
 export function buildWovenTray(r: number): THREE.Group {
   const k = new Kit();
-  k.add('toy', G.cyl(r - 0.008, r - 0.02, 0.012, 48), PAL.bamboo, { y: 0.006 });
-  for (let i = 1; i <= 4; i++) k.add('toy', G.torus((r - 0.014) * (i / 5), 0.0028, Math.PI * 2, 4, 44), PAL.bambooDark, { y: 0.0125, rx: Math.PI / 2 });
+  k.add('toy', G.cyl(r - 0.008, r - 0.02, 0.012, 32), PAL.bamboo, { y: 0.006 });
+  for (let i = 1; i <= 4; i++) k.add('toy', G.torus((r - 0.014) * (i / 5), 0.0028, Math.PI * 2, 4, 28), PAL.bambooDark, { y: 0.0125, rx: Math.PI / 2 });
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
     k.add('toy', G.box(r - 0.03, 0.0025, 0.006), PAL.bambooDark, { x: (Math.cos(a) * r) / 2, y: 0.0125, z: (Math.sin(a) * r) / 2, ry: -a });
   }
-  k.add('toy', G.torus(r - 0.008, 0.013, Math.PI * 2, 8, 56), PAL.honeyDeep, { y: 0.016, rx: Math.PI / 2 });
+  k.add('toy', G.torus(r - 0.008, 0.013, Math.PI * 2, 6, 36), PAL.honeyDeep, { y: 0.016, rx: Math.PI / 2 });
   return k.build();
 }
 
@@ -553,14 +553,14 @@ export function buildTipBox(rooster: boolean): TipBox {
   const slot = v3(0.1, TIP_LID, 0);
   box.add('metal', G.box(0.15, 0.006, 0.05, 0.002), PAL.honeyDeep, { x: slot.x, y: H + 0.037, z: slot.z });
   box.add('matte', G.box(0.116, 0.004, 0.014), PAL.inkDeep, { x: slot.x, y: H + 0.039, z: slot.z });
-  box.add('glow', G.cyl(0.05, 0.05, 0.01, 28), PAL.honey, { x: slot.x, y: H + 0.04, z: slot.z, rx: Math.PI / 2 }, 0.9);
-  box.add('metal', G.torus(0.05, 0.005, Math.PI * 2, 8, 32), PAL.honeyDeep, { x: slot.x, y: H + 0.04, z: slot.z });
+  box.add('glow', G.cyl(0.05, 0.05, 0.01, 20), PAL.honey, { x: slot.x, y: H + 0.04, z: slot.z, rx: Math.PI / 2 }, 0.9);
+  box.add('metal', G.torus(0.05, 0.005, Math.PI * 2, 6, 20), PAL.honeyDeep, { x: slot.x, y: H + 0.04, z: slot.z });
   // The glass is clear enough to leave out: two streaks of light on it say it's there.
   box.add('glow', G.box(0.016, 0.2, 0.002), '#ffffff', { x: -0.14, y: H * 0.5, z: D / 2 - 0.006, rz: -0.35 }, 0.55);
   box.add('glow', G.box(0.008, 0.12, 0.002), '#ffffff', { x: -0.105, y: H * 0.55, z: D / 2 - 0.006, rz: -0.35 }, 0.45);
   // A coin painted on the side that faces the room.
-  box.add('toy', G.cyl(0.075, 0.075, 0.004, 28), PAL.honeyDeep, { x: W / 2 + 0.002, y: H * 0.5, rz: Math.PI / 2 });
-  box.add('toy', G.cyl(0.062, 0.062, 0.004, 28), PAL.honey, { x: W / 2 + 0.004, y: H * 0.5, rz: Math.PI / 2 });
+  box.add('toy', G.cyl(0.075, 0.075, 0.004, 20), PAL.honeyDeep, { x: W / 2 + 0.002, y: H * 0.5, rz: Math.PI / 2 });
+  box.add('toy', G.cyl(0.062, 0.062, 0.004, 20), PAL.honey, { x: W / 2 + 0.004, y: H * 0.5, rz: Math.PI / 2 });
   box.add('toy', G.box(0.004, 0.028, 0.028, 0.004), PAL.honeyDeep, { x: W / 2 + 0.006, y: H * 0.5 });
   body.add(box.build());
 
@@ -576,8 +576,8 @@ export function buildTipBox(rooster: boolean): TipBox {
       const y = bar.bottom + 0.012 + l * 0.04 + rnd() * 0.012;
       // Lit by the lamps above whichever way they lie, so the heap shines through the night.
       const turn = { x, y, z, rx: (rnd() - 0.5) * 1.2, rz: (rnd() - 0.5) * 1.2 };
-      if (i % 3) k.add('glow', G.cyl(0.032, 0.032, 0.008, 18), PAL.honey, turn, 0.82);
-      else k.add('gloss', G.cyl(0.032, 0.032, 0.008, 18), PAL.honeyDeep, turn);
+      if (i % 3) k.add('glow', G.cyl(0.032, 0.032, 0.008, 12), PAL.honey, turn, 0.82);
+      else k.add('gloss', G.cyl(0.032, 0.032, 0.008, 12), PAL.honeyDeep, turn);
     }
     // The bottom of the heap, so no gap shows under the first coins.
     if (l === 0) k.add('satin', G.box(W - 2 * t, bar.bottom, D - 2 * t), PAL.honeyDeep, { y: t + (bar.bottom - t) / 2 + 0.004 });
@@ -764,8 +764,8 @@ export function buildRadioCorner(speaker: boolean): RadioCorner {
     object.add(s.build());
     for (const [cy, cr] of [[0.25, 0.105], [0.55, 0.05]] as const) {
       const c = new Kit();
-      c.add('toy', G.torus(cr, cr * 0.16, Math.PI * 2, 8, 32), PAL.charcoal, {});
-      c.add('toy', G.cone(cr * 0.9, cr * 0.45, 28), PAL.soot, { z: -cr * 0.18, rx: -Math.PI / 2 });
+      c.add('toy', G.torus(cr, cr * 0.16, Math.PI * 2, 6, 24), PAL.charcoal, {});
+      c.add('toy', G.cone(cr * 0.9, cr * 0.45, 20), PAL.soot, { z: -cr * 0.18, rx: -Math.PI / 2 });
       c.add('metal', G.ball(cr * 0.3, 14, 10), PAL.honeyDeep, { z: cr * 0.05, sz: 0.5 });
       const cone = c.build();
       cone.position.set(x, cy, sd / 2 + 0.012);
@@ -792,7 +792,7 @@ export function buildRadioCorner(speaker: boolean): RadioCorner {
 
 /** A lace doily on a surface at height `y`: a white oval `rx` by `rz` with a scalloped edge. */
 function lace(k: Kit, rx: number, rz: number, y: number, x = 0) {
-  k.add('cloth', G.cyl(1, 1, 0.004, 40), PAL.porcelain, { x, y: y + 0.002, sx: rx, sz: rz });
+  k.add('cloth', G.cyl(1, 1, 0.004, 28), PAL.porcelain, { x, y: y + 0.002, sx: rx, sz: rz });
   const n = Math.round((rx + rz) * 60);
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2;
@@ -817,7 +817,7 @@ function kentrung(): THREE.Group {
   const face = '#ebc38d';
   const rim = PAL.woodDark;
   const d = 0.05;
-  const disc = (r: number, x: number, c: string, depth: number, z: number) => k.add('toy', G.cyl(r, r, depth, 36), c, { x, z, rx: Math.PI / 2 });
+  const disc = (r: number, x: number, c: string, depth: number, z: number) => k.add('toy', G.cyl(r, r, depth, 24), c, { x, z, rx: Math.PI / 2 });
   // Sides and back in dark wood, the top a little smaller and lighter, so a rim shows round it.
   disc(0.1, 0, rim, d, 0);
   disc(0.078, 0.11, rim, d, 0);
@@ -950,7 +950,7 @@ export function buildStallCat(): StallCat {
   const R = BASKET_R;
   const H = BASKET_H;
   const b0 = CAT_CRATE;
-  k.add('toy', G.vessel([[0, 0], [R - 0.06, 0], [R - 0.02, 0.03], [R - 0.004, 0.09], [R, H]], 0.022, 48), PAL.woodMid, { y: b0 });
+  k.add('toy', G.vessel([[0, 0], [R - 0.06, 0], [R - 0.02, 0.03], [R - 0.004, 0.09], [R, H]], 0.022, 36), PAL.woodMid, { y: b0 });
   const ribs = 30;
   for (let i = 0; i < ribs; i++) {
     const a = (i / ribs) * Math.PI * 2;
@@ -959,12 +959,12 @@ export function buildStallCat(): StallCat {
     k.add('toy', G.between(p(R - 0.016, 0.032), p(R + 0.001, 0.09), 0.0055, 5), PAL.woodDark);
     k.add('toy', G.between(p(R + 0.001, 0.09), p(R + 0.004, H - 0.012), 0.0055, 5), PAL.woodDark);
   }
-  for (const [y, r] of [[0.05, R - 0.011], [0.1, R - 0.0005]]) k.add('toy', G.torus(r, 0.0045, Math.PI * 2, 5, 48), PAL.woodDark, { y: b0 + y, rx: Math.PI / 2 });
-  k.add('toy', G.torus(R, 0.02, Math.PI * 2, 8, 56), PAL.woodDark, { y: b0 + H, rx: Math.PI / 2 });
+  for (const [y, r] of [[0.05, R - 0.011], [0.1, R - 0.0005]]) k.add('toy', G.torus(r, 0.0045, Math.PI * 2, 4, 36), PAL.woodDark, { y: b0 + y, rx: Math.PI / 2 });
+  k.add('toy', G.torus(R, 0.02, Math.PI * 2, 8, 40), PAL.woodDark, { y: b0 + H, rx: Math.PI / 2 });
   // The cushion: a flat middle and a fat ring puffing up over the rim, the cat sunk in between.
-  k.add('cloth', G.cyl(R - 0.03, R - 0.03, 0.05, 40), PAL.periwinkle, { y: CUSHION_TOP - 0.025 });
-  k.add('cloth', G.torus(R - 0.05, 0.045, Math.PI * 2, 14, 56), PAL.periwinkle, { y: b0 + H - 0.004, rx: Math.PI / 2 });
-  k.add('cloth', G.torus(R - 0.05, 0.007, Math.PI * 2, 6, 56), PAL.cream, { y: b0 + H + 0.04, rx: Math.PI / 2 });
+  k.add('cloth', G.cyl(R - 0.03, R - 0.03, 0.05, 32), PAL.periwinkle, { y: CUSHION_TOP - 0.025 });
+  k.add('cloth', G.torus(R - 0.05, 0.045, Math.PI * 2, 12, 40), PAL.periwinkle, { y: b0 + H - 0.004, rx: Math.PI / 2 });
+  k.add('cloth', G.torus(R - 0.05, 0.007, Math.PI * 2, 5, 40), PAL.cream, { y: b0 + H + 0.04, rx: Math.PI / 2 });
 
   // The cat lies with its spine along X, its head at the +X end on its front paws.
   const body = new Kit();
