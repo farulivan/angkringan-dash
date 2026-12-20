@@ -503,6 +503,21 @@ export function tableExit(s: Seat): Vec[] {
 }
 
 /**
+ * With the Tip Box, a box for tips on a low crate at the front edge of the deck, beside the front
+ * aisle every diner walks out along. It's low enough that heads pass over it.
+ */
+export const TIP_BOX: Vec = { x: 745, y: 932 };
+
+/**
+ * Out from a seat like any diner, with a stop in the front aisle at the tip box to drop the
+ * group's tip in: the way to the box, then the rest of the way out.
+ */
+export function tipExit(s: Seat): { toBox: Vec[]; away: Vec[] } {
+  const path = tableExit(s);
+  return { toBox: [...path.slice(0, 3), { x: TIP_BOX.x, y: AISLE_Y[AISLE_Y.length - 1] }], away: path.slice(3) };
+}
+
+/**
  * For a group that gives up while the player is carrying it: set down where two aisles cross,
  * the nearest such spot, then out along the aisles past the front corner like a diner. The first
  * point is where they land.

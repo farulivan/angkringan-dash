@@ -9,6 +9,7 @@ import {
   STOOL,
   STOOL_ACROSS,
   TABLE_DEFS,
+  TIP_BOX,
   arrival,
   benches,
   clusterOffsets,
@@ -25,6 +26,7 @@ import {
   stoolUp,
   stoolWay,
   tableExit,
+  tipExit,
   turnBack,
   type Vec,
 } from '../src/sim/layout';
@@ -127,6 +129,15 @@ const bumpsAmongStools = (path: Vec[], guests: Vec[], own: Shape[] = []): string
   return [...hit];
 };
 
+/** The Tip Box and the crate under it (`buildTipBox`), all of it below head height. */
+const TIP_STAND = box('the tip box', TIP_BOX, 24, 12);
+/** What a diner walking `path` bumps into with the Tip Box out. */
+const bumpsPastBox = (path: Vec[], guests: Vec[], skip?: (s: Shape) => boolean): string[] => {
+  const hit = new Set(bumps(path, guests, skip));
+  for (const p of along(path)) if (TIP_STAND.edge(p) < BODY) hit.add(TIP_STAND.name);
+  return [...hit];
+};
+
 const SIZES = [1, 2, 3, 4];
 
 describe('guest routes', () => {
@@ -139,6 +150,19 @@ describe('guest routes', () => {
         const path = [s, ...tableExit(s)];
         expect(bumps(path.slice(0, 2), others, (b) => own.has(b.name)), `table ${t.id} seat ${i}, standing up`).toEqual([]);
         expect(bumps(path.slice(1), others), `table ${t.id} seat ${i}`).toEqual([]);
+      });
+    }
+  });
+
+  it('walks every diner out past the tip box, and the one with the tip to it and on out', () => {
+    for (const t of TABLE_DEFS) {
+      const others = TABLE_DEFS.filter((o) => o.id !== t.id).flatMap((o) => seats(o.id));
+      seats(t.id).forEach((s, i) => {
+        const at = `table ${t.id} seat ${i}`;
+        expect(bumpsPastBox(tableExit(s), others), at).toEqual([]);
+        const { toBox, away } = tipExit(s);
+        expect(bumpsPastBox(toBox, others), `${at}, to the tip box`).toEqual([]);
+        expect(bumpsPastBox([toBox[toBox.length - 1], ...away], others), `${at}, from the tip box`).toEqual([]);
       });
     }
   });

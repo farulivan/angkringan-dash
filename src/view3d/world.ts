@@ -30,9 +30,23 @@ import { nightRig, warmLight } from './lighting';
 import { Character, OUTFITS, SPECIES, seatOffset, type OutfitSpec } from './actors/character';
 import { G, Kit, batchStatic } from './geom';
 import { PAL, poolTexture, ringTexture } from './materials';
-import { BOH, DECOR, POLES, QUEUE_MAT, QUEUE_ROPE, QUEUE_SPOTS, ROOM, STALL_AT, STOOL_ACROSS, STREET_DROP, TABLE_DEFS, WASH_AT, benches, stoolSpot, stoolTurn, tabletop, type Seat, type Vec } from '../sim/layout';
+import { BOH, DECOR, POLES, QUEUE_MAT, QUEUE_ROPE, QUEUE_SPOTS, ROOM, STALL_AT, STOOL_ACROSS, STREET_DROP, TABLE_DEFS, TIP_BOX, WASH_AT, benches, stoolSpot, stoolTurn, tabletop, type Seat, type Vec } from '../sim/layout';
 import type { StallBuild } from '../sim/stall';
-import { SHELLS, STOOL_TOP, buildBareBulb, buildDeskBell, buildDeskFan, buildPeanutBasket, buildPostLamp, buildShellDish, buildStool, buildTeaSet, buildWovenTray } from './env/upgrades';
+import {
+  SHELLS,
+  STOOL_TOP,
+  buildBareBulb,
+  buildDeskBell,
+  buildDeskFan,
+  buildPeanutBasket,
+  buildPostLamp,
+  buildShellDish,
+  buildStool,
+  buildTeaSet,
+  buildTipBox,
+  buildWovenTray,
+  type TipBox,
+} from './env/upgrades';
 
 export { GAME_VIEW };
 
@@ -359,8 +373,10 @@ export class World3D {
   private readonly strings: BulbString[] = [];
   /** Each table's pile of peanut shells, and how many shells it shows. */
   private readonly shellPiles = new Map<number, { show(n: number): void; n: number }>();
-  /** What the perks added that moves on its own: the fan's blades, the bell's shiver. */
+  /** What the perks added that moves on its own: the fan's blades, the bell's shiver, the tip box's jump. */
   private readonly perkUpdates: ((dt: number, now: number) => void)[] = [];
+  /** The Tip Box at the front edge of the deck. */
+  private tipBox: TipBox | null = null;
   /** The service bell on the cart, and where its dome is in the world. */
   private bell: { ring(): void; at: THREE.Vector3 } | null = null;
   /** A fan blows on the charcoal, so it glows hotter while anything cooks. */
@@ -533,6 +549,15 @@ export class World3D {
         });
       });
     }
+    // Tip Box: at the front edge of the deck, where every diner walks out.
+    if (build.perks.tipjar) {
+      const box = buildTipBox(build.perks.tipjar > 1);
+      put(box.object, TIP_BOX.x, TIP_BOX.y);
+      box.object.name = 'perk:tipjar';
+      scene.add(box.object);
+      this.tipBox = box;
+      this.perkUpdates.push((dt) => box.update(dt));
+    }
 
     // A petromax on a bamboo pole by the entrance. Strings of bulbs come with the String Lights
     // perk: the first across the dining area, the second along the back. None runs along the
@@ -643,6 +668,19 @@ export class World3D {
       hang(0.2, 1.28);
       if (perk.tray > 1) hang(0.16, 1.72);
     }
+  }
+
+  /** Where the tip box's slot is, in floor cm (h above the deck), if the stall has one. */
+  get tipSlot(): { x: number; y: number; h: number } | null {
+    const box = this.tipBox;
+    if (!box) return null;
+    return { x: TIP_BOX.x + box.slot.x * 100, y: TIP_BOX.y + box.slot.z * 100, h: box.slot.y * 100 };
+  }
+
+  /** A tip dropped into the box: it jumps, and the coins inside heap up to `full` (0 to 1). */
+  tipIn(full: number) {
+    this.tipBox?.clink();
+    this.tipBox?.fill(full);
   }
 
   /** Where the service bell's dome is in the world, if the stall has one. */

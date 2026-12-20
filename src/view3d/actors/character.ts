@@ -291,6 +291,21 @@ function catchLight(u: number, v: number, r: number): THREE.BufferGeometry {
   return g;
 }
 
+/**
+ * Eyes in the cast's style for a prop with a face, such as the tip box's clay rooster: on each side
+ * of a round head of radius `r` centred at `c`, a dome `s` times a character's with its two
+ * catch-lights.
+ */
+export function propEyes(kit: Kit, c: THREE.Vector3, r: number, s: number, az = 0.42, el = 0.1) {
+  const head = new Surface(r, 1, 1, 1, c);
+  for (const side of [-1, 1]) {
+    const on = (g: THREE.BufferGeometry) => head.on(xform(g, { s }), side * az, el, -EYE.d * s * 0.3);
+    kit.addPainted('eye', on(eyeDome()));
+    kit.add('glow', on(catchLight(-0.36, 0.4, 0.023)), '#ffffff', undefined, 0.92);
+    kit.add('glow', on(catchLight(0.38, -0.44, 0.0095)), '#ffffff', undefined, 0.92);
+  }
+}
+
 /** A point on a muzzle-shaped ellipsoid in its own space, with a geometry turned to sit flat on it. */
 function onEllipsoid(g: THREE.BufferGeometry, a: number, b: number, c: number, u: number, v: number, lift = 0.0015) {
   const x = u * a;

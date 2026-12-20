@@ -22,7 +22,7 @@ import {
   type HitTarget,
   type PickState,
 } from '../src/view3d/plan';
-import { EXIT, QUEUE_SPOTS, ROOM, STALL_AT, TABLE_DEFS, WASH_AT, arrival, lineExit, seats, tableExit, tabletop, turnBack } from '../src/sim/layout';
+import { EXIT, QUEUE_SPOTS, ROOM, STALL_AT, TABLE_DEFS, TIP_BOX, WASH_AT, arrival, lineExit, seats, tableExit, tabletop, turnBack } from '../src/sim/layout';
 import { H, W, safe, setScreen, textScale, visible, type Screen } from '../src/view/size';
 
 /**
@@ -162,6 +162,19 @@ describe('iso layout', () => {
         expect(r.y1, name).toBeLessThanOrEqual(e.bottom);
         for (const rect of hud.rects) expect(overlaps(r, rect), `${JSON.stringify(r)} under the HUD on ${name}`).toBe(false);
       }
+    }
+  });
+
+  it('keeps the tip box on screen and out from under the HUD cards, on every screen', () => {
+    // From the foot of its crate up to the top of the clay rooster on its lid.
+    const tipBox = { target: null, x0: TIP_BOX.x - 26, x1: TIP_BOX.x + 26, y0: TIP_BOX.y - 13, y1: TIP_BOX.y + 13, h0: 0, h1: 83 };
+    for (const [name, s] of Object.entries(SCREENS)) {
+      on(s, () => {
+        const r = screenRect(gameCamera(), tipBox);
+        const e = safe();
+        expect(r.x0 >= e.left && r.x1 <= e.right && r.y0 >= e.top && r.y1 <= e.bottom, `the tip box on ${name}`).toBe(true);
+        for (const rect of hudLayout().rects) expect(overlaps(r, rect), `the tip box under the HUD on ${name}`).toBe(false);
+      });
     }
   });
 

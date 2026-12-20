@@ -27,6 +27,7 @@ import {
   tableExit,
   tableSpot,
   tabletop,
+  tipExit,
   turnBack,
   type Seat,
   type Vec,
@@ -190,6 +191,10 @@ export class ShiftScene extends Phaser.Scene {
   private offBlur?: () => void;
   /** What the night report needs: coins over time, storm-offs, dishes sold. */
   private log: NightLog = newNightLog();
+  /** With the Tip Box, each paying group's tip and streak bonus, held until they drop it in. */
+  private tips = new Map<number, { tip: number; streak: number }>();
+  /** Coins dropped in the tip box tonight, for how full it looks. */
+  private tipsIn = 0;
   private readonly tmp = new THREE.Vector3();
 
   constructor() {
@@ -221,6 +226,8 @@ export class ShiftScene extends Phaser.Scene {
     this.idleFor = 0;
     this.seenTraits = new Set();
     this.log = newNightLog();
+    this.tips = new Map();
+    this.tipsIn = 0;
     this.ticketCount = -1;
   }
 
@@ -413,6 +420,19 @@ export class ShiftScene extends Phaser.Scene {
           emitting: false,
         })
         .setDepth(DEPTH.groupUi - 30);
+    }
+    // Now and then the lamplight catches the tip box's glass.
+    const slot = this.world.tipSlot;
+    if (slot) {
+      this.time.addEvent({
+        delay: 6400,
+        loop: true,
+        callback: () => {
+          if (!this.started || this.paused || this.ended) return;
+          const p = this.sp(slot.x - 22, slot.y + 11, slot.h - 20);
+          this.fx.glint(p.x, p.y, 30);
+        },
+      });
     }
     // Now and then the lamplight catches the service bell.
     const bell = this.world.bellAt;
@@ -850,13 +870,19 @@ export class ShiftScene extends Phaser.Scene {
           this.log.sales.set(payer.dish, sale);
         }
         const p = this.overTable(e.tableId);
-        const total = e.amount + e.tip + e.streakBonus;
+        // With the Tip Box, the meal is paid at the table and the tip goes in the box on the way out.
+        const boxed = this.world.tipSlot !== null && e.tip + e.streakBonus > 0;
+        if (boxed) {
+          this.tips.set(e.groupId, { tip: e.tip, streak: e.streakBonus });
+          this.hud.hold(e.tip + e.streakBonus);
+        }
+        const total = boxed ? e.amount : e.amount + e.tip + e.streakBonus;
         this.fx.flyCoins(p.x, p.y + 40, Math.min(9, 2 + Math.floor(total / 8)), this.hud.coinAt(), () => this.hud.bump());
         // The guests' review carries the coins; when one is already up, the coins float on their own.
         const reviewed = payer ? this.reviews.paid(p.x, p.y + 40, payer.patience, payer.dish, total, payer.size) : false;
         if (!reviewed) {
           this.fx.floatText(p.x, p.y, `+${num(total)}`, FLOAT.honey, 50);
-          if (e.tip > 0 || e.streakBonus > 0) this.fx.floatText(p.x, p.y + 48, tr().float.includes(e.tip, e.streakBonus), FLOAT.paper, 24, 120);
+          if (!boxed && (e.tip > 0 || e.streakBonus > 0)) this.fx.floatText(p.x, p.y + 48, tr().float.includes(e.tip, e.streakBonus), FLOAT.paper, 24, 120);
         }
         break;
       }
@@ -943,6 +969,9 @@ export class ShiftScene extends Phaser.Scene {
       case 'shiftEnd':
         this.ended = true;
         this.cancelDrag();
+        // Tips still on their way to the box go in now, before the night's card.
+        for (const tip of this.tips.values()) this.tipLands(tip);
+        this.tips.clear();
         this.time.delayedCall(900, () => this.showResults());
         break;
       default:
@@ -1355,7 +1384,10 @@ export class ShiftScene extends Phaser.Scene {
       this.tweens.killTweensOf(m.char);
       m.char.reach = 0;
       m.setRing(null);
-      if (!fromLine && ss[i]) {
+      const tipping = i === v.members.length - 1 && this.tips.has(g.id);
+      if (!fromLine && ss[i] && tipping) {
+        this.time.delayedCall(i * 330, () => this.tipOnTheWay(m, ss[i], g.id, speed, gone));
+      } else if (!fromLine && ss[i]) {
         this.time.delayedCall(i * 330, () => m.walk(tableExit(ss[i]), speed, gone));
       } else if (carried) {
         // One after another, so they land apart and walk off in file.
@@ -1374,6 +1406,66 @@ export class ShiftScene extends Phaser.Scene {
         else leave();
       }
     });
+  }
+
+  /**
+   * The last of a group out stops at the tip box: they turn to it and reach, a coin arcs from
+   * their hand into the slot, and the tip flies from the box to the coins on the HUD.
+   */
+  private tipOnTheWay(m: Actor, s: Seat, groupId: number, speed: number, gone: () => void) {
+    const { toBox, away } = tipExit(s);
+    m.walk(toBox, speed, () => {
+      m.rest = 0;
+      this.tweens.add({ targets: m.char, reach: 0.8, duration: 170, yoyo: true, hold: 120, ease: 'Sine.easeOut' });
+      this.time.delayedCall(170, () => this.dropTip(m, groupId));
+      this.time.delayedCall(520, () => m.walk(away, speed, gone));
+    });
+  }
+
+  private dropTip(m: Actor, groupId: number) {
+    const tip = this.tips.get(groupId);
+    const slot = this.world.tipSlot;
+    if (!tip || !slot) return;
+    this.tips.delete(groupId);
+    const from = this.sp(m.x, m.y + 20, 62);
+    const to = this.sp(slot.x, slot.y, slot.h + 2);
+    const k = markScale();
+    const coin = this.add.image(from.x, from.y, 'coin').setScale(0.42 * k).setDepth(DEPTH.groupUi - 20);
+    const arc = { t: 0 };
+    this.tweens.add({
+      targets: arc,
+      t: 1,
+      duration: 360,
+      ease: 'Sine.easeIn',
+      onUpdate: () => coin.setPosition(from.x + (to.x - from.x) * arc.t, from.y + (to.y - from.y) * arc.t - Math.sin(arc.t * Math.PI) * 70 * k),
+      onComplete: () => {
+        coin.destroy();
+        this.tipLands(tip);
+      },
+    });
+  }
+
+  /** A tip in the box: a clink, the box jumps and fills, and the coins fly up to the HUD. */
+  private tipLands({ tip, streak }: { tip: number; streak: number }) {
+    const slot = this.world.tipSlot;
+    if (!slot) return;
+    const n = tip + streak;
+    this.tipsIn += n;
+    this.world.tipIn(1 - Math.exp(-this.tipsIn / 90));
+    sfx(this, 'ding', { rate: 2.2, volume: 0.4 });
+    sfx(this, 'coins', { rate: 1.15 });
+    const p = this.sp(slot.x, slot.y, slot.h);
+    let first = true;
+    this.fx.flyCoins(p.x, p.y, Math.min(7, 1 + Math.ceil(n / 6)), this.hud.coinAt(), () => {
+      if (first) this.hud.release(n);
+      first = false;
+      this.hud.bump();
+    });
+    // The coins fan out over the box on their way to the counter, so the lines rise beside it.
+    const k = markScale();
+    const x = p.x + 128 * k;
+    this.fx.floatText(x, p.y - 40 * k, tr().float.tipped(n), FLOAT.honey, 36);
+    if (streak > 0) this.fx.floatText(x, p.y - 4 * k, tr().float.includes(tip, streak), FLOAT.paper, 22, 120);
   }
 
   // ---------------------------------------------------------------------------

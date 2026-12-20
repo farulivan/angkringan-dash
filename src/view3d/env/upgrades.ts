@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seeded } from '../../view/art';
+import { propEyes } from '../actors/character';
 import { G, Kit, paintGradient, paintRadial } from '../geom';
 import { PAL } from '../materials';
 import { glassGeometry } from './props';
@@ -469,5 +470,184 @@ export function buildStool(): THREE.Group {
     const y = i % 2 ? 0.12 : 0.15;
     k.add('toy', G.between(legAt(a, y), legAt(legs[(i + 1) % 4], y), 0.012, 6), PAL.woodDark);
   });
+  return k.build();
+}
+
+// ---------------------------------------------------------------------------
+// The tip box
+// ---------------------------------------------------------------------------
+
+/** The top of the tip box's lid above the deck, in metres: under the guests' heads as they pass. */
+export const TIP_LID = 0.55;
+
+export interface TipBox {
+  object: THREE.Group;
+  /** The coin slot in the lid, in the box's own space. */
+  slot: THREE.Vector3;
+  /** How full of coins the box looks, 0 to 1. */
+  fill(k: number): void;
+  /** A coin dropped in: the box gives a little jump and the rooster rocks. */
+  clink(): void;
+  update(dt: number): void;
+}
+
+/**
+ * The Tip Box: a wooden money box painted sage, with a glass front and a padlock, on a low crate,
+ * so the coins guests drop in pile up where everyone can see them. A coin stands in the slot in
+ * its lid. `rooster` (tier II) sets a clay celengan ayam on the lid beside the slot. The front
+ * faces +Z.
+ */
+export function buildTipBox(rooster: boolean): TipBox {
+  const object = new THREE.Group();
+  // The crate it stands on: slats over a dark inside, posts at the corners.
+  const crate = new Kit();
+  const top = 0.12;
+  const cw = 0.48;
+  const cd = 0.24;
+  crate.add('matte', G.box(cw - 0.02, top, cd - 0.02), PAL.woodDark, { y: top / 2 });
+  for (const y of [0.03, 0.088]) {
+    for (const s of [-1, 1]) {
+      crate.add('toy', G.box(cw - 0.03, 0.042, 0.014, 0.005), PAL.wood, { y, z: s * (cd / 2 - 0.007) });
+      crate.add('toy', G.box(0.014, 0.042, cd - 0.03, 0.005), PAL.wood, { x: s * (cw / 2 - 0.007), y });
+    }
+  }
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) crate.add('toy', G.box(0.03, top, 0.03, 0.006), PAL.woodMid, { x: sx * (cw / 2 - 0.015), y: top / 2, z: sz * (cd / 2 - 0.015) });
+  }
+  object.add(crate.build());
+
+  // The box jumps on its own when a coin goes in, so it sits apart from the crate.
+  const body = new THREE.Group();
+  body.position.y = top;
+  object.add(body);
+  const W = 0.46;
+  const H = TIP_LID - top - 0.034;
+  const D = 0.22;
+  const t = 0.02;
+  const paint = PAL.sage;
+  const box = new Kit();
+  box.add('toy', G.box(W, H, t), paint, { y: H / 2, z: -D / 2 + t / 2 });
+  for (const s of [-1, 1]) box.add('toy', G.box(t, H, D), paint, { x: s * (W / 2 - t / 2), y: H / 2 });
+  box.add('toy', G.box(W, t, D), paint, { y: t / 2 });
+  // Bare wood inside, dark enough for the coins to show against it.
+  box.add('matte', G.box(W - 2 * t, H - 2 * t, 0.004), PAL.woodDeep, { y: H / 2, z: -D / 2 + t + 0.002 });
+  // A thin frame round the glass, so most of the front shows the coins, and wooden corners.
+  const bar = { top: 0.05, bottom: 0.03, side: 0.035 };
+  box.add('toy', G.box(W, bar.top, t), paint, { y: H - bar.top / 2, z: D / 2 - t / 2 });
+  box.add('toy', G.box(W, bar.bottom, t), paint, { y: bar.bottom / 2, z: D / 2 - t / 2 });
+  for (const s of [-1, 1]) {
+    box.add('toy', G.box(bar.side, H, t), paint, { x: s * (W / 2 - bar.side / 2), y: H / 2, z: D / 2 - t / 2 });
+    for (const z of [-1, 1]) box.add('toy', G.box(0.026, H + 0.004, 0.026, 0.006), PAL.woodDark, { x: s * (W / 2 - 0.005), y: H / 2, z: z * (D / 2 - 0.005) });
+  }
+  box.add('toy', G.box(W + 0.02, 0.034, D + 0.02, 0.01), PAL.woodMid, { y: H + 0.017 });
+  // A padlock on a hasp at the front of the lid: this box is for money.
+  // Steel, not brass, so it stands out against the coins behind the glass.
+  box.add('metal', G.box(0.03, 0.05, 0.004, 0.002), PAL.woodDark, { y: H - 0.012, z: D / 2 + 0.004 });
+  box.add('metal', G.torus(0.016, 0.0048, Math.PI, 8, 16), PAL.alu, { y: H - 0.04, z: D / 2 + 0.014 });
+  box.add('gloss', G.box(0.056, 0.05, 0.02, 0.009), PAL.alu, { y: H - 0.065, z: D / 2 + 0.014 });
+  box.add('matte', G.ball(0.0065, 10, 8), PAL.inkDeep, { y: H - 0.058, z: D / 2 + 0.024, sz: 0.4 });
+  box.add('matte', G.box(0.0045, 0.014, 0.002), PAL.inkDeep, { y: H - 0.068, z: D / 2 + 0.024 });
+  // The slot, a brass plate with a coin standing half in it, on the lid's right.
+  const slot = v3(0.1, TIP_LID, 0);
+  box.add('metal', G.box(0.15, 0.006, 0.05, 0.002), PAL.honeyDeep, { x: slot.x, y: H + 0.037, z: slot.z });
+  box.add('matte', G.box(0.116, 0.004, 0.014), PAL.inkDeep, { x: slot.x, y: H + 0.039, z: slot.z });
+  box.add('glow', G.cyl(0.05, 0.05, 0.01, 28), PAL.honey, { x: slot.x, y: H + 0.04, z: slot.z, rx: Math.PI / 2 }, 0.9);
+  box.add('metal', G.torus(0.05, 0.005, Math.PI * 2, 8, 32), PAL.honeyDeep, { x: slot.x, y: H + 0.04, z: slot.z });
+  // The glass is clear enough to leave out: two streaks of light on it say it's there.
+  box.add('glow', G.box(0.016, 0.2, 0.002), '#ffffff', { x: -0.14, y: H * 0.5, z: D / 2 - 0.006, rz: -0.35 }, 0.55);
+  box.add('glow', G.box(0.008, 0.12, 0.002), '#ffffff', { x: -0.105, y: H * 0.55, z: D / 2 - 0.006, rz: -0.35 }, 0.45);
+  // A coin painted on the side that faces the room.
+  box.add('toy', G.cyl(0.075, 0.075, 0.004, 28), PAL.honeyDeep, { x: W / 2 + 0.002, y: H * 0.5, rz: Math.PI / 2 });
+  box.add('toy', G.cyl(0.062, 0.062, 0.004, 28), PAL.honey, { x: W / 2 + 0.004, y: H * 0.5, rz: Math.PI / 2 });
+  box.add('toy', G.box(0.004, 0.028, 0.028, 0.004), PAL.honeyDeep, { x: W / 2 + 0.006, y: H * 0.5 });
+  body.add(box.build());
+
+  // Coins heap up inside a layer at a time, each a scatter of tilted coins, the first one already
+  // above the frame's bottom bar.
+  const layers: THREE.Object3D[] = [];
+  const rnd = seeded(23);
+  for (let l = 0; l < 7; l++) {
+    const k = new Kit();
+    for (let i = 0; i < 18; i++) {
+      const x = (rnd() - 0.5) * (W - 2 * t - 0.06);
+      const z = (rnd() - 0.5) * (D - 2 * t - 0.06);
+      const y = bar.bottom + 0.012 + l * 0.04 + rnd() * 0.012;
+      // Lit by the lamps above whichever way they lie, so the heap shines through the night.
+      const turn = { x, y, z, rx: (rnd() - 0.5) * 1.2, rz: (rnd() - 0.5) * 1.2 };
+      if (i % 3) k.add('glow', G.cyl(0.032, 0.032, 0.008, 18), PAL.honey, turn, 0.82);
+      else k.add('gloss', G.cyl(0.032, 0.032, 0.008, 18), PAL.honeyDeep, turn);
+    }
+    // The bottom of the heap, so no gap shows under the first coins.
+    if (l === 0) k.add('satin', G.box(W - 2 * t, bar.bottom, D - 2 * t), PAL.honeyDeep, { y: t + (bar.bottom - t) / 2 + 0.004 });
+    const layer = k.build();
+    layer.visible = false;
+    layers.push(layer);
+    body.add(layer);
+  }
+
+  let bird: THREE.Group | null = null;
+  if (rooster) {
+    bird = buildRoosterBank();
+    bird.scale.setScalar(1.25);
+    bird.position.set(-0.12, H + 0.034, 0.05);
+    // Side on to the room, beak toward the diners walking out, so its comb, beak and tail all show.
+    bird.rotation.y = Math.PI / 2 - 0.3;
+    body.add(bird);
+  }
+
+  let jump = 1;
+  return {
+    object,
+    slot,
+    fill(k) {
+      const n = k > 0 ? Math.max(2, Math.round(Math.min(1, k) * layers.length)) : 0;
+      layers.forEach((layer, i) => (layer.visible = i < n));
+    },
+    clink() {
+      jump = 0;
+    },
+    update(dt) {
+      if (jump >= 1) return;
+      jump = Math.min(1, jump + dt / 0.4);
+      const k = Math.sin(jump * Math.PI * 3) * (1 - jump);
+      body.scale.set(1 - k * 0.03, 1 + k * 0.06, 1 - k * 0.03);
+      if (bird) bird.rotation.z = k * 0.3;
+    },
+  };
+}
+
+/**
+ * A clay rooster money box (celengan ayam), about 25 cm tall and painted like the ones sold at
+ * every pasar: apricot clay, a tall coral comb, flowers on its wings, a tail of painted feathers
+ * curling up behind, and a slot in its back.
+ */
+export function buildRoosterBank(): THREE.Group {
+  const k = new Kit();
+  const clay = PAL.apricot;
+  k.add('toy', G.cyl(0.046, 0.052, 0.02, 20), PAL.terracottaDark, { y: 0.01 });
+  k.add('toy', G.ball(1, 24, 16), clay, { y: 0.08, z: -0.008, sx: 0.064, sy: 0.06, sz: 0.085 });
+  k.add('toy', G.ball(0.05, 20, 14), clay, { y: 0.112, z: 0.04 });
+  const head = v3(0, 0.168, 0.062);
+  k.add('toy', G.ball(0.043, 20, 14), clay, { x: head.x, y: head.y, z: head.z });
+  k.add('toy', G.cone(0.015, 0.036, 12), PAL.honeyDeep, { y: 0.162, z: 0.118, rx: Math.PI / 2 });
+  for (const [z, y, r] of [[0.08, 0.214, 0.017], [0.06, 0.226, 0.021], [0.039, 0.218, 0.018]]) k.add('toy', G.ball(r, 12, 10), PAL.coral, { y, z, sx: 0.65, sy: 1.25 });
+  k.add('toy', G.ball(1, 12, 10), PAL.coral, { y: 0.137, z: 0.103, sx: 0.011, sy: 0.019, sz: 0.011 });
+  propEyes(k, head, 0.043, 0.24, 0.6, 0.16);
+  // Wings with a row of painted flowers.
+  for (const s of [-1, 1]) {
+    k.add('toy', G.ball(1, 16, 12), PAL.butter, { x: s * 0.06, y: 0.084, z: -0.01, sx: 0.013, sy: 0.036, sz: 0.055 });
+    [PAL.rose, PAL.sage, PAL.rose].forEach((c, i) => k.add('toy', G.ball(0.009, 8, 6), c, { x: s * 0.072, y: 0.088 - i * 0.006, z: 0.022 - i * 0.024, sx: 0.4 }));
+  }
+  // Tail feathers fanned out, curving up and back from the rump.
+  [PAL.sage, PAL.butter, PAL.rose, PAL.coralDark].forEach((c, i) => {
+    const fan = (i - 1.5) * 0.3;
+    const lean = 0.85 - Math.abs(i - 1.5) * 0.12;
+    const axis = v3(Math.sin(fan) * Math.sin(lean), Math.cos(lean), -Math.cos(fan) * Math.sin(lean));
+    const base = v3(0, 0.11, -0.072);
+    const tip = base.clone().addScaledVector(axis, 0.1);
+    k.add('toy', G.between(base, tip, 0.013, 10), c);
+    k.add('toy', G.ball(0.013, 10, 8), c, { x: tip.x, y: tip.y, z: tip.z });
+  });
+  k.add('matte', G.box(0.034, 0.004, 0.008), PAL.inkDeep, { y: 0.14, z: -0.018 });
   return k.build();
 }
