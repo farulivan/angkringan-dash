@@ -601,6 +601,9 @@ export function buildBecak(): THREE.Group {
   return k.build();
 }
 
+/** How far the line's mat stands off the street, in metres. */
+export const MAT_TOP = 0.026;
+
 /**
  * The queue: a woven pandan mat (tikar) on the street, roped off along one side. Runs along X.
  * The rope hangs `z` from the mat's middle, between bamboo posts at `posts` along X.
@@ -611,7 +614,7 @@ export function buildQueueRunner(length: number, width: number, z: number, posts
   tex.repeat.set(length, width);
   const mat = new THREE.Mesh(new THREE.PlaneGeometry(length - 0.08, width - 0.08), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
   mat.rotation.x = -Math.PI / 2;
-  mat.position.set(length / 2, 0.026, 0);
+  mat.position.set(length / 2, MAT_TOP, 0);
   mat.receiveShadow = true;
   group.add(mat);
   const k = new Kit();

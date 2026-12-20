@@ -17,10 +17,18 @@ import {
   lineEntry,
   lineExit,
   seats,
+  stoolFor,
+  stoolLeave,
+  stoolOffsets,
+  stoolSpot,
+  stoolUnder,
+  stoolUp,
+  stoolWay,
   tableExit,
   tableSpot,
   tabletop,
   turnBack,
+  type Seat,
   type Vec,
 } from '../../sim/layout';
 import type { StallBuild } from '../../sim/stall';
@@ -1028,10 +1036,53 @@ export class ShiftScene extends Phaser.Scene {
     }
   }
 
-  /** Where a waiting group's members stand. */
+  /** Where a waiting group's members stand, or sit with the stools out. */
   private queueSpots(g: Group, idx: number): Vec[] {
-    const spot = QUEUE_SPOTS[Math.max(0, Math.min(idx, QUEUE_SPOTS.length - 1))];
-    return clusterOffsets(g.size).map((o) => ({ x: spot.x + o.x, y: spot.y + o.y }));
+    const row = this.lineRow(idx);
+    const spot = QUEUE_SPOTS[row];
+    const offs = this.build.perks.stools ? stoolOffsets(g.size, row) : clusterOffsets(g.size);
+    return offs.map((o) => ({ x: spot.x + o.x, y: spot.y + o.y }));
+  }
+
+  private lineRow(idx: number): number {
+    return Math.max(0, Math.min(idx, QUEUE_SPOTS.length - 1));
+  }
+
+  /** The stool at a place in line, as a seat. */
+  private stoolSeat(at: Vec): Seat {
+    return { x: at.x, y: at.y, face: QUEUE_FACE, h: HEIGHT.onStool };
+  }
+
+  /**
+   * A guest with the stools out heads for their stool at the group's place in line, a leg at a
+   * time: in from the street through the gap in front of the row, up a row from the stool they sit
+   * on, or on from the gap they're walking along. Each leg ends on a stool, and from there they
+   * look again, so a group the line moves on twice while it walks in still ends up in its place.
+   */
+  private toStool(m: Actor, v: GroupView, member: number) {
+    const g = this.sim.groups.get(v.id);
+    if (!g || g.state !== 'queue' || v.placement !== 'queue') return;
+    // In mid-hop: wherever it lands leads on to a stool, and they look again from there.
+    if (m.hopping) return;
+    const row = this.lineRow(this.sim.queue.indexOf(g.id));
+    const i = stoolFor(g.size, member);
+    const sit = (on: number) => this.sitOnStool(m, stoolSpot(on, i), () => this.toStool(m, v, member));
+    const under = m.seat ? stoolUnder(m) : null;
+    if (under) {
+      if (under.row <= row) return;
+      const way = stoolUp(under.row, i);
+      m.hopTo(way[0], { dur: 0.28, arc: 14 }, () => m.walk(way.slice(1), WALK.shuffle, () => sit(under.row - 1)));
+      return;
+    }
+    const { way, on } = stoolWay(m, row, i);
+    m.walk(way, WALK.arrive, () => sit(on));
+  }
+
+  /** Onto a stool from where they stand: sitting back onto it from in front, still facing the front of the line. */
+  private sitOnStool(m: Actor, to: Vec, done: () => void) {
+    const reach = Math.hypot(to.x - m.x, to.y - m.y);
+    const back = m.x > to.x;
+    m.hopTo(to, { dur: 0.32 * Math.max(1, reach / 50), arc: 16, seat: this.stoolSeat(to), face: back ? QUEUE_FACE : undefined }, done);
   }
 
   /** The point the hearts float over: above a table's back corner, or over the middle of a group. */
@@ -1049,7 +1100,9 @@ export class ShiftScene extends Phaser.Scene {
     x /= v.members.length;
     y /= v.members.length;
     const lift = v.members[0].lift;
-    return { x, y, h: groundAt(x, y) + lift + GROUP_UI.queue };
+    // On the stools their heads sit a little higher than standing.
+    const sitting = v.members[0].seat ? HEIGHT.onStool - HEIGHT.street : 0;
+    return { x, y, h: groundAt(x, y) + lift + sitting + GROUP_UI.queue };
   }
 
   /** Into the seats, in a little hop each, from wherever they are now. */
@@ -1085,15 +1138,16 @@ export class ShiftScene extends Phaser.Scene {
         const idx = this.sim.queue.indexOf(g.id);
         if (v.placement !== 'queue' || v.queueIndex !== idx) {
           const spots = this.queueSpots(g, idx);
+          v.placement = 'queue';
+          v.queueIndex = idx;
           v.members.forEach((m, i) => {
             m.lift = 0;
+            m.rest = QUEUE_FACE;
+            if (this.build.perks.stools) return this.toStool(m, v, i);
             // Anyone not yet in through the mat's open end comes in by it; the rest step along.
             if (m.x < LINE_MOUTH.x) m.walk(lineEntry(spots[i]), WALK.arrive);
             else m.walk([{ x: m.x + 0.01, y: spots[i].y }, spots[i]], WALK.shuffle);
-            m.rest = QUEUE_FACE;
           });
-          v.placement = 'queue';
-          v.queueIndex = idx;
         }
       } else if (g.state === 'leaving') {
         if (v.placement !== 'leaving') this.startLeaving(g, v, carried);
@@ -1309,8 +1363,15 @@ export class ShiftScene extends Phaser.Scene {
         this.time.delayedCall(i * 330, () => m.hopTo(drop[0], { dur: 0.38, arc: 36 }, away));
       } else {
         m.lift = 0;
-        // All at once: in the gap they file out one behind the other.
-        m.walk(lineExit(m), speed, gone);
+        // All at once: in the gap they file out one behind the other. Off a stool, they hop down
+        // into the gap first. Anyone in mid-hop lands before they go.
+        const leave = () => {
+          const out = this.build.perks.stools ? stoolLeave(m) : lineExit(m);
+          if (m.seat) m.hopTo(out[0], { dur: 0.3, arc: 14 }, () => m.walk(out.slice(1), speed, gone));
+          else m.walk(out, speed, gone);
+        };
+        if (m.hopping) m.onLand(leave);
+        else leave();
       }
     });
   }
@@ -1911,11 +1972,13 @@ export class ShiftScene extends Phaser.Scene {
     const idx = this.sim.queue.indexOf(g.id);
     v.queueIndex = idx;
     const spots = this.queueSpots(g, idx);
+    const stools = this.build.perks.stools > 0;
     v.members.forEach((m, i) => {
       m.setRing(null);
       m.lift = 0;
       m.rest = QUEUE_FACE;
-      m.hopTo(spots[i], { dur: 0.38, arc: 36 });
+      // On a stool they look again once down, in case the line has moved on meanwhile.
+      m.hopTo(spots[i], { dur: 0.38, arc: 36, seat: stools ? this.stoolSeat(spots[i]) : undefined }, stools ? () => this.toStool(m, v, i) : undefined);
     });
   }
 
@@ -1928,7 +1991,7 @@ export class ShiftScene extends Phaser.Scene {
     this.selected = groupId;
     this.groupViews.get(groupId)?.members.forEach((m) => {
       m.setRing(MINT);
-      if (!m.moving) m.hopTo({ x: m.x, y: m.y }, { dur: 0.26, arc: 14 });
+      if (!m.moving) m.hopTo({ x: m.x, y: m.y }, { dur: 0.26, arc: 14, seat: m.seat ?? undefined });
     });
     sfx(this, 'click', { rate: 1.2 });
   }

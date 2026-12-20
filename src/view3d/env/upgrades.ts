@@ -431,3 +431,43 @@ export function buildWovenTray(r: number): THREE.Group {
   k.add('toy', G.torus(r - 0.008, 0.013, Math.PI * 2, 8, 56), PAL.honeyDeep, { y: 0.016, rx: Math.PI / 2 });
   return k.build();
 }
+
+// ---------------------------------------------------------------------------
+// The line's stools
+// ---------------------------------------------------------------------------
+
+/** Top of a stool's seat, in metres: lower than a bench, so the line sits lower than the diners. */
+export const STOOL_TOP = 0.36;
+/** The seat's red, the red of the perk's icon softened to the palette, and its darker edge. */
+const STOOL_RED = '#e2695d';
+const STOOL_EDGE = '#bf5249';
+
+/**
+ * A warung stool, as on the Queue Stools icon: a round seat painted red, its edge a shade darker,
+ * on four splayed wooden legs braced by a rung between each pair. The rungs on two sides sit a
+ * little higher than on the other two, as they do where they're jointed into the same leg.
+ */
+export function buildStool(): THREE.Group {
+  const k = new Kit();
+  const top = STOOL_TOP;
+  const r = 0.2;
+  const t = 0.044;
+  const lip = 0.015;
+  // The seat: a flat face with a rolled edge, over a band that tapers in underneath.
+  k.add('satin', G.cyl(r - lip, r - lip, 0.004, 32), STOOL_RED, { y: top - 0.002 });
+  k.add('satin', G.torus(r - lip, lip, Math.PI * 2, 6, 32), STOOL_RED, { y: top - lip, rx: Math.PI / 2 });
+  k.add('satin', G.cyl(r, r - 0.013, t - lip, 32), STOOL_EDGE, { y: top - lip - (t - lip) / 2 });
+  // Legs on the diagonals, splayed out from under the seat.
+  const under = top - t;
+  const legAt = (a: number, y: number) => {
+    const d = 0.13 + (0.06 * (under - y)) / under;
+    return v3(Math.cos(a) * d, y, Math.sin(a) * d);
+  };
+  const legs = [0, 1, 2, 3].map((i) => Math.PI / 4 + (i * Math.PI) / 2);
+  for (const a of legs) k.add('toy', G.between(legAt(a, under + 0.005), legAt(a, 0.007), 0.021, 8), PAL.woodDark);
+  legs.forEach((a, i) => {
+    const y = i % 2 ? 0.12 : 0.15;
+    k.add('toy', G.between(legAt(a, y), legAt(legs[(i + 1) % 4], y), 0.012, 6), PAL.woodDark);
+  });
+  return k.build();
+}

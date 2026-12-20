@@ -6,6 +6,8 @@ import {
   QUEUE_ROPE,
   QUEUE_SPOTS,
   STALL_AT,
+  STOOL,
+  STOOL_ACROSS,
   TABLE_DEFS,
   arrival,
   benches,
@@ -14,6 +16,14 @@ import {
   lineEntry,
   lineExit,
   seats,
+  stoolEntry,
+  stoolExit,
+  stoolFor,
+  stoolLeave,
+  stoolOffsets,
+  stoolSpot,
+  stoolUp,
+  stoolWay,
   tableExit,
   turnBack,
   type Vec,
@@ -103,6 +113,19 @@ function bumps(path: Vec[], guests: Vec[] = [], skip: (s: Shape) => boolean = ()
 
 /** Where the members of a group of `size` stand at line spot `i`. */
 const inLine = (size: number, i: number): Vec[] => clusterOffsets(size).map((o) => ({ x: QUEUE_SPOTS[i].x + o.x, y: QUEUE_SPOTS[i].y + o.y }));
+/** Where they sit with the stools out. */
+const onStools = (size: number, i: number): Vec[] => stoolOffsets(size, i).map((o) => ({ x: QUEUE_SPOTS[i].x + o.x, y: QUEUE_SPOTS[i].y + o.y }));
+
+/** The standby stools, each named by its row and place across it. */
+const STOOLS: Shape[] = QUEUE_SPOTS.flatMap((_, row) => STOOL_ACROSS.map((d, i) => circle(`the stool at row ${row}, ${d}`, stoolSpot(row, i), STOOL.r)));
+/** The stool under a seat. */
+const stoolAt = (p: Vec) => STOOLS.find((s) => s.edge(p) < 0)!;
+/** What a guest walking `path` bumps into with the stools out, leaving out the stools in `own`. */
+const bumpsAmongStools = (path: Vec[], guests: Vec[], own: Shape[] = []): string[] => {
+  const hit = new Set(bumps(path, guests));
+  for (const p of along(path)) for (const s of STOOLS) if (!own.includes(s) && s.edge(p) < BODY) hit.add(s.name);
+  return [...hit];
+};
 
 const SIZES = [1, 2, 3, 4];
 
@@ -171,6 +194,108 @@ describe('guest routes', () => {
         // The next group can walk in while this one walks back.
         const arriving = [0, 1, 2, 3].flatMap((j) => [...along([arrival(j, 4), LINE_MOUTH])]);
         expect(bumps(away, arriving), `party of ${size}, member ${i}, past the next group`).toEqual([]);
+      }
+    }
+  });
+
+  it("walks into the line along the mat's street edge and between the rows, and sits back onto a stool", () => {
+    for (const size of SIZES) {
+      QUEUE_SPOTS.forEach((_, row) => {
+        const ahead = QUEUE_SPOTS.slice(0, row).flatMap((__, j) => onStools(4, j));
+        const places = onStools(size, row);
+        places.forEach((stool, i) => {
+          const settled = places.slice(i + 1);
+          const walk = [arrival(i, size), ...stoolEntry(row, stoolFor(size, i))];
+          const at = `party of ${size} to row ${row}, member ${i}`;
+          expect(bumpsAmongStools(walk, [...ahead, ...settled]), at).toEqual([]);
+          expect(bumpsAmongStools([walk[walk.length - 1], stool], [...ahead, ...settled], [stoolAt(stool)]), `${at}, sitting down`).toEqual([]);
+        });
+      });
+    }
+  });
+
+  it('sits everyone in line clear of the rope, its posts and the stools beside them', () => {
+    for (const size of SIZES) {
+      QUEUE_SPOTS.forEach((_, row) => {
+        for (const p of onStools(size, row)) expect(bumpsAmongStools([p, p], [], [stoolAt(p)]), `party of ${size} at row ${row}`).toEqual([]);
+      });
+    }
+  });
+
+  it('moves a seated group up a place along the gap in front, clear of the stools either side', () => {
+    for (const size of SIZES) {
+      for (let row = 1; row < QUEUE_SPOTS.length; row++) {
+        const others = QUEUE_SPOTS.flatMap((__, j) => (j === row || j === row - 1 ? [] : onStools(4, j)));
+        for (const [i, from] of onStools(size, row).entries()) {
+          const to = onStools(size, row - 1)[i];
+          const way = stoolUp(row, stoolFor(size, i));
+          const at = `party of ${size} up from row ${row}, member ${i}`;
+          expect(bumpsAmongStools([from, way[0]], others, [stoolAt(from)]), `${at}, standing up`).toEqual([]);
+          expect(bumpsAmongStools(way, others), at).toEqual([]);
+          expect(bumpsAmongStools([way[way.length - 1], to], others, [stoolAt(to)]), `${at}, sitting down`).toEqual([]);
+        }
+      }
+    }
+  });
+
+  it('takes a guest still walking in on to their stool when the line moves on', () => {
+    for (const size of SIZES) {
+      for (let row = 1; row < QUEUE_SPOTS.length; row++) {
+        for (let i = 0; i < size; i++) {
+          const stool = stoolFor(size, i);
+          const walkIn = [...along(stoolEntry(row, stool))].filter((_, k) => k % 6 === 0);
+          // The line moves on by one place or more while they walk in. The rows in front are
+          // still taken; those they walk between are emptying.
+          for (let to = row - 1; to >= 0; to--) {
+            const others = QUEUE_SPOTS.flatMap((__, j) => (j < to ? onStools(4, j) : []));
+            for (const p of walkIn) {
+              const { way, on } = stoolWay(p, to, stool);
+              const seat = stoolSpot(on, stool);
+              const at = `party of ${size} into row ${row}, member ${i}, moved on to row ${to} at (${Math.round(p.x)}, ${Math.round(p.y)})`;
+              expect(bumpsAmongStools([p, ...way], others), at).toEqual([]);
+              expect(bumpsAmongStools([way[way.length - 1], seat], others, [stoolAt(seat)]), `${at}, sitting down`).toEqual([]);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it('steps off a stool into the gap and out onto the street, past everyone still waiting', () => {
+    for (const size of SIZES) {
+      QUEUE_SPOTS.forEach((_, row) => {
+        const waiting = QUEUE_SPOTS.flatMap((__, j) => (j === row ? [] : onStools(4, j)));
+        for (const [i, m] of onStools(size, row).entries()) {
+          const path = [m, ...stoolExit(row, stoolFor(size, i))];
+          const at = `party of ${size} at row ${row}, member ${i}`;
+          expect(bumpsAmongStools(path.slice(0, 2), waiting, [stoolAt(m)]), `${at}, getting up`).toEqual([]);
+          expect(bumpsAmongStools(path.slice(1), waiting), at).toEqual([]);
+        }
+      });
+    }
+  });
+
+  it('walks a guest who gives up on the way in back out, past everyone waiting', () => {
+    for (const size of SIZES) {
+      QUEUE_SPOTS.forEach((_, row) => {
+        const ahead = QUEUE_SPOTS.slice(0, row).flatMap((__, j) => onStools(4, j));
+        for (let i = 0; i < size; i++) {
+          const walk = [arrival(i, size), ...stoolEntry(row, stoolFor(size, i))];
+          for (const p of [...along(walk)].filter((_, k) => k % 6 === 0)) {
+            expect(bumpsAmongStools([p, ...stoolLeave(p)], ahead), `party of ${size} into row ${row}, member ${i}, at (${Math.round(p.x)}, ${Math.round(p.y)})`).toEqual([]);
+          }
+        }
+      });
+    }
+  });
+
+  it('walks a group up to a full line on the stools and back, clear of it', () => {
+    const full = QUEUE_SPOTS.flatMap((_, j) => onStools(4, j));
+    for (const size of SIZES) {
+      for (let i = 0; i < size; i++) {
+        const { look, away } = turnBack(i, size);
+        expect(bumpsAmongStools([arrival(i, size), look], full), `party of ${size}, member ${i}, walking up`).toEqual([]);
+        expect(bumpsAmongStools([look, ...away], full), `party of ${size}, member ${i}, walking back`).toEqual([]);
       }
     }
   });

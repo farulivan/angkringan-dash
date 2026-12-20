@@ -6,6 +6,7 @@ import { Stage } from './stage';
 import { STALL, bambooFan, buildStall, type StallParts } from './env/stall';
 import {
   BulbString,
+  MAT_TOP,
   SEAT_TOP_Y,
   buildBananaPlant,
   buildBecak,
@@ -29,9 +30,9 @@ import { nightRig, warmLight } from './lighting';
 import { Character, OUTFITS, SPECIES, seatOffset, type OutfitSpec } from './actors/character';
 import { G, Kit, batchStatic } from './geom';
 import { PAL, poolTexture, ringTexture } from './materials';
-import { BOH, DECOR, POLES, QUEUE_MAT, QUEUE_ROPE, ROOM, STALL_AT, STREET_DROP, TABLE_DEFS, WASH_AT, benches, tabletop, type Seat, type Vec } from '../sim/layout';
+import { BOH, DECOR, POLES, QUEUE_MAT, QUEUE_ROPE, QUEUE_SPOTS, ROOM, STALL_AT, STOOL_ACROSS, STREET_DROP, TABLE_DEFS, WASH_AT, benches, stoolSpot, stoolTurn, tabletop, type Seat, type Vec } from '../sim/layout';
 import type { StallBuild } from '../sim/stall';
-import { SHELLS, buildBareBulb, buildDeskBell, buildDeskFan, buildPeanutBasket, buildPostLamp, buildShellDish, buildTeaSet, buildWovenTray } from './env/upgrades';
+import { SHELLS, STOOL_TOP, buildBareBulb, buildDeskBell, buildDeskFan, buildPeanutBasket, buildPostLamp, buildShellDish, buildStool, buildTeaSet, buildWovenTray } from './env/upgrades';
 
 export { GAME_VIEW };
 
@@ -40,6 +41,10 @@ export const HEIGHT = {
   ...PLAN_H,
   /** A seated guest's root, so the torso rests on the bench. */
   seated: seatOffset(SEAT_TOP_Y) * 100,
+  /** The same on a stool in line, on the mat a step down on the street. */
+  onStool: seatOffset(STREET_Y + MAT_TOP + STOOL_TOP) * 100,
+  /** The top of the line's mat, where the stools stand. */
+  mat: (STREET_Y + MAT_TOP) * 100,
   street: -STREET_DROP,
   /** Top of a standing character's head. */
   head: 128,
@@ -110,6 +115,8 @@ interface Hop {
   t: number;
   dur: number;
   seat: Seat | null;
+  /** Facing kept through the hop, for sitting back onto a seat; otherwise it faces the way it goes. */
+  face: number | null;
   done?: () => void;
 }
 
@@ -159,6 +166,15 @@ export class Actor {
     return this.path.length > 0 || this.hop !== null;
   }
 
+  get hopping() {
+    return this.hop !== null;
+  }
+
+  /** Once the hop under way lands, do `done` in place of whatever it was to lead to. */
+  onLand(done: () => void) {
+    if (this.hop) this.hop.done = done;
+  }
+
   /** Walk through the points at `speed` cm/s. Standing up first if seated. */
   walk(points: Vec[], speed: number, onArrive?: () => void) {
     this.seat = null;
@@ -169,8 +185,8 @@ export class Actor {
     this.char.cadence = THREE.MathUtils.clamp(speed / 150, 1, 3);
   }
 
-  /** Jump to a floor point (or onto a seat) in a short arc. */
-  hopTo(to: Vec, opts: { dur: number; arc: number; seat?: Seat }, done?: () => void) {
+  /** Jump to a floor point (or onto a seat) in a short arc, facing `face` if given. */
+  hopTo(to: Vec, opts: { dur: number; arc: number; seat?: Seat; face?: number }, done?: () => void) {
     this.path = [];
     this.arrive = undefined;
     const seat = opts.seat ?? null;
@@ -178,11 +194,12 @@ export class Actor {
       from: { x: this.x, y: this.y },
       to: { x: to.x, y: to.y },
       h0: this.z,
-      h1: seat ? HEIGHT.seated : groundAt(to.x, to.y),
+      h1: seat ? (seat.h ?? HEIGHT.seated) : groundAt(to.x, to.y),
       arc: opts.arc,
       t: 0,
       dur: opts.dur,
       seat,
+      face: opts.face ?? null,
       done,
     };
     this.seat = null;
@@ -194,6 +211,7 @@ export class Actor {
     this.path = [];
     this.hop = null;
     this.arrive = undefined;
+    this.seat = null;
   }
 
   /** A soft ring on the floor round the feet: selected, or being carried. */
@@ -252,14 +270,15 @@ export class Actor {
         cb?.();
       }
     }
-    if (!this.hop) this.z = this.seat ? HEIGHT.seated : groundAt(this.x, this.y) + this.lift;
+    if (!this.hop) this.z = this.seat ? (this.seat.h ?? HEIGHT.seated) : groundAt(this.x, this.y) + this.lift;
 
     // Face where it's going; at rest, face the seat's way or whatever it's attending to.
     const dx = this.x - this.lastX;
     const dy = this.y - this.lastY;
     this.lastX = this.x;
     this.lastY = this.y;
-    const target = Math.hypot(dx, dy) > 0.05 ? Math.atan2(dx, dy) : this.seat ? this.seat.face : this.rest;
+    const held = this.hop?.face ?? null;
+    const target = held ?? (Math.hypot(dx, dy) > 0.05 ? Math.atan2(dx, dy) : this.seat ? this.seat.face : this.rest);
     if (target !== null) this.face = turn(this.face, target, Math.min(1, dt * 14));
 
     const c = this.char;
@@ -503,6 +522,17 @@ export class World3D {
     const board = put(buildMenuBoard(), DECOR.board.x, DECOR.board.y, STREET_Y * 100);
     board.rotation.y = Math.PI / 4;
     statics.add(board);
+    // Queue Stools: a row of stools ready at each place in line, each set down by hand.
+    if (build.perks.stools) {
+      QUEUE_SPOTS.forEach((_, row) => {
+        STOOL_ACROSS.forEach((__, i) => {
+          const at = stoolSpot(row, i);
+          const stool = put(buildStool(), at.x, at.y, HEIGHT.mat);
+          stool.rotation.y = stoolTurn(row, i);
+          statics.add(stool);
+        });
+      });
+    }
 
     // A petromax on a bamboo pole by the entrance. Strings of bulbs come with the String Lights
     // perk: the first across the dining area, the second along the back. None runs along the

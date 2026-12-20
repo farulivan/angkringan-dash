@@ -4,7 +4,7 @@ import { World3D, HEIGHT, type Actor } from '../view3d/world';
 import { GAME_VIEW, passPoint } from '../view3d/plan';
 import type { IsoView, Zoom } from '../view3d/camera';
 import type { Food } from '../view3d/env/props';
-import { KITCHEN_SPOT, QUEUE_SPOTS, TABLE_DEFS, TUB_SPOT, WASH_AT, clusterOffsets, seats, tableSpot, tabletop, walkway, type Vec } from '../sim/layout';
+import { KITCHEN_SPOT, QUEUE_SPOTS, TABLE_DEFS, TUB_SPOT, WASH_AT, clusterOffsets, seats, stoolOffsets, tableSpot, tabletop, walkway, type Vec } from '../sim/layout';
 import { DEPTH } from './theme';
 import { FULL_STALL, type StallBuild } from '../sim/stall';
 import { shownStall } from './devStall';
@@ -100,14 +100,17 @@ export class Diorama {
       a.face = ss[i].face;
       this.served.push(a);
     });
-    // A group waiting on the mat, and one more joining.
+    // A group waiting on the mat, and one more joining, on the stools once the stall has them.
     LINE.forEach((group, gi) => {
       const spot = QUEUE_SPOTS[gi];
-      const offs = clusterOffsets(group.length);
+      const offs = build.perks.stools ? stoolOffsets(group.length, gi) : clusterOffsets(group.length);
       group.forEach(([animal, outfit], i) => {
-        const a = this.world.addGuest(animal, outfit, spot.x + offs[i].x, spot.y + offs[i].y);
+        const x = spot.x + offs[i].x;
+        const y = spot.y + offs[i].y;
+        const a = this.world.addGuest(animal, outfit, x, y);
         a.rest = QUEUE_FACE;
         a.face = QUEUE_FACE;
+        if (build.perks.stools) a.seat = { x, y, face: QUEUE_FACE, h: HEIGHT.onStool };
       });
     });
 
