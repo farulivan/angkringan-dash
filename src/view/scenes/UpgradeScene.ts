@@ -49,8 +49,8 @@ export class UpgradeScene extends Phaser.Scene {
     fitScene(this);
     this.cameras.main.fadeIn(350, 18, 10, 30);
     this.input.enabled = true;
-    // The stall carries on behind the perk choice, dimmed.
-    new Diorama(this);
+    // The run's own stall carries on behind the perk choice, dimmed.
+    new Diorama(this, { build: this.run.stall() });
     music(this)?.setIntensity(0.2);
     this.add.container(0, 0).setDepth(DEPTH.overlay).add(dimmer(this, 0.4));
 

@@ -99,10 +99,16 @@ const GLASS = '#e8eef8';
 
 /**
  * A ribbed glass (gelas belimbing) as a vessel: the drink's colour below `fill` reads as the drink
- * seen through the glass. `fill` is a height in metres; 0 leaves it empty.
+ * seen through the glass. `fill` is a height in metres; 0 leaves it empty. `seg` is how many sides
+ * it has; 16 still shows all eight ribs.
  */
-function glassGeometry(drink: string, fill: number): THREE.BufferGeometry {
-  const g = G.vessel([[0, 0], [0.03, 0], [0.033, 0.01], [0.04, 0.105]], 0.004, 32);
+export function glassGeometry(drink: string, fill: number, seg = 32): THREE.BufferGeometry {
+  // Two rings on the wall either side of the fill line, so the drink ends in a sharp line instead
+  // of fading into the glass all the way up the side.
+  const outer: [number, number][] = [[0, 0], [0.03, 0], [0.033, 0.01], [0.04, 0.105]];
+  const wall = (y: number): [number, number] => [0.033 + (0.007 * (y - 0.01)) / 0.095, y];
+  if (fill > 0.012 && fill < 0.1) outer.splice(3, 0, wall(fill - 0.001), wall(fill + 0.001));
+  const g = G.vessel(outer, 0.004, seg);
   const pos = g.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const f = 1 + 0.05 * Math.cos(Math.atan2(pos.getZ(i), pos.getX(i)) * 8);
@@ -474,6 +480,21 @@ export class BulbString {
     this.update(0);
   }
 
+  /** How many bulbs hang along the wire. */
+  get length(): number {
+    return this.anchors.length;
+  }
+
+  /** Where bulb `i` hangs, in world metres. */
+  bulbAt(i: number, out = new THREE.Vector3()): THREE.Vector3 {
+    return out.copy(this.anchors[i]).setY(this.anchors[i].y - 0.07);
+  }
+
+  /** Light only the first `n` bulbs along the wire; the others aren't drawn. */
+  light(n: number) {
+    this.bulbs.count = THREE.MathUtils.clamp(Math.floor(n), 0, this.anchors.length);
+  }
+
   update(now: number) {
     const t = now / 1000;
     for (let i = 0; i < this.anchors.length; i++) {
@@ -596,6 +617,9 @@ export function buildBecak(): THREE.Group {
   return k.build();
 }
 
+/** How far the line's mat stands off the street, in metres. */
+export const MAT_TOP = 0.026;
+
 /**
  * The queue: a woven pandan mat (tikar) on the street, roped off along one side. Runs along X.
  * The rope hangs `z` from the mat's middle, between bamboo posts at `posts` along X.
@@ -606,7 +630,7 @@ export function buildQueueRunner(length: number, width: number, z: number, posts
   tex.repeat.set(length, width);
   const mat = new THREE.Mesh(new THREE.PlaneGeometry(length - 0.08, width - 0.08), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
   mat.rotation.x = -Math.PI / 2;
-  mat.position.set(length / 2, 0.026, 0);
+  mat.position.set(length / 2, MAT_TOP, 0);
   mat.receiveShadow = true;
   group.add(mat);
   const k = new Kit();

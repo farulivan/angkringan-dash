@@ -22,7 +22,7 @@ import {
   type HitTarget,
   type PickState,
 } from '../src/view3d/plan';
-import { EXIT, QUEUE_SPOTS, ROOM, STALL_AT, TABLE_DEFS, WASH_AT, arrival, lineExit, seats, tableExit, turnBack } from '../src/sim/layout';
+import { ACROSS, EXIT, HELPER_TURN, PERK_SPOTS, QUEUE_SPOTS, ROOM, SPEAKER_OFF, STALL_AT, STOVE_OFF, TABLE_DEFS, TIP_BOX, WASH_AT, arrival, lineExit, seats, tableExit, tabletop, turnBack, type Vec } from '../src/sim/layout';
 import { H, W, safe, setScreen, textScale, visible, type Screen } from '../src/view/size';
 
 /**
@@ -165,6 +165,36 @@ describe('iso layout', () => {
     }
   });
 
+  it('keeps the perks that stand on their own on screen and out from under the HUD cards, on every screen', () => {
+    const around = (c: Vec, hx: number, hy: number, h0: number, h1: number) => ({ target: null, x0: c.x - hx, x1: c.x + hx, y0: c.y - hy, y1: c.y + hy, h0, h1 });
+    const speaker = { x: PERK_SPOTS.radio.x + SPEAKER_OFF * ACROSS.x, y: PERK_SPOTS.radio.y + SPEAKER_OFF * ACROSS.y };
+    const stove = { x: PERK_SPOTS.helper.x + STOVE_OFF * Math.sin(HELPER_TURN), y: PERK_SPOTS.helper.y + STOVE_OFF * Math.cos(HELPER_TURN) };
+    const perks = {
+      // From the foot of its crate up to the top of the clay rooster on its lid.
+      'the tip box': around(TIP_BOX, 26, 13, 0, 83),
+      // The cabinet turned to face the camera, up to the top of the radio (its aerial is thin).
+      'the radio corner': around(PERK_SPOTS.radio, 38, 38, 0, 85),
+      "the radio's speaker": around(speaker, 25, 25, 0, 76),
+      // On the street, feet to the tips of the horns.
+      'the busker': around(PERK_SPOTS.busker, 30, 30, STREET_Z, STREET_Z + 135),
+      // The basket on its crate, up to the cat's ears with its head raised.
+      "the cat's bed": around(PERK_SPOTS.cat, 30, 30, 0, 78),
+      // The helper up to the tips of the ears, and the clay stove on its crate.
+      'the helper': around(PERK_SPOTS.helper, 24, 24, 0, 150),
+      "the helper's stove": around(stove, 22, 22, 0, 62),
+    };
+    for (const [name, s] of Object.entries(SCREENS)) {
+      on(s, () => {
+        const e = safe();
+        for (const [perk, part] of Object.entries(perks)) {
+          const r = screenRect(gameCamera(), part);
+          expect(r.x0 >= e.left && r.x1 <= e.right && r.y0 >= e.top && r.y1 <= e.bottom, `${perk} on ${name}`).toBe(true);
+          for (const rect of hudLayout().rects) expect(overlaps(r, rect), `${perk} under the HUD on ${name}`).toBe(false);
+        }
+      });
+    }
+  });
+
   it('keeps everything clickable out from under the HUD cards, as the zoomed camera draws it', () => {
     const { parts } = colliders(fullHouse());
     for (const [name, s] of Object.entries(SCREENS)) {
@@ -292,6 +322,22 @@ describe('iso layout', () => {
         const keys = [...TABLE_DEFS.map((d) => `t${d.id}`), ...state.queue.map((g) => `q${g.groupId}`), 'kitchen', 'tub'];
         for (const k of keys) expect(area.get(k) ?? 0, `${k} on ${name}`).toBeGreaterThanOrEqual(min * min);
       });
+    }
+  });
+
+  it('keeps what stands on a table on its top, apart, and off the half the guests sit at', () => {
+    for (const size of new Set(TABLE_DEFS.map((t) => t.size))) {
+      const spots = Object.entries(tabletop(size));
+      for (const [name, s] of spots) {
+        expect(Math.abs(s.x) + s.r, `${name} on a ${size} cm table`).toBeLessThanOrEqual(size / 2 - 1);
+        expect(Math.abs(s.y) + s.r, `${name} on a ${size} cm table`).toBeLessThanOrEqual(size / 2 - 1);
+      }
+      for (const [i, [a, p]] of spots.entries()) {
+        for (const [b, q] of spots.slice(i + 1)) expect(Math.hypot(p.x - q.x, p.y - q.y), `${a} and ${b} on a ${size} cm table`).toBeGreaterThanOrEqual(p.r + q.r + 1);
+      }
+      // The perks' things face the camera, past the middle toward the front corner.
+      const { tea, peanuts } = tabletop(size);
+      for (const s of [tea, peanuts]) expect(s.x + s.y).toBeGreaterThan(0);
     }
   });
 

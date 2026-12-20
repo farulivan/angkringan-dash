@@ -103,7 +103,6 @@ export const en = {
   },
 
   world: {
-    closed: 'Closed',
     seatHere: (n: number) => `Seat here · ${n} ${plural(n, 'seat', 'seats')}`,
   },
 
@@ -233,6 +232,7 @@ export const en = {
     tooManyTasks: 'Too many tasks!',
     prompt: (mult: string) => `Prompt! x${mult}`,
     streakLost: (n: number) => `Streak lost (${n})`,
+    tipped: (n: number) => `+${n} tip`,
     includes: (tip: number, streak: number) => `incl. ${[tip > 0 ? `${tip} tip` : '', streak > 0 ? `${streak} streak` : ''].filter(Boolean).join(' + ')}`,
     tableBusy: 'Table is busy',
     clearFirst: 'Clear the table first',
@@ -346,7 +346,7 @@ export const en = {
     burner: { name: 'Extra Grill', desc: 'Panda cooks one more dish at a time.' },
     fan: { name: 'Electric Fan', desc: 'A little fan keeps the charcoal roaring, so dishes cook 25% faster.' },
     radio: { name: 'Old Radio', desc: 'Old songs on the radio keep every guest patient 15% longer.' },
-    tipjar: { name: 'Tip Jar', desc: 'Tips are worth 30% more.' },
+    tipjar: { name: 'Tip Box', desc: 'Tips are worth 30% more.' },
     tea: { name: 'Teh Nasgitel', desc: 'Hot, sweet and strong. Grumpy guests bother the tables around them half as much.' },
     busker: { name: 'Street Musician', desc: 'Sunny guests spread twice the cheer.' },
     stools: { name: 'Queue Stools', desc: 'Guests waiting in line lose patience 40% slower.' },

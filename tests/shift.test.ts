@@ -3,7 +3,8 @@ import { BASE_STATS, BASE_TABLES, CLASSIC_NIGHTS, EVENTS_FROM, NIGHTS, TABLE_ORD
 import { ShiftSim, FIXED_DT, type ShiftConfig, type ShiftResult } from '../src/sim/shift';
 import { Bot, pickPerk, type PerkPolicy } from '../src/sim/bot';
 import { Run, type RunMode, type RunSave } from '../src/sim/run';
-import { route, nodeAt, tableSpot, KITCHEN_SPOT } from '../src/sim/layout';
+import { route, nodeAt, tableSpot, KITCHEN_SPOT, TABLE_DEFS } from '../src/sim/layout';
+import { BARE_STALL, FULL_STALL } from '../src/sim/stall';
 
 /** A night's shift as a new run would set it up: no perks, no event, the two first tables. Defaults to night 1. */
 function config(overrides: Partial<ShiftConfig> = {}, n: NightDef = NIGHTS[1]): ShiftConfig {
@@ -330,6 +331,24 @@ describe('stars and runs', () => {
     const before = run.shiftConfig().moods.sunny;
     run.takePerk(UPGRADES.find((u) => u.id === 'lights')!);
     expect(run.shiftConfig().moods.sunny).toBeCloseTo(before + 0.1);
+  });
+
+  it("describes the stall it has built: tables, perks, and decor from the night's stars", () => {
+    const run = new Run({ seed: 21 });
+    expect(run.stall()).toEqual(BARE_STALL);
+    expect(BARE_STALL.tables).toEqual(BASE_TABLES);
+    for (const id of ['table', 'lights', 'table', 'tea']) run.takePerk(UPGRADES.find((u) => u.id === id)!);
+    run.record({ coins: 300, goal: 55, passed: true, stars: 3, served: 9, lost: 0, cheered: 0, guests: 14, bestStreak: 4, earned: { food: 250, tips: 50, streak: 0, cheer: 0 } });
+    const built = run.stall();
+    expect(built.tables).toEqual(run.tables());
+    expect(built.perks.lights).toBe(1);
+    expect(built.perks.tea).toBe(1);
+    expect(built.perks.radio).toBe(0);
+    // Three stars on the first night earn the first piece of decor.
+    expect(built.decor).toEqual(['snakePlant']);
+    expect(FULL_STALL.tables).toHaveLength(TABLE_DEFS.length);
+    for (const u of UPGRADES) expect(FULL_STALL.perks[u.id], u.id).toBe(u.max);
+    expect(FULL_STALL.decor).toEqual(STAR_DECOR.map((d) => d.id));
   });
 
   it('loads a version 2 save with the tables its night had', () => {

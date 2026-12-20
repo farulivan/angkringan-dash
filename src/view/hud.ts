@@ -44,6 +44,8 @@ export class Hud {
   private shownGuests = -1;
   private shownNext = -1;
   private shown = 0;
+  /** Coins counted by the sim that haven't landed on the plate yet (`hold`). */
+  private held = 0;
   private thresholds: [number, number, number];
   private max: number;
   private left: Phaser.GameObjects.Container;
@@ -141,8 +143,20 @@ export class Hud {
     this.scene.tweens.add({ targets: this.right, alpha: out ? 0 : 1, duration: 200 });
   }
 
+  /**
+   * Keep `n` coins the sim has already counted off the plate until they land: tips wait in the tip
+   * box until the guest who leaves last drops them in.
+   */
+  hold(n: number) {
+    this.held += n;
+  }
+
+  release(n: number) {
+    this.held = Math.max(0, this.held - n);
+  }
+
   update(sim: ShiftSim, dt: number) {
-    const target = sim.coins;
+    const target = sim.coins - this.held;
     this.shown += (target - this.shown) * Math.min(1, dt * 8);
     if (Math.abs(target - this.shown) < 0.5) this.shown = target;
     this.coinsText.setText(num(Math.round(this.shown)));

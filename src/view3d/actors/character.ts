@@ -88,6 +88,12 @@ export interface HeadSpec {
   wool?: string;
   /** A little tuft of feathers or hair on top. */
   tuft?: string;
+  /** One soft lock of hair swept down over the brow (goats). */
+  forelock?: string;
+  /** Two small horns curving up, out and back from the brow (goats). */
+  horns?: string;
+  /** A little pointed beard under the chin (goats). */
+  beard?: string;
   /** A coloured face mask over the front of the head (penguins). */
   mask?: string;
   /** Dark patches around the eyes (pandas). */
@@ -194,7 +200,9 @@ export const SPECIES: Record<string, HeadSpec> = {
     ears: { type: 'floppy', color: '#e4d6c6', size: 0.75 },
     muzzle: { color: '#fffaf3', size: [0.12, 0.09, 0.1], el: -0.32 },
     nose: '#c9a184',
-    tuft: '#e4d6c6',
+    forelock: '#e4d6c6',
+    horns: '#cbb092',
+    beard: '#e4d6c6',
   },
   gorilla: {
     fur: '#7a7090',
@@ -291,6 +299,21 @@ function catchLight(u: number, v: number, r: number): THREE.BufferGeometry {
   return g;
 }
 
+/**
+ * Eyes in the cast's style for a prop with a face, such as the tip box's clay rooster: on each side
+ * of a round head of radius `r` centred at `c`, a dome `s` times a character's with its two
+ * catch-lights.
+ */
+export function propEyes(kit: Kit, c: THREE.Vector3, r: number, s: number, az = 0.42, el = 0.1) {
+  const head = new Surface(r, 1, 1, 1, c);
+  for (const side of [-1, 1]) {
+    const on = (g: THREE.BufferGeometry) => head.on(xform(g, { s }), side * az, el, -EYE.d * s * 0.3);
+    kit.addPainted('eye', on(eyeDome()));
+    kit.add('glow', on(catchLight(-0.36, 0.4, 0.023)), '#ffffff', undefined, 0.92);
+    kit.add('glow', on(catchLight(0.38, -0.44, 0.0095)), '#ffffff', undefined, 0.92);
+  }
+}
+
 /** A point on a muzzle-shaped ellipsoid in its own space, with a geometry turned to sit flat on it. */
 function onEllipsoid(g: THREE.BufferGeometry, a: number, b: number, c: number, u: number, v: number, lift = 0.0015) {
   const x = u * a;
@@ -344,7 +367,35 @@ const MASK_BULGE = 0.014;
 
 const MOUTH = '#7a5566';
 
-function buildHead(kit: Kit, spec: HeadSpec, R: number) {
+/** A tube along `pts` that narrows from radius `r0` at the start to `r1` at the end, open at both. */
+export function taperedTube(pts: THREE.Vector3[], r0: number, r1: number, seg = 14, radial = 10): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const g = new THREE.TubeGeometry(curve, seg, 1, radial, false);
+  const pos = g.attributes.position;
+  const v = new THREE.Vector3();
+  for (let i = 0; i <= seg; i++) {
+    const c = curve.getPointAt(i / seg);
+    const r = r0 + (r1 - r0) * (i / seg);
+    for (let j = 0; j <= radial; j++) {
+      const k = i * (radial + 1) + j;
+      v.fromBufferAttribute(pos, k).sub(c).multiplyScalar(r).add(c);
+      pos.setXYZ(k, v.x, v.y, v.z);
+    }
+  }
+  return g;
+}
+
+/**
+ * Kits for a figure's eyes, kept apart from its head so the figure can close them: open, asleep
+ * (lids curved down) and happy (curved up).
+ */
+export interface PetEyes {
+  open: Kit;
+  asleep: Kit;
+  happy: Kit;
+}
+
+function buildHead(kit: Kit, spec: HeadSpec, R: number, eyes?: PetEyes) {
   const [sx, sy, sz] = spec.shape ?? [1, 0.9, 0.94];
   const head = new Surface(R, sx, sy, sz);
   const skull = xform(G.ball(R, 56, 40), { sx, sy, sz });
@@ -412,9 +463,16 @@ function buildHead(kit: Kit, spec: HeadSpec, R: number) {
       kit.add('fur', face.on(xform(G.ball(0.1, 20, 14), { sx: 0.82, sz: 0.26 }), az * 1.08, eyeEl - 0.03, -0.004, s * 0.55), spec.eyePatch);
       lift = 0.008;
     }
-    kit.addPainted('eye', face.on(eyeDome(), az, eyeEl, lift));
-    kit.add('glow', face.on(catchLight(-0.36, 0.4, 0.023), az, eyeEl, lift), '#ffffff', undefined, 0.92);
-    kit.add('glow', face.on(catchLight(0.38, -0.44, 0.0095), az, eyeEl, lift), '#ffffff', undefined, 0.92);
+    const open = eyes?.open ?? kit;
+    open.addPainted('eye', face.on(eyeDome(), az, eyeEl, lift));
+    open.add('glow', face.on(catchLight(-0.36, 0.4, 0.023), az, eyeEl, lift), '#ffffff', undefined, 0.92);
+    open.add('glow', face.on(catchLight(0.38, -0.44, 0.0095), az, eyeEl, lift), '#ffffff', undefined, 0.92);
+    if (eyes) {
+      // Shut, each eye is a thick arc across where it was, its middle on the eye's.
+      const r = EYE.w * 0.85;
+      eyes.asleep.add('satin', face.on(xform(G.torus(r, 0.014, Math.PI, 6, 18), { rz: Math.PI, y: r * 0.5 }), az, eyeEl, 0.004), IRIS_TOP);
+      eyes.happy.add('satin', face.on(xform(G.torus(r, 0.014, Math.PI, 6, 18), { y: -r * 0.5 }), az, eyeEl, 0.004), IRIS_TOP);
+    }
     if (spec.cheeks !== null) {
       kit.add('fur', face.on(xform(G.ball(0.06, 16, 10), { sy: 0.62, sz: 0.2 }), s * 0.66, -0.2, -0.002 + faceLift), spec.cheeks ?? '#f7a9ba');
     }
@@ -468,11 +526,41 @@ function buildHead(kit: Kit, spec: HeadSpec, R: number) {
       kit.add('fur', xform(G.capsule(0.025, 0.08, 8), { rz }), spec.tuft, { x, y: R * (spec.shape?.[1] ?? 0.9) + 0.03, z: 0.02 });
     }
   }
+  if (spec.forelock) {
+    // Two soft lumps lying flat on the brow, the lock falling toward one eye.
+    for (const [az, el, r] of [[0.03, 0.76, 0.055], [-0.1, 0.64, 0.04]] as const) {
+      kit.add('fur', head.on(xform(G.ball(r, 16, 12), { sx: 1.3, sz: 0.45 }), az, el, -r * 0.15, -0.6), spec.forelock);
+    }
+  }
+  if (spec.horns) {
+    // Short and blunt, from the top of the brow up, out and back, clear of the ears.
+    for (const s of [-1, 1]) {
+      const base = head.point(s * 0.42, 0.72).addScaledVector(head.normal(s * 0.42, 0.72), -0.012);
+      const path = [base, base.clone().add(new THREE.Vector3(s * 0.014, 0.05, -0.008)), base.clone().add(new THREE.Vector3(s * 0.045, 0.085, -0.05)), base.clone().add(new THREE.Vector3(s * 0.08, 0.088, -0.1))];
+      kit.add('satin', taperedTube(path, 0.03, 0.013), spec.horns);
+      kit.add('satin', G.ball(0.013, 10, 8), spec.horns, { x: path[3].x, y: path[3].y, z: path[3].z });
+    }
+  }
+  if (spec.beard) {
+    // Below the muzzle, pointing down and a little forward, so it shows under the chin from above.
+    kit.add('fur', xform(G.ball(1, 14, 10), { sx: 0.036, sy: 0.06, sz: 0.028, rx: -0.35 }), spec.beard, { y: -R * 0.6, z: R * 0.78 });
+  }
   if (spec.beak) {
     const beak = xform(G.ball(1, 20, 14), { sx: 0.075, sy: 0.05, sz: 0.11 });
     kit.add('satin', face.on(beak, 0, -0.1, 0.02 + faceLift), spec.beak);
   }
   return head;
+}
+
+/** The surface of a head built by `petHead`, to stick more parts on. */
+export type HeadSurface = Pick<Surface, 'on' | 'point' | 'normal'>;
+
+/**
+ * A head in the cast's style for a figure that isn't a character, such as the stall cat: built
+ * into `kit` at a character's size, centred on the origin and facing +Z, with its eyes in `eyes`.
+ */
+export function petHead(kit: Kit, spec: HeadSpec, eyes: PetEyes): HeadSurface {
+  return buildHead(kit, spec, BODY.headR, eyes);
 }
 
 // ---------------------------------------------------------------------------
@@ -548,6 +636,11 @@ export interface CharacterSpec {
   species: string;
   outfit: OutfitSpec;
   hat?: 'chef' | 'headband' | 'blangkon';
+  /**
+   * Bare feet in sandals instead of shoes: flip-flops with a sage sole, or the bouncy pair with a
+   * thick butter sole.
+   */
+  feet?: 'sandals' | 'bouncy';
 }
 
 export class Character {
@@ -571,11 +664,18 @@ export class Character {
   eating = false;
   /** Waving the tool in the right hand (see `grip`), the way a satay seller fans the charcoal. */
   fanning = false;
+  /** How hard the fan goes: 1 over a busy grill, less to keep the coals alive between dishes. */
+  fanRate = 1;
+  /** Playing a guitar hung across the body, its neck out to the character's left (+X). */
+  strumming = false;
   /** How fast the legs go round: 1 for a stroll, more for someone hurrying between tables. */
   cadence = 1;
+  /** How high each step lifts the body: the bouncy sandals put a spring in it. */
+  private readonly hop: number;
   /** Seconds offset so a crowd doesn't breathe in sync. */
   private readonly phase = Math.random() * 10;
   private walkT = 0;
+  private fanT = 0;
   private held: THREE.Object3D[] = [];
   private tool?: THREE.Object3D;
 
@@ -585,12 +685,23 @@ export class Character {
     const head = SPECIES[spec.species] ?? SPECIES.bear;
     const o = spec.outfit;
     const furHand = head.fur;
+    this.hop = spec.feet === 'bouncy' ? 0.075 : 0.045;
 
     // Legs and shoes, pivoting at the hip.
     for (const [leg, s] of [[this.legL, -1], [this.legR, 1]] as const) {
       const k = new Kit();
       k.add('fabric', G.capsule(0.072, 0.1, 12), o.legs ?? PAL.charcoal, { y: -0.11 });
-      k.add('satin', G.ball(1, 16, 12), o.shoes ?? PAL.ink, { sx: 0.085, sy: 0.06, sz: 0.12, y: -0.2, z: 0.03 });
+      if (spec.feet) {
+        // A foot in the fur's colour on a flat sole, a Y strap between the toes.
+        const thick = spec.feet === 'bouncy' ? 0.04 : 0.022;
+        const sole = spec.feet === 'bouncy' ? PAL.butter : PAL.sage;
+        const strap = spec.feet === 'bouncy' ? PAL.coral : PAL.periwinkle;
+        k.add('satin', G.box(0.15, thick, 0.22, thick / 2), sole, { y: -0.245 + thick / 2, z: 0.035 });
+        k.add('fur', G.ball(1, 16, 12), furHand, { sx: 0.07, sy: 0.045, sz: 0.1, y: -0.215 + thick, z: 0.035 });
+        for (const sx of [-1, 1]) k.add('satin', G.between(new THREE.Vector3(0, -0.2 + thick, 0.1), new THREE.Vector3(sx * 0.065, -0.235 + thick, 0.0), 0.009, 6), strap);
+      } else {
+        k.add('satin', G.ball(1, 16, 12), o.shoes ?? PAL.ink, { sx: 0.085, sy: 0.06, sz: 0.12, y: -0.2, z: 0.03 });
+      }
       parts.push([k, leg, null]);
       leg.position.set(s * 0.1, BODY.hipY, 0);
     }
@@ -830,7 +941,7 @@ export class Character {
     if (walking) this.walkT += dt * 9.5 * this.cadence;
     const w = this.walkT;
 
-    this.body.position.y = sitting ? 0.06 : walking ? Math.abs(Math.sin(w)) * 0.045 : 0;
+    this.body.position.y = sitting ? 0.06 : walking ? Math.abs(Math.sin(w)) * this.hop : 0;
     this.body.rotation.z = walking ? Math.sin(w) * 0.07 : 0;
     this.body.scale.y = 1 + Math.sin(t * 2.4) * (walking ? 0 : 0.018);
     this.head.rotation.z = walking ? -Math.sin(w) * 0.05 : Math.sin(t * 1.3) * 0.03;
@@ -857,10 +968,21 @@ export class Character {
       // The right arm held out low over the coals and a little inward, the fan flapping about its
       // handle like a wrist would turn it; the left hand rests on the counter's edge. The arm
       // stays below the chin, or the big head would swallow the fan.
-      const flap = Math.sin(t * 15);
+      this.fanT += dt * 15 * this.fanRate;
+      const flap = Math.sin(this.fanT);
       this.armR.rotation.set(-1.9 + flap * 0.04, 0, -0.35);
       this.armL.rotation.set(-1.75, 0, 0.15);
       if (this.tool) this.tool.rotation.y = flap * 0.5;
+    }
+    if (this.strumming) {
+      // The arm on +X holds the neck out to the side; the other brushes the strings over the
+      // body in a lilt, and the player sways and nods along.
+      const brush = Math.sin(t * 9) * (0.7 + 0.3 * Math.sin(t * 1.3));
+      this.armR.rotation.set(-1.3, 0, -0.05);
+      this.armL.rotation.set(-1.0 + brush * 0.12, 0, 0.55 + brush * 0.06);
+      this.body.rotation.z = Math.sin(t * 2.1) * 0.05;
+      this.head.rotation.z = Math.sin(t * 2.1 + 0.6) * 0.08;
+      this.head.rotation.x = Math.max(0, Math.sin(t * 4.2)) * 0.06;
     }
     this.placeHeld();
     this.shadow.visible = !sitting;

@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import * as THREE from 'three';
 import { ShiftSim, FIXED_DT, type Group, type GroupState, type Member, type SimEvent, type Target } from '../../sim/shift';
 import type { Run } from '../../sim/run';
-import { DISHES, TRAITS, TUNING, nightDef, type DishId, type Mood, type Trait } from '../../sim/content';
+import { DISHES, TRAITS, TUNING, UPGRADES, nightDef, type DishId, type Mood, type PerkId, type Trait } from '../../sim/content';
 import {
   KITCHEN_SPOT,
   LINE_MOUTH,
@@ -17,13 +17,24 @@ import {
   lineEntry,
   lineExit,
   seats,
+  stoolFor,
+  stoolLeave,
+  stoolOffsets,
+  stoolSpot,
+  stoolUnder,
+  stoolUp,
+  stoolWay,
   tableExit,
   tableSpot,
+  tabletop,
+  tipExit,
   turnBack,
+  type Seat,
   type Vec,
 } from '../../sim/layout';
-import { HEIGHT, World3D, groundAt, type Actor, type TableHandle } from '../../view3d/world';
-import { rayPick, snapPick } from '../../view3d/picking';
+import type { StallBuild } from '../../sim/stall';
+import { HEIGHT, POP_S, World3D, groundAt, type Actor, type RevealBeat, type TableHandle } from '../../view3d/world';
+import { rayPick, snapPick, type Rect } from '../../view3d/picking';
 import { GROUP_UI, MARK, colliders, hitKey, hudLayout, inHud, markScale, pickRules, type HitTarget, type PickState } from '../../view3d/plan';
 import { addFireworks, addRain } from '../weather';
 import { DEPTH, H, W, label, PAL, SHAPE, TXT, FX, title, FLOAT } from '../theme';
@@ -41,8 +52,9 @@ import { howToTab, settingsTab } from '../menuTabs';
 import { MENU, MenuSheet, type MenuTab } from '../menu';
 import { settings } from '../settings';
 import { clearRun, markSeen, recordRun, saveRun } from '../save';
+import { shownReveal, shownStall } from '../devStall';
 import { headTexture } from '../../view3d/portraits';
-import { bindLang, num, t, t as tr } from '../i18n';
+import { num, t, t as tr } from '../i18n';
 
 interface GroupView {
   id: number;
@@ -67,6 +79,8 @@ interface GroupView {
   uiAt: Vec;
   uiShown: boolean;
   fidget: number;
+  /** Seconds until someone at the table reaches for the peanuts or the tea. */
+  habit: number;
   /** Last values drawn, so hearts and the prompt ring only redraw when they change. */
   drawnPatience: number;
   drawnRing: number;
@@ -81,7 +95,6 @@ interface TableView {
   mealFor: number | null;
   /** Leftovers, from the moment the guests finish until the table is cleared. */
   mess: THREE.Object3D | null;
-  note: Phaser.GameObjects.Text | null;
   check: Phaser.GameObjects.Image;
 }
 
@@ -121,6 +134,9 @@ const WALK = { arrive: 170, shuffle: 150, leave: 150, storm: 240 };
 const QUEUE_FACE = Math.PI / 2 - 0.35;
 /** Carried guests look at the camera. */
 const CARRIED_FACE = Math.PI / 4;
+/** How often a puff of smoke leaves the helper's stove, in ms: idle, and with a dish on it. */
+const ANGLO_IDLE = 950;
+const ANGLO_BUSY = 240;
 /** Floor colours for the rings round tables and guests. */
 const MINT = FX.floorMint;
 const HONEY = FX.floorHoney;
@@ -131,6 +147,13 @@ export class ShiftScene extends Phaser.Scene {
   private run!: Run;
   private sim!: ShiftSim;
   private world!: World3D;
+  /** The stall tonight's world was built from: which perks have something to use. */
+  private build!: StallBuild;
+  /** The perk kept before tonight, shown off once the night opens; only on its first try. */
+  private reveal?: PerkId;
+  /** That perk until its things have popped in; what they give off waits until then. */
+  private unseen?: PerkId;
+  private waiting: Phaser.GameObjects.Particles.ParticleEmitter[] = [];
   private acc = 0;
   private started = false;
   private paused = false;
@@ -154,6 +177,10 @@ export class ShiftScene extends Phaser.Scene {
   private fx!: Fx;
   private reviews!: Reviews;
   private washBubbles!: Phaser.GameObjects.Particles.ParticleEmitter;
+  /** Dust kicked up by Rabbit's sandals, once the stall has bought them. */
+  private dust?: Phaser.GameObjects.Particles.ParticleEmitter;
+  /** Smoke off the helper's clay stove, thicker while a dish cooks there. */
+  private angloSmoke?: Phaser.GameObjects.Particles.ParticleEmitter;
   private overlay?: Phaser.GameObjects.Container;
   private arrow!: Phaser.GameObjects.Container;
   private arrowLabel!: Bubble;
@@ -174,6 +201,10 @@ export class ShiftScene extends Phaser.Scene {
   private offBlur?: () => void;
   /** What the night report needs: coins over time, storm-offs, dishes sold. */
   private log: NightLog = newNightLog();
+  /** With the Tip Box, each paying group's tip and streak bonus, held until they drop it in. */
+  private tips = new Map<number, { tip: number; streak: number }>();
+  /** Coins dropped in the tip box tonight, for how full it looks. */
+  private tipsIn = 0;
   private readonly tmp = new THREE.Vector3();
 
   constructor() {
@@ -205,13 +236,23 @@ export class ShiftScene extends Phaser.Scene {
     this.idleFor = 0;
     this.seenTraits = new Set();
     this.log = newNightLog();
+    this.tips = new Map();
+    this.tipsIn = 0;
     this.ticketCount = -1;
   }
 
   create() {
     this.run.ensureModifier();
     saveRun(this.run);
-    this.sim = new ShiftSim(this.run.shiftConfig());
+    const cfg = this.run.shiftConfig();
+    const build = shownStall(this.run.stall());
+    this.build = build;
+    this.reveal = shownReveal(this.run.results[this.run.night] ? undefined : (this.run.perks.at(-1) as PerkId | undefined));
+    this.unseen = this.reveal;
+    this.waiting = [];
+    // A dev view of another stall seats guests at its tables.
+    cfg.tables = build.tables;
+    this.sim = new ShiftSim(cfg);
     fitScene(this);
     this.cameras.main.fadeIn(350, 18, 10, 30);
     this.input.enabled = true;
@@ -222,10 +263,11 @@ export class ShiftScene extends Phaser.Scene {
     const mod = this.run.modifier;
     this.world = new World3D(this.game, {
       name: t().brand.stall,
-      open: this.sim.cfg.tables,
+      build,
       rain: !!mod.rain,
       moon: mod.id === 'moon',
       flicker: mod.id === 'dampCharcoal',
+      reveal: this.reveal,
     });
     this.world.onFrame = (dt) => this.updateFlights(dt);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.world.dispose());
@@ -310,19 +352,11 @@ export class ShiftScene extends Phaser.Scene {
     for (const def of TABLE_DEFS) {
       const handle = this.world.tables[def.id];
       const open = handle.open;
-      let note: Phaser.GameObjects.Text | null = null;
-      // The tutorial leaves closed tables unlabelled: the benches stacked on top say enough.
-      if (!open && !this.run.isTutorial) {
-        note = label(this, 0, 0, '', 20, { color: FLOAT.paper, weight: '600', stroke: TXT.ink, strokeW: 5 }).setDepth(DEPTH.groupUi - 10).setAlpha(0.92);
-        this.pin(note, () => this.sp(def.x, def.y, 122), true);
-        const n = note;
-        bindLang(n, () => n.setText(t().world.closed));
-      }
       const check = this.add.image(0, 0, 'ui_check').setDepth(DEPTH.groupUi - 5).setVisible(false).setTint(PAL.mintDeep);
       fitImage(check, 46);
       check.setData('base', check.scale);
       this.pin(check, () => this.sp(def.x - 10, def.y - 10, 120));
-      this.tableViews.push({ id: def.id, open, handle, meal: null, mealFor: null, mess: null, note, check });
+      this.tableViews.push({ id: def.id, open, handle, meal: null, mealFor: null, mess: null, check });
     }
   }
 
@@ -352,7 +386,23 @@ export class ShiftScene extends Phaser.Scene {
         .setDepth(DEPTH.groupUi - 20);
       this.pin(steam, () => this.world.iso.projectWorld(from));
     }
-    for (const p of this.world.smokeFrom) {
+    // Curls of steam off the teapots on the tables, one rising as the last fades.
+    for (const p of this.world.teaSteam) {
+      const steam = this.add
+        .particles(0, 0, 'curl', {
+          x: { min: -2, max: 2 },
+          speedY: { min: -22, max: -16 },
+          speedX: { min: -3, max: 4 },
+          lifespan: 1900,
+          scale: { start: 0.5, end: 0.74 },
+          alpha: { values: [0, 0.95, 0.8, 0] },
+          rotate: { min: -10, max: 10 },
+          frequency: 760,
+        })
+        .setDepth(DEPTH.groupUi - 20);
+      this.pin(this.hold('tea', steam), () => this.world.iso.projectWorld(p));
+    }
+    this.world.smokeFrom.forEach((p, i) => {
       const smoke = this.add
         .particles(0, 0, 'puff', {
           x: { min: -10, max: 10 },
@@ -365,7 +415,102 @@ export class ShiftScene extends Phaser.Scene {
           frequency: 200,
         })
         .setDepth(DEPTH.groupUi - 20);
-      this.pin(smoke, () => this.world.iso.projectWorld(p));
+      // The second is the burner's satay grill.
+      this.pin(i ? this.hold('burner', smoke) : smoke, () => this.world.iso.projectWorld(p));
+    });
+    // Notes drift up off the radio corner and the busker, swaying as they go.
+    const notes = (id: PerkId, p: THREE.Vector3, every: number) => {
+      const e = this.add
+        .particles(0, 0, 'note', {
+          x: { min: -10, max: 10 },
+          speedY: { min: -30, max: -20 },
+          speedX: { min: -12, max: 12 },
+          lifespan: 2600,
+          scale: { start: 0.7, end: 0.95 },
+          alpha: { values: [0, 1, 1, 0] },
+          rotate: { min: -20, max: 20 },
+          tint: FX.notes,
+          frequency: every,
+        })
+        .setDepth(DEPTH.groupUi - 20);
+      this.pin(this.hold(id, e), () => this.world.iso.projectWorld(p));
+    };
+    for (const p of this.world.radioNotes) notes('radio', p, 1100);
+    if (this.world.buskerNotes) notes('busker', this.world.buskerNotes, 900);
+    // A wisp off the helper's stove while the coals are kept alive, more while a dish cooks. The
+    // stove stands on pale tiles, where a soft puff would vanish, so its smoke curls like steam,
+    // off the near side of the grill and drifting away from the helper's face.
+    const anglo = this.world.angloSmoke;
+    this.angloSmoke = undefined;
+    if (anglo) {
+      this.angloSmoke = this.add
+        .particles(0, 0, 'curl', {
+          x: { min: -22, max: -4 },
+          speedY: { min: -30, max: -20 },
+          speedX: { min: -11, max: 0 },
+          lifespan: 1600,
+          scale: { start: 0.6, end: 0.95 },
+          alpha: { values: [0, 0.95, 0.75, 0] },
+          rotate: { min: -14, max: 14 },
+          tint: FX.stoveSmoke,
+          frequency: ANGLO_IDLE,
+        })
+        .setDepth(DEPTH.groupUi - 20);
+      this.pin(this.hold('burner', this.angloSmoke), () => this.world.iso.projectWorld(anglo));
+    }
+    // Sandals kick up a little dust as Rabbit hurries about; the bouncy pair, more of it.
+    const sandals = this.build.perks.sandals;
+    this.dust = undefined;
+    if (sandals) {
+      this.dust = this.add
+        .particles(0, 0, 'puff', {
+          x: { min: -10, max: 10 },
+          speedY: { min: -24, max: -8 },
+          speedX: { min: -26, max: 26 },
+          lifespan: 480,
+          scale: { start: 0.14, end: sandals > 1 ? 0.4 : 0.3 },
+          alpha: { start: 0.6, end: 0 },
+          tint: FX.dust,
+          frequency: sandals > 1 ? 85 : 130,
+          emitting: false,
+        })
+        .setDepth(DEPTH.groupUi - 30);
+    }
+    // Now and then the lamplight catches the tip box's glass.
+    const slot = this.world.tipSlot;
+    if (slot) {
+      this.time.addEvent({
+        delay: 6400,
+        loop: true,
+        callback: () => {
+          if (!this.started || this.paused || this.ended || this.unseen === 'tipjar') return;
+          const p = this.sp(slot.x - 22, slot.y + 11, slot.h - 20);
+          this.fx.glint(p.x, p.y, 30);
+        },
+      });
+    }
+    // The stall cat breathes out a zzz now and then while it sleeps.
+    if (this.world.catHead) {
+      this.time.addEvent({
+        delay: 2600,
+        loop: true,
+        callback: () => {
+          if (this.started && !this.paused && !this.ended && this.unseen !== 'cat' && this.world.catAsleep) this.catZzz();
+        },
+      });
+    }
+    // Now and then the lamplight catches the service bell.
+    const bell = this.world.bellAt;
+    if (bell) {
+      this.time.addEvent({
+        delay: 5200,
+        loop: true,
+        callback: () => {
+          if (!this.started || this.paused || this.ended || this.unseen === 'bell') return;
+          const p = this.world.iso.projectWorld(bell);
+          this.fx.glint(p.x, p.y, 34);
+        },
+      });
     }
     this.washBubbles = this.add
       .particles(0, 0, 'puff', {
@@ -504,6 +649,7 @@ export class ShiftScene extends Phaser.Scene {
       this.hud.show();
       music(this)?.setIntensity(0.3);
       if (this.coaching) this.hints.show('welcome', () => t().hints.welcome, 6000, true);
+      this.time.delayedCall(320, () => this.showReveal());
     };
     if (first) {
       c.add(button(this, W / 2 - 230, f.bottom, t().intro.startTutorial, open, { w: 420, icon: 'ui_play' }));
@@ -759,6 +905,7 @@ export class ShiftScene extends Phaser.Scene {
         sfx(this, 'order', { rate: 0.85 });
         const p = this.overHero(150);
         this.fx.puff(p.x, p.y, 3, PAL.paper);
+        this.callOrder();
         break;
       }
       case 'dishReady':
@@ -789,13 +936,19 @@ export class ShiftScene extends Phaser.Scene {
           this.log.sales.set(payer.dish, sale);
         }
         const p = this.overTable(e.tableId);
-        const total = e.amount + e.tip + e.streakBonus;
+        // With the Tip Box, the meal is paid at the table and the tip goes in the box on the way out.
+        const boxed = this.world.tipSlot !== null && e.tip + e.streakBonus > 0;
+        if (boxed) {
+          this.tips.set(e.groupId, { tip: e.tip, streak: e.streakBonus });
+          this.hud.hold(e.tip + e.streakBonus);
+        }
+        const total = boxed ? e.amount : e.amount + e.tip + e.streakBonus;
         this.fx.flyCoins(p.x, p.y + 40, Math.min(9, 2 + Math.floor(total / 8)), this.hud.coinAt(), () => this.hud.bump());
         // The guests' review carries the coins; when one is already up, the coins float on their own.
         const reviewed = payer ? this.reviews.paid(p.x, p.y + 40, payer.patience, payer.dish, total, payer.size) : false;
         if (!reviewed) {
           this.fx.floatText(p.x, p.y, `+${num(total)}`, FLOAT.honey, 50);
-          if (e.tip > 0 || e.streakBonus > 0) this.fx.floatText(p.x, p.y + 48, tr().float.includes(e.tip, e.streakBonus), FLOAT.paper, 24, 120);
+          if (!boxed && (e.tip > 0 || e.streakBonus > 0)) this.fx.floatText(p.x, p.y + 48, tr().float.includes(e.tip, e.streakBonus), FLOAT.paper, 24, 120);
         }
         break;
       }
@@ -837,6 +990,12 @@ export class ShiftScene extends Phaser.Scene {
         const v = this.groupViews.get(e.groupId);
         if (v) this.fx.emote(v.uiAt.x, v.uiAt.y - 10, 'emote_sparkle', 60);
         this.hud.bump();
+        // The busker plays the guests round: a hop and a flourish of notes.
+        const busker = this.world.buskerNotes;
+        if (busker) {
+          this.world.buskerCheer();
+          this.noteFlourish(busker);
+        }
         break;
       }
       case 'dishDiscarded': {
@@ -867,6 +1026,13 @@ export class ShiftScene extends Phaser.Scene {
         sfx(this, 'pickup', { rate: 1.1 + Math.min(e.streak, 10) * 0.05, volume: 0.5 });
         if (v && e.streak >= 2) this.fx.floatText(v.uiAt.x + 90, v.uiAt.y + 10, t().float.prompt(num(this.sim.streakMult, 1)), FLOAT.honey, 24, 0, 50);
         if (e.streak === 3) this.hints.show('streak', () => t().hints.streak, 8000);
+        // The stall cat keeps the streak going, and purrs as it grows.
+        const cat = this.world.catHead;
+        if (cat) {
+          this.world.catPurr();
+          const p = this.world.iso.projectWorld(cat);
+          this.fx.emote(p.x, p.y, 'emote_hearts', 46);
+        }
         break;
       }
       case 'streakLost':
@@ -882,6 +1048,9 @@ export class ShiftScene extends Phaser.Scene {
       case 'shiftEnd':
         this.ended = true;
         this.cancelDrag();
+        // Tips still on their way to the box go in now, before the night's card.
+        for (const tip of this.tips.values()) this.tipLands(tip);
+        this.tips.clear();
         this.time.delayedCall(900, () => this.showResults());
         break;
       default:
@@ -953,6 +1122,7 @@ export class ShiftScene extends Phaser.Scene {
       uiAt: { x: -200, y: 0 },
       uiShown: false,
       fidget: 2 + Math.random() * 3,
+      habit: 1.5 + Math.random() * 3,
       drawnPatience: -1,
       drawnRing: -1,
     };
@@ -974,10 +1144,53 @@ export class ShiftScene extends Phaser.Scene {
     }
   }
 
-  /** Where a waiting group's members stand. */
+  /** Where a waiting group's members stand, or sit with the stools out. */
   private queueSpots(g: Group, idx: number): Vec[] {
-    const spot = QUEUE_SPOTS[Math.max(0, Math.min(idx, QUEUE_SPOTS.length - 1))];
-    return clusterOffsets(g.size).map((o) => ({ x: spot.x + o.x, y: spot.y + o.y }));
+    const row = this.lineRow(idx);
+    const spot = QUEUE_SPOTS[row];
+    const offs = this.build.perks.stools ? stoolOffsets(g.size, row) : clusterOffsets(g.size);
+    return offs.map((o) => ({ x: spot.x + o.x, y: spot.y + o.y }));
+  }
+
+  private lineRow(idx: number): number {
+    return Math.max(0, Math.min(idx, QUEUE_SPOTS.length - 1));
+  }
+
+  /** The stool at a place in line, as a seat. */
+  private stoolSeat(at: Vec): Seat {
+    return { x: at.x, y: at.y, face: QUEUE_FACE, h: HEIGHT.onStool };
+  }
+
+  /**
+   * A guest with the stools out heads for their stool at the group's place in line, a leg at a
+   * time: in from the street through the gap in front of the row, up a row from the stool they sit
+   * on, or on from the gap they're walking along. Each leg ends on a stool, and from there they
+   * look again, so a group the line moves on twice while it walks in still ends up in its place.
+   */
+  private toStool(m: Actor, v: GroupView, member: number) {
+    const g = this.sim.groups.get(v.id);
+    if (!g || g.state !== 'queue' || v.placement !== 'queue') return;
+    // In mid-hop: wherever it lands leads on to a stool, and they look again from there.
+    if (m.hopping) return;
+    const row = this.lineRow(this.sim.queue.indexOf(g.id));
+    const i = stoolFor(g.size, member);
+    const sit = (on: number) => this.sitOnStool(m, stoolSpot(on, i), () => this.toStool(m, v, member));
+    const under = m.seat ? stoolUnder(m) : null;
+    if (under) {
+      if (under.row <= row) return;
+      const way = stoolUp(under.row, i);
+      m.hopTo(way[0], { dur: 0.28, arc: 14 }, () => m.walk(way.slice(1), WALK.shuffle, () => sit(under.row - 1)));
+      return;
+    }
+    const { way, on } = stoolWay(m, row, i);
+    m.walk(way, WALK.arrive, () => sit(on));
+  }
+
+  /** Onto a stool from where they stand: sitting back onto it from in front, still facing the front of the line. */
+  private sitOnStool(m: Actor, to: Vec, done: () => void) {
+    const reach = Math.hypot(to.x - m.x, to.y - m.y);
+    const back = m.x > to.x;
+    m.hopTo(to, { dur: 0.32 * Math.max(1, reach / 50), arc: 16, seat: this.stoolSeat(to), face: back ? QUEUE_FACE : undefined }, done);
   }
 
   /** The point the hearts float over: above a table's back corner, or over the middle of a group. */
@@ -995,7 +1208,9 @@ export class ShiftScene extends Phaser.Scene {
     x /= v.members.length;
     y /= v.members.length;
     const lift = v.members[0].lift;
-    return { x, y, h: groundAt(x, y) + lift + GROUP_UI.queue };
+    // On the stools their heads sit a little higher than standing.
+    const sitting = v.members[0].seat ? HEIGHT.onStool - HEIGHT.street : 0;
+    return { x, y, h: groundAt(x, y) + lift + sitting + GROUP_UI.queue };
   }
 
   /** Into the seats, in a little hop each, from wherever they are now. */
@@ -1031,15 +1246,16 @@ export class ShiftScene extends Phaser.Scene {
         const idx = this.sim.queue.indexOf(g.id);
         if (v.placement !== 'queue' || v.queueIndex !== idx) {
           const spots = this.queueSpots(g, idx);
+          v.placement = 'queue';
+          v.queueIndex = idx;
           v.members.forEach((m, i) => {
             m.lift = 0;
+            m.rest = QUEUE_FACE;
+            if (this.build.perks.stools) return this.toStool(m, v, i);
             // Anyone not yet in through the mat's open end comes in by it; the rest step along.
             if (m.x < LINE_MOUTH.x) m.walk(lineEntry(spots[i]), WALK.arrive);
             else m.walk([{ x: m.x + 0.01, y: spots[i].y }, spots[i]], WALK.shuffle);
-            m.rest = QUEUE_FACE;
           });
-          v.placement = 'queue';
-          v.queueIndex = idx;
         }
       } else if (g.state === 'leaving') {
         if (v.placement !== 'leaving') this.startLeaving(g, v, carried);
@@ -1125,6 +1341,24 @@ export class ShiftScene extends Phaser.Scene {
           if (urgent) this.fx.emote(head.x + 26, head.y, 'emote_sweat', 30);
           else if (g.trait === 'chatty' && (g.state === 'browsing' || g.state === 'eating')) this.fx.emote(head.x + 30, head.y - 4, 'emote_dots', 32);
           else if (g.trait === 'star') this.fx.emote(head.x + 30, head.y - 4, 'emote_sparkle', 34);
+        }
+      }
+
+      // What the perks put on the table gets used: guests waiting for their food pick at the
+      // peanuts, and anyone with tea poured takes a sip now and then.
+      if (this.started && !this.paused && v.placement === 'table' && v.tableId !== null && !v.members.some((m) => m.moving)) {
+        v.habit -= dt;
+        if (v.habit <= 0) {
+          v.habit = 2.5 + Math.random() * 3;
+          const perks = this.build.perks;
+          const nibble = perks.peanuts > 0 && (g.state === 'browsing' || g.state === 'ordering' || g.state === 'waitingFood');
+          const sip = perks.tea > 0 && (g.state === 'waitingFood' || g.state === 'eating');
+          if (nibble || sip) {
+            const m = v.members[Math.floor(Math.random() * v.members.length)];
+            this.tweens.add({ targets: m.char, reach: 0.55, duration: 260, yoyo: true, hold: 320, ease: 'Sine.easeInOut' });
+            const table = v.tableId;
+            if (nibble && (!sip || Math.random() < 0.6)) this.time.delayedCall(450, () => this.world.nibble(table));
+          }
         }
       }
     }
@@ -1226,8 +1460,13 @@ export class ShiftScene extends Phaser.Scene {
     };
     v.members.forEach((m, i) => {
       m.char.eating = false;
+      this.tweens.killTweensOf(m.char);
+      m.char.reach = 0;
       m.setRing(null);
-      if (!fromLine && ss[i]) {
+      const tipping = i === v.members.length - 1 && this.tips.has(g.id);
+      if (!fromLine && ss[i] && tipping) {
+        this.time.delayedCall(i * 330, () => this.tipOnTheWay(m, ss[i], g.id, speed, gone));
+      } else if (!fromLine && ss[i]) {
         this.time.delayedCall(i * 330, () => m.walk(tableExit(ss[i]), speed, gone));
       } else if (carried) {
         // One after another, so they land apart and walk off in file.
@@ -1235,19 +1474,230 @@ export class ShiftScene extends Phaser.Scene {
         this.time.delayedCall(i * 330, () => m.hopTo(drop[0], { dur: 0.38, arc: 36 }, away));
       } else {
         m.lift = 0;
-        // All at once: in the gap they file out one behind the other.
-        m.walk(lineExit(m), speed, gone);
+        // All at once: in the gap they file out one behind the other. Off a stool, they hop down
+        // into the gap first. Anyone in mid-hop lands before they go.
+        const leave = () => {
+          const out = this.build.perks.stools ? stoolLeave(m) : lineExit(m);
+          if (m.seat) m.hopTo(out[0], { dur: 0.3, arc: 14 }, () => m.walk(out.slice(1), speed, gone));
+          else m.walk(out, speed, gone);
+        };
+        if (m.hopping) m.onLand(leave);
+        else leave();
       }
     });
+  }
+
+  /**
+   * The last of a group out stops at the tip box: they turn to it and reach, a coin arcs from
+   * their hand into the slot, and the tip flies from the box to the coins on the HUD.
+   */
+  private tipOnTheWay(m: Actor, s: Seat, groupId: number, speed: number, gone: () => void) {
+    const { toBox, away } = tipExit(s);
+    m.walk(toBox, speed, () => {
+      m.rest = 0;
+      this.tweens.add({ targets: m.char, reach: 0.8, duration: 170, yoyo: true, hold: 120, ease: 'Sine.easeOut' });
+      this.time.delayedCall(170, () => this.dropTip(m, groupId));
+      this.time.delayedCall(520, () => m.walk(away, speed, gone));
+    });
+  }
+
+  private dropTip(m: Actor, groupId: number) {
+    const tip = this.tips.get(groupId);
+    const slot = this.world.tipSlot;
+    if (!tip || !slot) return;
+    this.tips.delete(groupId);
+    const from = this.sp(m.x, m.y + 20, 62);
+    const to = this.sp(slot.x, slot.y, slot.h + 2);
+    const k = markScale();
+    const coin = this.add.image(from.x, from.y, 'coin').setScale(0.42 * k).setDepth(DEPTH.groupUi - 20);
+    const arc = { t: 0 };
+    this.tweens.add({
+      targets: arc,
+      t: 1,
+      duration: 360,
+      ease: 'Sine.easeIn',
+      onUpdate: () => coin.setPosition(from.x + (to.x - from.x) * arc.t, from.y + (to.y - from.y) * arc.t - Math.sin(arc.t * Math.PI) * 70 * k),
+      onComplete: () => {
+        coin.destroy();
+        this.tipLands(tip);
+      },
+    });
+  }
+
+  /**
+   * Tonight's new perk comes into the stall: each piece pops in with a sparkle and a pop, and a
+   * paper label names the perk beside the piece nearest the middle of them all.
+   */
+  private showReveal() {
+    const id = this.reveal;
+    if (!id) return;
+    this.reveal = undefined;
+    const beats = this.world.reveal();
+    const shown = () => {
+      this.unseen = undefined;
+      for (const e of this.waiting) e.start();
+      this.waiting = [];
+    };
+    if (!beats.length) {
+      shown();
+      return;
+    }
+    this.time.delayedCall((Math.max(...beats.map((b) => b.delay)) + POP_S) * 1000, shown);
+    sfx(this, 'ding', { rate: 1.5, volume: 0.6 });
+    // Only what's in sight sparkles and pops: the back string of bulbs runs above the screen.
+    const e = safe();
+    const seen = beats
+      .map((b) => ({ b, p: this.world.iso.projectWorld(b.at) }))
+      .filter(({ p }) => p.x > e.left && p.x < e.right && p.y > e.top && p.y < e.bottom);
+    const many = seen.length > 4;
+    seen.forEach(({ b }, i) => {
+      this.time.delayedCall(b.delay * 1000, () => {
+        const p = this.world.iso.projectWorld(b.at);
+        this.fx.burst(p.x, p.y, many ? 8 : 24);
+        sfx(this, 'pop', { rate: 1 + Math.min(i, 12) * 0.035, volume: many ? 0.45 : 0.8 });
+      });
+    });
+    // The label goes by the thing nearest the middle of those in sight, or by a bulb if that's all.
+    const things = seen.filter(({ b }) => b.box);
+    const pick = things.length ? things : seen;
+    if (!pick.length) return;
+    const mx = pick.reduce((a, { p }) => a + p.x, 0) / pick.length;
+    const my = pick.reduce((a, { p }) => a + p.y, 0) / pick.length;
+    const off = ({ p }: (typeof pick)[number]) => Math.hypot(p.x - mx, p.y - my);
+    this.perkLabel(id, pick.reduce((best, c) => (off(c) < off(best) ? c : best)).b);
+  }
+
+  /** Hold back what a perk's thing gives off while the thing waits to pop in. */
+  private hold(id: PerkId, e: Phaser.GameObjects.Particles.ParticleEmitter) {
+    if (this.unseen === id) {
+      e.stop();
+      this.waiting.push(e);
+    }
+    return e;
+  }
+
+  /**
+   * A paper label with a perk's icon and name beside one of its pieces, for a couple of seconds:
+   * over it when there's room, else to one side or under it, on screen and never over the HUD or
+   * the piece it names.
+   */
+  private perkLabel(id: PerkId, beat: RevealBeat) {
+    const k = markScale();
+    const n = this.build.perks[id];
+    const name = () => (n > 1 ? `${t().perk[id].name} ×${n}` : t().perk[id].name);
+    const icon = UPGRADES.find((u) => u.id === id)!.icon;
+    const tag = chip(this, 0, 0, name, { icon, tone: 'paper', size: 22, world: true, weight: '700' }).setDepth(DEPTH.fx + 4);
+    const w = (tag.chipW * k) / 2;
+    const h = (tag.chipH * k) / 2;
+    const box = this.screenBox(beat.box ?? new THREE.Box3(beat.at, beat.at));
+    const e = safe();
+    const hud = hudLayout().rects;
+    const gap = 16 * k;
+    const cx = Phaser.Math.Clamp((box.x0 + box.x1) / 2, e.left + w, e.right - w);
+    const cy = Phaser.Math.Clamp((box.y0 + box.y1) / 2, e.top + h, e.bottom - h);
+    const spots = [
+      { x: cx, y: box.y0 - gap - h },
+      { x: box.x0 - gap - w, y: cy },
+      { x: box.x1 + gap + w, y: cy },
+      { x: cx, y: box.y1 + gap + h },
+    ];
+    const hits = (s: { x: number; y: number }, r: Rect) => s.x + w > r.x0 && s.x - w < r.x1 && s.y + h > r.y0 && s.y - h < r.y1;
+    const fits = (s: { x: number; y: number }) =>
+      s.x - w >= e.left && s.x + w <= e.right && s.y - h >= e.top && s.y + h <= e.bottom && !hits(s, box) && !hud.some((r) => hits(s, r));
+    // With no room anywhere, over it all the same, but under the HUD card it would have gone behind.
+    const over = Math.max(spots[0].y, ...hud.filter((r) => hits(spots[0], r)).map((r) => r.y1 + h));
+    const { x, y } = spots.find(fits) ?? { x: cx, y: Phaser.Math.Clamp(over, e.top + h, e.bottom - h) };
+    tag.setPosition(x, y + 14 * k).setScale(0);
+    this.tweens.add({ targets: tag, scale: k, y, duration: 320, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: tag, alpha: 0, duration: 300, delay: 2400, onComplete: () => tag.destroy() });
+  }
+
+  /** The screen box round a box in the world. */
+  private screenBox(b: THREE.Box3): Rect {
+    const r = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    const v = new THREE.Vector3();
+    for (let i = 0; i < 8; i++) {
+      const p = this.world.iso.projectWorld(v.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z));
+      r.x0 = Math.min(r.x0, p.x);
+      r.x1 = Math.max(r.x1, p.x);
+      r.y0 = Math.min(r.y0, p.y);
+      r.y1 = Math.max(r.y1, p.y);
+    }
+    return r;
+  }
+
+  /** A sleepy zzz drifting up off the stall cat, growing as it goes, away from the helper. */
+  private catZzz() {
+    const head = this.world.catHead;
+    if (!head) return;
+    const p = this.world.iso.projectWorld(head);
+    const k = markScale();
+    const z = this.add.image(p.x, p.y, 'emote_zzz').setDepth(DEPTH.groupUi - 20).setAlpha(0).setScale(0.32 * k);
+    this.tweens.add({ targets: z, alpha: 1, duration: 400 });
+    this.tweens.add({ targets: z, x: p.x - 24 * k, y: p.y - 54 * k, scale: 0.72 * k, duration: 2200, ease: 'Sine.easeOut' });
+    this.tweens.add({ targets: z, alpha: 0, duration: 500, delay: 1700, onComplete: () => z.destroy() });
+  }
+
+  /** A fan of notes thrown up off the busker, each its own colour. */
+  private noteFlourish(at: THREE.Vector3) {
+    const p = this.world.iso.projectWorld(at);
+    const k = markScale();
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + (i - 2) * 0.42;
+      const n = this.add.image(p.x, p.y, 'note').setTint(FX.notes[i]).setScale(0).setAngle((i - 2) * 12).setDepth(DEPTH.groupUi - 20);
+      this.tweens.add({ targets: n, x: p.x + Math.cos(a) * 74 * k, y: p.y + Math.sin(a) * 74 * k, scale: 0.95 * k, duration: 520, delay: i * 40, ease: 'Back.easeOut' });
+      this.tweens.add({ targets: n, alpha: 0, y: p.y + Math.sin(a) * 74 * k - 26 * k, duration: 380, delay: 900 + i * 40, onComplete: () => n.destroy() });
+    }
+  }
+
+  /** A tip in the box: a clink, the box jumps and fills, and the coins fly up to the HUD. */
+  private tipLands({ tip, streak }: { tip: number; streak: number }) {
+    const slot = this.world.tipSlot;
+    if (!slot) return;
+    const n = tip + streak;
+    this.tipsIn += n;
+    this.world.tipIn(1 - Math.exp(-this.tipsIn / 90));
+    sfx(this, 'ding', { rate: 2.2, volume: 0.4 });
+    sfx(this, 'coins', { rate: 1.15 });
+    const p = this.sp(slot.x, slot.y, slot.h);
+    let first = true;
+    this.fx.flyCoins(p.x, p.y, Math.min(7, 1 + Math.ceil(n / 6)), this.hud.coinAt(), () => {
+      if (first) this.hud.release(n);
+      first = false;
+      this.hud.bump();
+    });
+    // The coins fan out over the box on their way to the counter, so the lines rise beside it.
+    const k = markScale();
+    const x = p.x + 128 * k;
+    this.fx.floatText(x, p.y - 40 * k, tr().float.tipped(n), FLOAT.honey, 36);
+    if (streak > 0) this.fx.floatText(x, p.y - 4 * k, tr().float.includes(tip, streak), FLOAT.paper, 22, 120);
   }
 
   // ---------------------------------------------------------------------------
   // Tables
   // ---------------------------------------------------------------------------
 
+  /**
+   * With the Service Bell, Rabbit calls the order in the way a waiter does: a tap on the bell at
+   * the pass as the slips go down, and the ding comes as the hand lands.
+   */
+  private callOrder() {
+    const at = this.world.bellAt;
+    if (!at) return;
+    // The ding keeps its own time, since a plate picked up on the same visit takes over the arms.
+    this.tweens.add({ targets: this.world.hero.char, reach: 0.7, duration: 140, yoyo: true, hold: 90, ease: 'Sine.easeOut' });
+    this.time.delayedCall(140, () => {
+      this.world.ringBell();
+      sfx(this, 'ding', { rate: 1.12 });
+      const p = this.world.iso.projectWorld(at);
+      this.fx.ripple(p.x, p.y, FX.ripple);
+    });
+  }
+
   private mealPoint(tableId: number): [number, number, number] {
     const d = TABLE_DEFS[tableId];
-    return [d.x - 8, d.y - 8, HEIGHT.tableTop];
+    const meal = tabletop(d.size).meal;
+    return [d.x + meal.x, d.y + meal.y, HEIGHT.tableTop];
   }
 
   private syncTables(dt: number) {
@@ -1413,6 +1863,11 @@ export class ShiftScene extends Phaser.Scene {
       c.angle = tk.progress >= 0 ? Math.sin(this.time.now / 120 + i) * 3 : 0;
     });
     this.world.cooking = sim.cooking.length > 0;
+    // The clay stove is the fourth burner: the helper works it once the cart's three are full.
+    // (Setting an emitter's frequency restarts its count, so only when it changes.)
+    const busy = sim.cooking.length > 3;
+    if (busy !== this.world.helperBusy) this.angloSmoke?.setFrequency(busy ? ANGLO_BUSY : ANGLO_IDLE);
+    this.world.helperBusy = busy;
   }
 
   // ---------------------------------------------------------------------------
@@ -1425,6 +1880,11 @@ export class ShiftScene extends Phaser.Scene {
     hero.x = h.x;
     hero.y = h.y;
     hero.walking = h.moving;
+    if (this.dust) {
+      const feet = this.sp(h.x, h.y, 3);
+      this.dust.setPosition(feet.x, feet.y);
+      this.dust.emitting = h.moving && this.started && !this.paused;
+    }
     hero.char.cadence = THREE.MathUtils.clamp(this.sim.stats.heroSpeed / 150, 1, 3.4);
     // Turn to face what's being done: the cart and the sink are toward -x, a table toward -y.
     if (!h.moving) {
@@ -1487,6 +1947,7 @@ export class ShiftScene extends Phaser.Scene {
       }
       const entry: Held = { obj, kind: it.kind, groupId: it.kind === 'dish' ? it.groupId : -1, tableId: it.tableId, landed: false };
       this.held.set(key, entry);
+      this.tweens.killTweensOf(this.world.hero.char);
       this.world.hero.char.reach = 1;
       this.fly(obj, (out) => this.world.hero.char.handsPoint(out), 0.24, 0.1, () => {
         entry.landed = true;
@@ -1813,11 +2274,13 @@ export class ShiftScene extends Phaser.Scene {
     const idx = this.sim.queue.indexOf(g.id);
     v.queueIndex = idx;
     const spots = this.queueSpots(g, idx);
+    const stools = this.build.perks.stools > 0;
     v.members.forEach((m, i) => {
       m.setRing(null);
       m.lift = 0;
       m.rest = QUEUE_FACE;
-      m.hopTo(spots[i], { dur: 0.38, arc: 36 });
+      // On a stool they look again once down, in case the line has moved on meanwhile.
+      m.hopTo(spots[i], { dur: 0.38, arc: 36, seat: stools ? this.stoolSeat(spots[i]) : undefined }, stools ? () => this.toStool(m, v, i) : undefined);
     });
   }
 
@@ -1830,7 +2293,7 @@ export class ShiftScene extends Phaser.Scene {
     this.selected = groupId;
     this.groupViews.get(groupId)?.members.forEach((m) => {
       m.setRing(MINT);
-      if (!m.moving) m.hopTo({ x: m.x, y: m.y }, { dur: 0.26, arc: 14 });
+      if (!m.moving) m.hopTo({ x: m.x, y: m.y }, { dur: 0.26, arc: 14, seat: m.seat ?? undefined });
     });
     sfx(this, 'click', { rate: 1.2 });
   }

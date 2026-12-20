@@ -91,6 +91,25 @@ export function buildTextures(scene: Phaser.Scene) {
     ctx.fillRect(0, 0, 24, 24);
   });
 
+  // A four-pointed glint, for light catching brass.
+  make(scene, 'glint', 48, 48, (ctx) => {
+    ctx.fillStyle = '#ffffff';
+    for (const [w, h] of [[3.2, 23], [23, 3.2]]) {
+      ctx.beginPath();
+      ctx.moveTo(24, 24 - h);
+      ctx.quadraticCurveTo(24 + w * 0.3, 24 - w * 0.3, 24 + w, 24);
+      ctx.quadraticCurveTo(24 + w * 0.3, 24 + w * 0.3, 24, 24 + h);
+      ctx.quadraticCurveTo(24 - w * 0.3, 24 + w * 0.3, 24 - w, 24);
+      ctx.quadraticCurveTo(24 - w * 0.3, 24 - w * 0.3, 24, 24 - h);
+      ctx.fill();
+    }
+    ctx.fillStyle = radial(ctx, 24, 24, 9, [
+      [0, 'rgba(255,255,255,1)'],
+      [1, 'rgba(255,255,255,0)'],
+    ]);
+    ctx.fillRect(0, 0, 48, 48);
+  });
+
   make(scene, 'puff', 64, 64, (ctx) => {
     ctx.fillStyle = radial(ctx, 32, 32, 32, [
       [0, 'rgba(255,255,255,0.85)'],
@@ -98,6 +117,26 @@ export function buildTextures(scene: Phaser.Scene) {
       [1, 'rgba(255,255,255,0)'],
     ]);
     ctx.fillRect(0, 0, 64, 64);
+  });
+
+  // A curl of steam, the way a cartoon draws it: a white wisp with a faint lilac edge, so it still
+  // reads over a pale table top where a soft puff would vanish. Fades out at both ends.
+  make(scene, 'curl', 28, 60, (ctx) => {
+    const wisp = () => {
+      ctx.beginPath();
+      ctx.moveTo(15, 56);
+      ctx.bezierCurveTo(5, 45, 23, 33, 14, 22);
+      ctx.bezierCurveTo(8, 14, 17, 8, 14, 3);
+    };
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = vgrad(ctx, 0, 60, [[0, 'rgba(150,130,200,0)'], [0.35, 'rgba(150,130,200,0.5)'], [1, 'rgba(150,130,200,0.15)']]);
+    ctx.lineWidth = 9;
+    wisp();
+    ctx.stroke();
+    ctx.strokeStyle = vgrad(ctx, 0, 60, [[0, 'rgba(255,255,255,0)'], [0.35, 'rgba(255,255,255,1)'], [1, 'rgba(255,255,255,0.35)']]);
+    ctx.lineWidth = 5;
+    wisp();
+    ctx.stroke();
   });
 
   make(scene, 'dot', 16, 16, (ctx) => {
@@ -135,6 +174,28 @@ export function buildTextures(scene: Phaser.Scene) {
     ctx.ellipse(13, 12, 3.5, 2.5, -0.6, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
+  });
+
+  // A music note, white so a tint colours it, in one ink outline: the stroke goes down first and
+  // the fill over it, so the head, stem and flag join without lines between them.
+  make(scene, 'note', 34, 44, (ctx) => {
+    const shape = () => {
+      ctx.beginPath();
+      ctx.ellipse(12, 34, 8.5, 6.2, -0.45, 0, Math.PI * 2);
+      ctx.rect(17.6, 7, 3.6, 27);
+      ctx.moveTo(19, 6);
+      ctx.bezierCurveTo(24, 9, 31, 12, 28.5, 24);
+      ctx.bezierCurveTo(27.5, 18, 24, 15.5, 19, 14);
+      ctx.closePath();
+    };
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = ink;
+    shape();
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    shape();
+    ctx.fill();
   });
 
   make(scene, 'heartEmpty', 40, 36, (ctx) => {

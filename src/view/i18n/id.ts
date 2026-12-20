@@ -97,7 +97,6 @@ export const id: Strings = {
   },
 
   world: {
-    closed: 'Tutup',
     seatHere: (n) => `Duduk di sini · ${n} kursi`,
   },
 
@@ -226,6 +225,7 @@ export const id: Strings = {
     tooManyTasks: 'Terlalu banyak tugas!',
     prompt: (mult) => `Cepat! x${mult}`,
     streakLost: (n) => `Streak putus (${n})`,
+    tipped: (n) => `+${n} tip`,
     includes: (tip, streak) => `termasuk ${[tip > 0 ? `tip ${tip}` : '', streak > 0 ? `streak ${streak}` : ''].filter(Boolean).join(' + ')}`,
     tableBusy: 'Mejanya sedang dipakai',
     clearFirst: 'Bereskan mejanya dulu',
@@ -337,10 +337,10 @@ export const id: Strings = {
     burner: { name: 'Anglo Tambahan', desc: 'Panda bisa memasak satu hidangan lagi sekaligus.' },
     fan: { name: 'Kipas Angin', desc: 'Kipas kecil menjaga bara arang tetap menyala, jadi masakan matang 25% lebih cepat.' },
     radio: { name: 'Radio Tua', desc: 'Lagu-lagu lawas dari radio membuat semua tamu sabar menunggu 15% lebih lama.' },
-    tipjar: { name: 'Toples Tip', desc: 'Nilai tip naik 30%.' },
+    tipjar: { name: 'Kotak Tip', desc: 'Nilai tip naik 30%.' },
     tea: { name: 'Teh Nasgitel', desc: 'Panas, legi, kental. Pengaruh tamu yang cemberut ke meja sekitarnya tinggal separuh.' },
     busker: { name: 'Pengamen', desc: 'Keceriaan tamu yang ceria menular dua kali lebih kuat.' },
-    stools: { name: 'Dingklik Antrean', desc: 'Kesabaran tamu yang mengantre berkurang 40% lebih lambat.' },
+    stools: { name: 'Kursi Antrean', desc: 'Kesabaran tamu yang mengantre berkurang 40% lebih lambat.' },
     peanuts: { name: 'Kacang Rebus Gratis', desc: 'Kesabaran tamu yang menunggu makanan berkurang 35% lebih lambat.' },
     bell: { name: 'Bel Pesanan', desc: 'Mencatat pesanan dan menyajikan makanan memulihkan 0,75 hati tambahan.' },
     cat: {
