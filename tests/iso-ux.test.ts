@@ -22,7 +22,7 @@ import {
   type HitTarget,
   type PickState,
 } from '../src/view3d/plan';
-import { ACROSS, EXIT, PERK_SPOTS, QUEUE_SPOTS, ROOM, SPEAKER_OFF, STALL_AT, TABLE_DEFS, TIP_BOX, WASH_AT, arrival, lineExit, seats, tableExit, tabletop, turnBack, type Vec } from '../src/sim/layout';
+import { ACROSS, EXIT, HELPER_TURN, PERK_SPOTS, QUEUE_SPOTS, ROOM, SPEAKER_OFF, STALL_AT, STOVE_OFF, TABLE_DEFS, TIP_BOX, WASH_AT, arrival, lineExit, seats, tableExit, tabletop, turnBack, type Vec } from '../src/sim/layout';
 import { H, W, safe, setScreen, textScale, visible, type Screen } from '../src/view/size';
 
 /**
@@ -168,6 +168,7 @@ describe('iso layout', () => {
   it('keeps the perks that stand on their own on screen and out from under the HUD cards, on every screen', () => {
     const around = (c: Vec, hx: number, hy: number, h0: number, h1: number) => ({ target: null, x0: c.x - hx, x1: c.x + hx, y0: c.y - hy, y1: c.y + hy, h0, h1 });
     const speaker = { x: PERK_SPOTS.radio.x + SPEAKER_OFF * ACROSS.x, y: PERK_SPOTS.radio.y + SPEAKER_OFF * ACROSS.y };
+    const stove = { x: PERK_SPOTS.helper.x + STOVE_OFF * Math.sin(HELPER_TURN), y: PERK_SPOTS.helper.y + STOVE_OFF * Math.cos(HELPER_TURN) };
     const perks = {
       // From the foot of its crate up to the top of the clay rooster on its lid.
       'the tip box': around(TIP_BOX, 26, 13, 0, 83),
@@ -176,6 +177,11 @@ describe('iso layout', () => {
       "the radio's speaker": around(speaker, 25, 25, 0, 76),
       // On the street, feet to the tips of the horns.
       'the busker': around(PERK_SPOTS.busker, 30, 30, STREET_Z, STREET_Z + 135),
+      // The basket on its crate, up to the cat's ears with its head raised.
+      "the cat's bed": around(PERK_SPOTS.cat, 30, 30, 0, 78),
+      // The helper up to the tips of the ears, and the clay stove on its crate.
+      'the helper': around(PERK_SPOTS.helper, 24, 24, 0, 150),
+      "the helper's stove": around(stove, 22, 22, 0, 62),
     };
     for (const [name, s] of Object.entries(SCREENS)) {
       on(s, () => {

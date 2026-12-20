@@ -368,7 +368,7 @@ const MASK_BULGE = 0.014;
 const MOUTH = '#7a5566';
 
 /** A tube along `pts` that narrows from radius `r0` at the start to `r1` at the end, open at both. */
-function taperedTube(pts: THREE.Vector3[], r0: number, r1: number, seg = 14, radial = 10): THREE.BufferGeometry {
+export function taperedTube(pts: THREE.Vector3[], r0: number, r1: number, seg = 14, radial = 10): THREE.BufferGeometry {
   const curve = new THREE.CatmullRomCurve3(pts);
   const g = new THREE.TubeGeometry(curve, seg, 1, radial, false);
   const pos = g.attributes.position;
@@ -385,7 +385,17 @@ function taperedTube(pts: THREE.Vector3[], r0: number, r1: number, seg = 14, rad
   return g;
 }
 
-function buildHead(kit: Kit, spec: HeadSpec, R: number) {
+/**
+ * Kits for a figure's eyes, kept apart from its head so the figure can close them: open, asleep
+ * (lids curved down) and happy (curved up).
+ */
+export interface PetEyes {
+  open: Kit;
+  asleep: Kit;
+  happy: Kit;
+}
+
+function buildHead(kit: Kit, spec: HeadSpec, R: number, eyes?: PetEyes) {
   const [sx, sy, sz] = spec.shape ?? [1, 0.9, 0.94];
   const head = new Surface(R, sx, sy, sz);
   const skull = xform(G.ball(R, 56, 40), { sx, sy, sz });
@@ -453,9 +463,16 @@ function buildHead(kit: Kit, spec: HeadSpec, R: number) {
       kit.add('fur', face.on(xform(G.ball(0.1, 20, 14), { sx: 0.82, sz: 0.26 }), az * 1.08, eyeEl - 0.03, -0.004, s * 0.55), spec.eyePatch);
       lift = 0.008;
     }
-    kit.addPainted('eye', face.on(eyeDome(), az, eyeEl, lift));
-    kit.add('glow', face.on(catchLight(-0.36, 0.4, 0.023), az, eyeEl, lift), '#ffffff', undefined, 0.92);
-    kit.add('glow', face.on(catchLight(0.38, -0.44, 0.0095), az, eyeEl, lift), '#ffffff', undefined, 0.92);
+    const open = eyes?.open ?? kit;
+    open.addPainted('eye', face.on(eyeDome(), az, eyeEl, lift));
+    open.add('glow', face.on(catchLight(-0.36, 0.4, 0.023), az, eyeEl, lift), '#ffffff', undefined, 0.92);
+    open.add('glow', face.on(catchLight(0.38, -0.44, 0.0095), az, eyeEl, lift), '#ffffff', undefined, 0.92);
+    if (eyes) {
+      // Shut, each eye is a thick arc across where it was, its middle on the eye's.
+      const r = EYE.w * 0.85;
+      eyes.asleep.add('satin', face.on(xform(G.torus(r, 0.014, Math.PI, 6, 18), { rz: Math.PI, y: r * 0.5 }), az, eyeEl, 0.004), IRIS_TOP);
+      eyes.happy.add('satin', face.on(xform(G.torus(r, 0.014, Math.PI, 6, 18), { y: -r * 0.5 }), az, eyeEl, 0.004), IRIS_TOP);
+    }
     if (spec.cheeks !== null) {
       kit.add('fur', face.on(xform(G.ball(0.06, 16, 10), { sy: 0.62, sz: 0.2 }), s * 0.66, -0.2, -0.002 + faceLift), spec.cheeks ?? '#f7a9ba');
     }
@@ -533,6 +550,17 @@ function buildHead(kit: Kit, spec: HeadSpec, R: number) {
     kit.add('satin', face.on(beak, 0, -0.1, 0.02 + faceLift), spec.beak);
   }
   return head;
+}
+
+/** The surface of a head built by `petHead`, to stick more parts on. */
+export type HeadSurface = Pick<Surface, 'on' | 'point' | 'normal'>;
+
+/**
+ * A head in the cast's style for a figure that isn't a character, such as the stall cat: built
+ * into `kit` at a character's size, centred on the origin and facing +Z, with its eyes in `eyes`.
+ */
+export function petHead(kit: Kit, spec: HeadSpec, eyes: PetEyes): HeadSurface {
+  return buildHead(kit, spec, BODY.headR, eyes);
 }
 
 // ---------------------------------------------------------------------------
@@ -636,6 +664,8 @@ export class Character {
   eating = false;
   /** Waving the tool in the right hand (see `grip`), the way a satay seller fans the charcoal. */
   fanning = false;
+  /** How hard the fan goes: 1 over a busy grill, less to keep the coals alive between dishes. */
+  fanRate = 1;
   /** Playing a guitar hung across the body, its neck out to the character's left (+X). */
   strumming = false;
   /** How fast the legs go round: 1 for a stroll, more for someone hurrying between tables. */
@@ -645,6 +675,7 @@ export class Character {
   /** Seconds offset so a crowd doesn't breathe in sync. */
   private readonly phase = Math.random() * 10;
   private walkT = 0;
+  private fanT = 0;
   private held: THREE.Object3D[] = [];
   private tool?: THREE.Object3D;
 
@@ -937,7 +968,8 @@ export class Character {
       // The right arm held out low over the coals and a little inward, the fan flapping about its
       // handle like a wrist would turn it; the left hand rests on the counter's edge. The arm
       // stays below the chin, or the big head would swallow the fan.
-      const flap = Math.sin(t * 15);
+      this.fanT += dt * 15 * this.fanRate;
+      const flap = Math.sin(this.fanT);
       this.armR.rotation.set(-1.9 + flap * 0.04, 0, -0.35);
       this.armL.rotation.set(-1.75, 0, 0.15);
       if (this.tool) this.tool.rotation.y = flap * 0.5;

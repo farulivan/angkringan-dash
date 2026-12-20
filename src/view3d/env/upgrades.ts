@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SPEAKER_OFF } from '../../sim/layout';
+import { HELPER_TURN, SPEAKER_OFF, STOVE_OFF } from '../../sim/layout';
 import { seeded } from '../../view/art';
-import { Character, propEyes, type OutfitSpec } from '../actors/character';
-import { G, Kit, paintGradient, paintRadial, paintSplit } from '../geom';
+import { Character, petHead, propEyes, taperedTube, type HeadSpec, type OutfitSpec } from '../actors/character';
+import { G, Kit, paintGradient, paintRadial, paintSplit, xform } from '../geom';
 import { PAL } from '../materials';
 import { glassGeometry } from './props';
+import { bambooFan, charcoalGrill } from './stall';
 import { plateGeometry } from './ware';
 
 /**
@@ -880,6 +881,230 @@ export function buildBusker(species: string): Busker {
         hop = Math.min(1, hop + dt / 0.45);
         character.root.position.y = Math.sin(hop * Math.PI) * 0.1;
       }
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The stall cat
+// ---------------------------------------------------------------------------
+
+/** The stall cat's coat: ginger, with cream on its muzzle, chest, paws and tail tip. */
+const GINGER = '#f4bb86';
+const GINGER_DEEP = '#e39a63';
+const CAT_CREAM = '#fff4e6';
+const CAT_HEAD: HeadSpec = {
+  fur: GINGER,
+  shape: [1.06, 0.9, 0.95],
+  ears: { type: 'pointy', color: GINGER_DEEP, size: 0.95 },
+  muzzle: { color: CAT_CREAM, size: [0.13, 0.08, 0.09], el: -0.3 },
+  nose: '#ee8a9e',
+  whiskers: '#b98f80',
+};
+/** The cat's head is the cast's, at half a character's size. */
+const CAT_HEAD_S = 0.5;
+/** The crate under the bed, and the bed's rattan basket, in metres. */
+const CAT_CRATE = 0.1;
+const BASKET_R = 0.33;
+const BASKET_H = 0.15;
+/** Top of the cushion in the basket, where the cat lies. */
+const CUSHION_TOP = CAT_CRATE + 0.085;
+
+/** Stripes across the back of the cat's body: bands round the X axis on its upper half. */
+function paintTabby(g: THREE.BufferGeometry, period: number, above: number): THREE.BufferGeometry {
+  const base = new THREE.Color(GINGER);
+  const stripe = new THREE.Color(GINGER_DEEP);
+  const pos = g.attributes.position;
+  const col = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const band = Math.cos((pos.getX(i) / period) * Math.PI * 2) > 0.3 && pos.getY(i) > above;
+    (band ? stripe : base).toArray(col, i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+
+export interface StallCat {
+  object: THREE.Group;
+  /** Over its head, where the zzz and the hearts rise from, local to `object`. */
+  head: THREE.Vector3;
+  /** Curled up with its eyes shut: watching no one, and not purring. */
+  readonly asleep: boolean;
+  /** `look` is a point in the world to wake up and watch, or null to doze off again. */
+  update(dt: number, now: number, look: THREE.Vector3 | null): void;
+  /** Purr for a moment: eyes shut happily and the coat puffs up. */
+  purr(): void;
+}
+
+/**
+ * The stall cat: a ginger cat curled up in a rattan bed on a low crate, its overstuffed cushion
+ * periwinkle so the coat stands out. Asleep it rests its chin on its paws; awake it lifts its head
+ * and turns it toward what woke it. Faces +Z.
+ */
+export function buildStallCat(): StallCat {
+  const k = new Kit();
+  // A low crate of slats, so the bed has a place of its own, its corners under the basket's rim.
+  k.add('toy', G.box(0.48, CAT_CRATE - 0.024, 0.48, 0.012), PAL.woodDark, { y: (CAT_CRATE - 0.024) / 2 });
+  for (const z of [-0.16, 0, 0.16]) k.add('toy', G.box(0.5, 0.024, 0.145, 0.008), PAL.wood, { y: CAT_CRATE - 0.012, z });
+  // The bed: a low basket, the weave's ribs and bands a shade darker, a thick rolled rim.
+  const R = BASKET_R;
+  const H = BASKET_H;
+  const b0 = CAT_CRATE;
+  k.add('toy', G.vessel([[0, 0], [R - 0.06, 0], [R - 0.02, 0.03], [R - 0.004, 0.09], [R, H]], 0.022, 48), PAL.woodMid, { y: b0 });
+  const ribs = 30;
+  for (let i = 0; i < ribs; i++) {
+    const a = (i / ribs) * Math.PI * 2;
+    const p = (r: number, y: number) => v3(Math.cos(a) * r, b0 + y, Math.sin(a) * r);
+    k.add('toy', G.between(p(R - 0.045, 0.006), p(R - 0.016, 0.032), 0.0055, 5), PAL.woodDark);
+    k.add('toy', G.between(p(R - 0.016, 0.032), p(R + 0.001, 0.09), 0.0055, 5), PAL.woodDark);
+    k.add('toy', G.between(p(R + 0.001, 0.09), p(R + 0.004, H - 0.012), 0.0055, 5), PAL.woodDark);
+  }
+  for (const [y, r] of [[0.05, R - 0.011], [0.1, R - 0.0005]]) k.add('toy', G.torus(r, 0.0045, Math.PI * 2, 5, 48), PAL.woodDark, { y: b0 + y, rx: Math.PI / 2 });
+  k.add('toy', G.torus(R, 0.02, Math.PI * 2, 8, 56), PAL.woodDark, { y: b0 + H, rx: Math.PI / 2 });
+  // The cushion: a flat middle and a fat ring puffing up over the rim, the cat sunk in between.
+  k.add('cloth', G.cyl(R - 0.03, R - 0.03, 0.05, 40), PAL.periwinkle, { y: CUSHION_TOP - 0.025 });
+  k.add('cloth', G.torus(R - 0.05, 0.045, Math.PI * 2, 14, 56), PAL.periwinkle, { y: b0 + H - 0.004, rx: Math.PI / 2 });
+  k.add('cloth', G.torus(R - 0.05, 0.007, Math.PI * 2, 6, 56), PAL.cream, { y: b0 + H + 0.04, rx: Math.PI / 2 });
+
+  // The cat lies with its spine along X, its head at the +X end on its front paws.
+  const body = new Kit();
+  body.addPainted('fur', paintTabby(xform(G.ball(1, 64, 40), { sx: 0.19, sy: 0.11, sz: 0.145 }), 0.07, 0.035), { x: -0.03, y: 0.09, z: -0.01 });
+  body.add('fur', G.ball(0.075, 24, 16), CAT_CREAM, { x: 0.11, y: 0.075, z: 0.065, sz: 0.85 });
+  for (const [x, z, ry] of [[0.08, 0.13, 0.25], [0.17, 0.1, 0.5]] as const) body.add('fur', G.capsule(0.03, 0.05, 10), CAT_CREAM, { x, y: 0.028, z, rx: Math.PI / 2, ry });
+  // The tail wraps round the front of the body, banded, its cream tip by the paws.
+  const tailPts = [v3(-0.2, 0.07, -0.03), v3(-0.19, 0.04, 0.09), v3(-0.09, 0.03, 0.16), v3(0.02, 0.03, 0.175)];
+  const tail = taperedTube(tailPts, 0.038, 0.027, 16, 10);
+  const tailCol = new Float32Array(tail.attributes.position.count * 3);
+  for (let i = 0; i < tail.attributes.position.count; i++) {
+    const ring = Math.floor(i / 11);
+    new THREE.Color(ring > 13 ? CAT_CREAM : ring % 5 < 2 ? GINGER_DEEP : GINGER).toArray(tailCol, i * 3);
+  }
+  tail.setAttribute('color', new THREE.BufferAttribute(tailCol, 3));
+  body.addPainted('fur', tail);
+  body.add('fur', G.ball(0.027, 12, 10), CAT_CREAM, { x: 0.02, y: 0.03, z: 0.175 });
+  const bodyMesh = body.build();
+
+  // The head on its own pivot at the neck, with a mark of tabby stripes on the brow.
+  const headKit = new Kit();
+  const eyes = { open: new Kit(), asleep: new Kit(), happy: new Kit() };
+  const surface = petHead(headKit, CAT_HEAD, eyes);
+  for (const az of [-0.17, 0, 0.17]) headKit.add('fur', surface.on(xform(G.capsule(0.02, az ? 0.05 : 0.075, 8), { sz: 0.35 }), az, az ? 0.62 : 0.66, -0.004), GINGER_DEEP);
+  const [open, asleepEyes, happy] = [eyes.open.build(), eyes.asleep.build(), eyes.happy.build()];
+  const head = new THREE.Group();
+  head.add(headKit.build(), open, asleepEyes, happy);
+  head.scale.setScalar(CAT_HEAD_S);
+  head.position.set(0.05, 0.06, 0.04);
+  const pivot = new THREE.Group();
+  const rest = v3(0.1, 0.1, 0.02);
+  pivot.position.copy(rest);
+  pivot.add(head);
+  const cat = new THREE.Group();
+  cat.position.y = CUSHION_TOP;
+  cat.add(bodyMesh, pivot);
+  const object = new THREE.Group();
+  object.add(k.build(), cat);
+
+  const lerp = THREE.MathUtils.lerp;
+  const local = new THREE.Vector3();
+  let lift = 0;
+  let yaw = 0;
+  let purring = 0;
+  let clock = Math.random() * 10;
+  return {
+    object,
+    head: v3(0.2, CUSHION_TOP + 0.4, 0.08),
+    get asleep() {
+      return lift < 0.5 && purring <= 0;
+    },
+    update(dt, _now, look) {
+      clock += dt;
+      purring = Math.max(0, purring - dt);
+      lift += ((look ? 1 : 0) - lift) * Math.min(1, dt * 4);
+      // Awake, the head turns toward what woke the cat, as far as a neck goes.
+      let aim = 0;
+      if (look) {
+        cat.worldToLocal(local.copy(look));
+        aim = THREE.MathUtils.clamp(Math.atan2(local.x - rest.x, local.z - rest.z), -0.9, 0.9);
+      }
+      yaw += (aim - yaw) * Math.min(1, dt * 5);
+      const glad = Math.min(1, purring * 2);
+      const up = Math.max(lift, glad);
+      pivot.position.set(rest.x, rest.y - 0.015 + up * 0.065, rest.z);
+      pivot.rotation.set(lerp(0.04, -0.06, up), lerp(0, yaw, lift), lerp(0.22, Math.sin(clock * 0.9) * 0.05, lift) - glad * 0.2);
+      asleepEyes.visible = lift < 0.5 && purring <= 0;
+      open.visible = lift >= 0.5 && purring <= 0;
+      happy.visible = purring > 0;
+      // Breathing, slow in sleep; a purr shivers through the coat.
+      const breathe = Math.sin(clock * (look ? 2.4 : 1.5)) * 0.03;
+      const shiver = purring > 0 ? Math.sin(clock * 42) * 0.014 * glad : 0;
+      bodyMesh.scale.set(1 + shiver, 1 + breathe + shiver, 1 + shiver);
+    },
+    purr() {
+      purring = 1.6;
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The helper's corner
+// ---------------------------------------------------------------------------
+
+/** The helper: a lurik shirt in sage, a towel on the shoulder, a bamboo fan in hand. */
+export const HELPER_OUTFIT: OutfitSpec = { top: PAL.sage, motif: { kind: 'lurik', color: '#f1e6d2', period: 0.065 }, legs: '#6a6280', shoes: PAL.charcoal, extra: 'towel', trim: PAL.peach };
+
+export interface HelperCorner {
+  object: THREE.Group;
+  /** Where the stove's smoke rises from, local to `object`. */
+  smokeFrom: THREE.Vector3;
+  update(dt: number, now: number, busy: boolean): void;
+}
+
+/**
+ * Burner II: a helper at a clay anglo on an upturned crate, cooking the dish the cart has no room
+ * for. The helper stands on the origin facing +Z with the stove in front, its draught hole toward
+ * the camera once the corner is turned by `HELPER_TURN`. They fan slowly to keep the coals alive,
+ * and hard while a dish cooks there, when the coals flare.
+ */
+export function buildHelperCorner(species: string): HelperCorner {
+  const k = new Kit();
+  const embers = new Kit();
+  const z = STOVE_OFF / 100;
+  // The crate, upturned, its slats along X.
+  const ch = 0.3;
+  k.add('toy', G.box(0.44, ch, 0.4, 0.015), PAL.wood, { y: ch / 2, z });
+  for (const y of [0.075, 0.165, 0.255]) k.add('toy', G.box(0.455, 0.026, 0.415, 0.008), PAL.woodDark, { y, z });
+  // The anglo: a clay pot, narrower at the foot, under the brazier.
+  const sh = 0.2;
+  const pot = G.lathe([[0.0005, 0], [0.13, 0], [0.15, 0.04], [0.17, sh - 0.02], [0.18, sh]], 32);
+  k.addPainted('toy', paintGradient(pot, '#b98476', PAL.terracotta, 0, sh), { y: ch, z });
+  const hole = Math.PI / 4 - HELPER_TURN;
+  const out = (r: number) => ({ x: Math.sin(hole) * r, z: z + Math.cos(hole) * r, ry: hole });
+  k.add('matte', G.box(0.1, 0.075, 0.03, 0.02), PAL.soot, { ...out(0.155), y: ch + 0.07 });
+  embers.add('glow', G.box(0.075, 0.05, 0.02, 0.015), PAL.ember, { ...out(0.162), y: ch + 0.07 }, 1.4);
+  const smokeFrom = charcoalGrill(k, embers, ch + sh - 0.04, 0, z);
+  const emberMesh = embers.build();
+  const glow = new THREE.MeshBasicMaterial({ vertexColors: true });
+  emberMesh.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = glow;
+  });
+  const helper = new Character({ species, outfit: HELPER_OUTFIT });
+  // A big fan, so its flapping reads from across the stall.
+  const fan = bambooFan();
+  fan.scale.setScalar(1.5);
+  helper.grip(fan);
+  helper.fanning = true;
+  const object = new THREE.Group();
+  object.add(k.build(), emberMesh, helper.root);
+  let heat = 0;
+  return {
+    object,
+    smokeFrom,
+    update(dt, now, busy) {
+      heat += ((busy ? 1 : 0) - heat) * Math.min(1, dt * 3);
+      helper.fanRate = 0.3 + heat * 0.7;
+      helper.update(dt, now);
+      const t = now / 1000;
+      glow.color.setScalar(0.62 + heat * 0.34 + 0.1 * Math.sin(t * 2.6) + 0.05 * Math.sin(t * 6.1 + 1));
     },
   };
 }

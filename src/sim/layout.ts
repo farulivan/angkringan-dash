@@ -79,9 +79,27 @@ export const PERK_SPOTS = {
   radio: { x: 480, y: 125 },
   /** The busker, on the street past the right edge, where nobody walks. */
   busker: { x: 870, y: 560 },
+  /**
+   * The cat's bed, on the staff tiles past the cart's far end, where the deck begins. It sits to
+   * the right of the tent's far pole as the camera sees it, so the pole never seems to stand in
+   * the basket, and clear of the path to the wash station.
+   */
+  cat: { x: 230, y: 502 },
+  /**
+   * Where the helper stands at the clay stove, on the staff tiles in front of the crates, facing
+   * the cart and turned a little toward the camera (`HELPER_TURN`).
+   */
+  helper: { x: 180, y: 312 },
 };
 /** How far the radio's tier II speaker stands from it, along `ACROSS`, in cm. */
 export const SPEAKER_OFF = 58;
+/** How far in front of the helper the clay stove stands, in cm. */
+export const STOVE_OFF = 46;
+/**
+ * How far the helper's corner turns from facing the cart (+y) toward the camera, in radians:
+ * enough for the fan to show its face, not so far that the stove hides the helper.
+ */
+export const HELPER_TURN = 0.4;
 
 /** Bamboo poles for the bulb strings, at three corners of the deck. */
 export const POLES: Vec[] = [

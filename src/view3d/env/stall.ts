@@ -336,7 +336,7 @@ function holderStack(kit: Kit, top: number, x: number, z: number, n: number) {
  * for the wedang are on it. Coals and the air hole go into `embers` so they breathe with the
  * stove's. Returns where the smoke rises from, local.
  */
-function charcoalGrill(kit: Kit, embers: Kit, top: number, x: number, z: number): THREE.Vector3 {
+export function charcoalGrill(kit: Kit, embers: Kit, top: number, x: number, z: number): THREE.Vector3 {
   const R = 0.175;
   const h = 0.065;
   const pot = G.vessel([[0, 0], [R - 0.025, 0], [R - 0.01, 0.012], [R - 0.004, 0.05], [R, h]], 0.016, 36);

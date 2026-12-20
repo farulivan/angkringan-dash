@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   DECOR,
+  HELPER_TURN,
   LINE_MOUTH,
+  PATH_NODES,
   PERK_SPOTS,
   POLES,
   QUEUE_ROPE,
@@ -10,6 +12,7 @@ import {
   STALL_AT,
   STOOL,
   STOOL_ACROSS,
+  STOVE_OFF,
   TABLE_DEFS,
   TIP_BOX,
   ACROSS,
@@ -19,6 +22,8 @@ import {
   dropExit,
   lineEntry,
   lineExit,
+  nodePos,
+  route,
   seats,
   stoolEntry,
   stoolExit,
@@ -95,6 +100,18 @@ const SOLID: Shape[] = [
   box('the radio corner', PERK_SPOTS.radio, 34, 20, -Math.PI / 4),
   box("the radio's speaker", { x: PERK_SPOTS.radio.x + SPEAKER_OFF * ACROSS.x, y: PERK_SPOTS.radio.y + SPEAKER_OFF * ACROSS.y }, 18, 17, -Math.PI / 4),
   circle('the busker', PERK_SPOTS.busker, 50),
+  // The cat's basket, 35 round to the outside of its rim, at the world's CAT_SCALE of 1.2, with
+  // its crate's corners under the rim. The helper, and the crate under the clay stove, 44 by 40,
+  // turned with the corner.
+  circle("the cat's bed", PERK_SPOTS.cat, 42),
+  circle('the helper', PERK_SPOTS.helper, 24),
+  box(
+    "the helper's stove",
+    { x: PERK_SPOTS.helper.x + STOVE_OFF * Math.sin(HELPER_TURN), y: PERK_SPOTS.helper.y + STOVE_OFF * Math.cos(HELPER_TURN) },
+    22,
+    20,
+    -HELPER_TURN,
+  ),
 ];
 
 /** The line's rope, met at head height. */
@@ -338,6 +355,21 @@ describe('guest routes', () => {
     for (const h of held) {
       const path = dropExit(h);
       expect(bumps(path, diners), `carried at (${h.x}, ${h.y})`).toEqual([]);
+    }
+  });
+});
+
+describe("Rabbit's walkways", () => {
+  it('runs every walkway clear of the furniture, the decor and the perks', () => {
+    for (let a = 0; a < PATH_NODES.length; a++) {
+      for (let b = 0; b < PATH_NODES.length; b++) {
+        if (a === b) continue;
+        const path = [nodePos(a), ...route(a, b).map(nodePos)];
+        const hit = new Set<string>();
+        for (const p of along(path)) for (const s of [...SOLID, TIP_STAND]) if (s.edge(p) < BODY) hit.add(s.name);
+        const [from, to] = [PATH_NODES[a], PATH_NODES[b]];
+        expect([...hit], `from (${from.x}, ${from.y}) to (${to.x}, ${to.y})`).toEqual([]);
+      }
     }
   });
 });

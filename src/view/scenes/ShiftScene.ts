@@ -134,6 +134,9 @@ const WALK = { arrive: 170, shuffle: 150, leave: 150, storm: 240 };
 const QUEUE_FACE = Math.PI / 2 - 0.35;
 /** Carried guests look at the camera. */
 const CARRIED_FACE = Math.PI / 4;
+/** How often a puff of smoke leaves the helper's stove, in ms: idle, and with a dish on it. */
+const ANGLO_IDLE = 950;
+const ANGLO_BUSY = 240;
 /** Floor colours for the rings round tables and guests. */
 const MINT = FX.floorMint;
 const HONEY = FX.floorHoney;
@@ -171,6 +174,8 @@ export class ShiftScene extends Phaser.Scene {
   private washBubbles!: Phaser.GameObjects.Particles.ParticleEmitter;
   /** Dust kicked up by Rabbit's sandals, once the stall has bought them. */
   private dust?: Phaser.GameObjects.Particles.ParticleEmitter;
+  /** Smoke off the helper's clay stove, thicker while a dish cooks there. */
+  private angloSmoke?: Phaser.GameObjects.Particles.ParticleEmitter;
   private overlay?: Phaser.GameObjects.Container;
   private arrow!: Phaser.GameObjects.Container;
   private arrowLabel!: Bubble;
@@ -423,6 +428,27 @@ export class ShiftScene extends Phaser.Scene {
     };
     for (const p of this.world.radioNotes) notes(p, 1100);
     if (this.world.buskerNotes) notes(this.world.buskerNotes, 900);
+    // A wisp off the helper's stove while the coals are kept alive, more while a dish cooks. The
+    // stove stands on pale tiles, where a soft puff would vanish, so its smoke curls like steam,
+    // off the near side of the grill and drifting away from the helper's face.
+    const anglo = this.world.angloSmoke;
+    this.angloSmoke = undefined;
+    if (anglo) {
+      this.angloSmoke = this.add
+        .particles(0, 0, 'curl', {
+          x: { min: -22, max: -4 },
+          speedY: { min: -30, max: -20 },
+          speedX: { min: -11, max: 0 },
+          lifespan: 1600,
+          scale: { start: 0.6, end: 0.95 },
+          alpha: { values: [0, 0.95, 0.75, 0] },
+          rotate: { min: -14, max: 14 },
+          tint: FX.stoveSmoke,
+          frequency: ANGLO_IDLE,
+        })
+        .setDepth(DEPTH.groupUi - 20);
+      this.pin(this.angloSmoke, () => this.world.iso.projectWorld(anglo));
+    }
     // Sandals kick up a little dust as Rabbit hurries about; the bouncy pair, more of it.
     const sandals = this.build.perks.sandals;
     this.dust = undefined;
@@ -451,6 +477,16 @@ export class ShiftScene extends Phaser.Scene {
           if (!this.started || this.paused || this.ended) return;
           const p = this.sp(slot.x - 22, slot.y + 11, slot.h - 20);
           this.fx.glint(p.x, p.y, 30);
+        },
+      });
+    }
+    // The stall cat breathes out a zzz now and then while it sleeps.
+    if (this.world.catHead) {
+      this.time.addEvent({
+        delay: 2600,
+        loop: true,
+        callback: () => {
+          if (this.started && !this.paused && !this.ended && this.world.catAsleep) this.catZzz();
         },
       });
     }
@@ -980,6 +1016,13 @@ export class ShiftScene extends Phaser.Scene {
         sfx(this, 'pickup', { rate: 1.1 + Math.min(e.streak, 10) * 0.05, volume: 0.5 });
         if (v && e.streak >= 2) this.fx.floatText(v.uiAt.x + 90, v.uiAt.y + 10, t().float.prompt(num(this.sim.streakMult, 1)), FLOAT.honey, 24, 0, 50);
         if (e.streak === 3) this.hints.show('streak', () => t().hints.streak, 8000);
+        // The stall cat keeps the streak going, and purrs as it grows.
+        const cat = this.world.catHead;
+        if (cat) {
+          this.world.catPurr();
+          const p = this.world.iso.projectWorld(cat);
+          this.fx.emote(p.x, p.y, 'emote_hearts', 46);
+        }
         break;
       }
       case 'streakLost':
@@ -1471,6 +1514,18 @@ export class ShiftScene extends Phaser.Scene {
     });
   }
 
+  /** A sleepy zzz drifting up off the stall cat, growing as it goes, away from the helper. */
+  private catZzz() {
+    const head = this.world.catHead;
+    if (!head) return;
+    const p = this.world.iso.projectWorld(head);
+    const k = markScale();
+    const z = this.add.image(p.x, p.y, 'emote_zzz').setDepth(DEPTH.groupUi - 20).setAlpha(0).setScale(0.32 * k);
+    this.tweens.add({ targets: z, alpha: 1, duration: 400 });
+    this.tweens.add({ targets: z, x: p.x - 24 * k, y: p.y - 54 * k, scale: 0.72 * k, duration: 2200, ease: 'Sine.easeOut' });
+    this.tweens.add({ targets: z, alpha: 0, duration: 500, delay: 1700, onComplete: () => z.destroy() });
+  }
+
   /** A fan of notes thrown up off the busker, each its own colour. */
   private noteFlourish(at: THREE.Vector3) {
     const p = this.world.iso.projectWorld(at);
@@ -1696,6 +1751,11 @@ export class ShiftScene extends Phaser.Scene {
       c.angle = tk.progress >= 0 ? Math.sin(this.time.now / 120 + i) * 3 : 0;
     });
     this.world.cooking = sim.cooking.length > 0;
+    // The clay stove is the fourth burner: the helper works it once the cart's three are full.
+    // (Setting an emitter's frequency restarts its count, so only when it changes.)
+    const busy = sim.cooking.length > 3;
+    if (busy !== this.world.helperBusy) this.angloSmoke?.setFrequency(busy ? ANGLO_BUSY : ANGLO_IDLE);
+    this.world.helperBusy = busy;
   }
 
   // ---------------------------------------------------------------------------

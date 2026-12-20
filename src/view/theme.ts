@@ -134,6 +134,8 @@ export const TYPE = {
 export const FX = {
   steam: 0xffffff,
   smoke: 0x9d93b3,
+  /** Charcoal smoke over the pale staff tiles: lighter than the cart's, drawn as a curl. */
+  stoveSmoke: 0xd9d3e8,
   washBubbles: [0xe6f4ff, 0xffffff, 0xd8ecff],
   fireflies: [0xfff1b8, 0xffd9b8, 0xd8fff0],
   burst: [0xffd166, 0xff9eb8, 0x9fe3ef, 0xffffff],

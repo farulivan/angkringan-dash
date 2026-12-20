@@ -30,7 +30,7 @@ import { nightRig, warmLight } from './lighting';
 import { Character, OUTFITS, SPECIES, seatOffset, type OutfitSpec } from './actors/character';
 import { G, Kit, batchStatic } from './geom';
 import { PAL, poolTexture, ringTexture } from './materials';
-import { BOH, DECOR, PERK_SPOTS, POLES, QUEUE_MAT, QUEUE_ROPE, QUEUE_SPOTS, ROOM, STALL_AT, STOOL_ACROSS, STREET_DROP, TABLE_DEFS, TIP_BOX, WASH_AT, benches, stoolSpot, stoolTurn, tabletop, type Seat, type Vec } from '../sim/layout';
+import { BOH, DECOR, HELPER_TURN, PERK_SPOTS, POLES, QUEUE_MAT, QUEUE_ROPE, QUEUE_SPOTS, ROOM, STALL_AT, STOOL_ACROSS, STREET_DROP, TABLE_DEFS, TIP_BOX, WASH_AT, benches, stoolSpot, stoolTurn, tabletop, type Seat, type Vec } from '../sim/layout';
 import type { StallBuild } from '../sim/stall';
 import {
   SHELLS,
@@ -39,15 +39,18 @@ import {
   buildBusker,
   buildDeskBell,
   buildDeskFan,
+  buildHelperCorner,
   buildPeanutBasket,
   buildPostLamp,
   buildRadioCorner,
   buildShellDish,
+  buildStallCat,
   buildStool,
   buildTeaSet,
   buildTipBox,
   buildWovenTray,
   type Busker,
+  type StallCat,
   type TipBox,
 } from './env/upgrades';
 
@@ -77,6 +80,11 @@ export function groundAt(x: number, y: number): number {
 export function at(x: number, y: number, h = 0, out = new THREE.Vector3()): THREE.Vector3 {
   return out.set(x * M, h * M, y * M);
 }
+
+/** How close Rabbit comes, in cm, before the stall cat wakes up and watches. */
+const CAT_WAKES = 150;
+/** The cat's bed is built life size; in the stall it stands larger, to be found at a glance. */
+const CAT_SCALE = 1.2;
 
 const put = <T extends THREE.Object3D>(o: T, x: number, y: number, h = 0): T => {
   o.position.set(x * M, h * M, y * M);
@@ -372,8 +380,12 @@ export class World3D {
   readonly radioNotes: THREE.Vector3[] = [];
   /** Where they rise from the busker, if the stall has one. */
   buskerNotes: THREE.Vector3 | null = null;
+  /** Where smoke rises off the helper's clay stove, if the stall has Burner II. */
+  angloSmoke: THREE.Vector3 | null = null;
   /** Panda works the grill harder while anything is cooking. */
   cooking = false;
+  /** The helper fans hard while a dish cooks on the clay stove. */
+  helperBusy = false;
   /** Runs at the end of each 3D frame, after the characters have moved. */
   onFrame?: (dt: number, now: number) => void;
   private readonly actors = new Set<Actor>();
@@ -385,6 +397,7 @@ export class World3D {
   /** The Tip Box at the front edge of the deck. */
   private tipBox: TipBox | null = null;
   private busker: Busker | null = null;
+  private cat: StallCat | null = null;
   /** The service bell on the cart, and where its dome is in the world. */
   private bell: { ring(): void; at: THREE.Vector3 } | null = null;
   /** A fan blows on the charcoal, so it glows hotter while anything cooks. */
@@ -592,6 +605,33 @@ export class World3D {
       this.busker = b;
       this.perkUpdates.push((dt, now) => b.update(dt, now));
     }
+    // The stall cat: asleep in its bed past the cart's far end, until Rabbit comes close.
+    if (build.perks.cat) {
+      const cat = buildStallCat();
+      const spot = PERK_SPOTS.cat;
+      put(cat.object, spot.x, spot.y);
+      cat.object.rotation.y = Math.PI / 4;
+      cat.object.scale.setScalar(CAT_SCALE);
+      cat.object.name = 'perk:cat';
+      scene.add(cat.object);
+      this.cat = cat;
+      const look = new THREE.Vector3();
+      this.perkUpdates.push((dt, now) => {
+        const near = Math.hypot(this.hero.x - spot.x, this.hero.y - spot.y) < CAT_WAKES;
+        cat.update(dt, now, near ? at(this.hero.x, this.hero.y, 95, look) : null);
+      });
+    }
+    // Burner II: the helper at a clay stove on the staff tiles, facing the cart.
+    if (build.perks.burner > 1) {
+      const corner = buildHelperCorner('kancil');
+      put(corner.object, PERK_SPOTS.helper.x, PERK_SPOTS.helper.y);
+      corner.object.rotation.y = HELPER_TURN;
+      corner.object.name = 'perk:burner';
+      scene.add(corner.object);
+      corner.object.updateMatrixWorld(true);
+      this.angloSmoke = corner.smokeFrom.clone().applyMatrix4(corner.object.matrixWorld);
+      this.perkUpdates.push((dt, now) => corner.update(dt, now, this.helperBusy));
+    }
 
     // A petromax on a bamboo pole by the entrance. Strings of bulbs come with the String Lights
     // perk: the first across the dining area, the second along the back. None runs along the
@@ -709,6 +749,21 @@ export class World3D {
     const box = this.tipBox;
     if (!box) return null;
     return { x: TIP_BOX.x + box.slot.x * 100, y: TIP_BOX.y + box.slot.z * 100, h: box.slot.y * 100 };
+  }
+
+  /** Where the cat's zzz and hearts rise from, in world metres, if the stall has a cat. */
+  get catHead(): THREE.Vector3 | null {
+    return this.cat ? this.cat.head.clone().applyMatrix4(this.cat.object.matrixWorld) : null;
+  }
+
+  /** The cat is curled up asleep. */
+  get catAsleep(): boolean {
+    return !!this.cat?.asleep;
+  }
+
+  /** The streak grows: the cat purrs. */
+  catPurr() {
+    this.cat?.purr();
   }
 
   /** A grumpy guest won over: the busker hops and plays a flourish. */
