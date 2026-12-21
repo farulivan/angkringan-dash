@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import * as THREE from 'three';
-import { ShiftSim, FIXED_DT, type Group, type GroupState, type Member, type SimEvent, type Target } from '../../sim/shift';
+import { ShiftSim, FIXED_DT, lineBackedUp, type Group, type GroupState, type Member, type SimEvent, type Target } from '../../sim/shift';
 import type { Run } from '../../sim/run';
 import { DISHES, TRAITS, TUNING, UPGRADES, nightDef, type DecorId, type DishId, type Mood, type PerkId, type Trait } from '../../sim/content';
 import {
@@ -43,7 +43,7 @@ import { sfx } from '../audio';
 import { BUBBLE_RES } from '../art';
 import { music } from '../music';
 import { Hud, HintBanner } from '../hud';
-import { newNightLog, showReport, type NightLog, type ReportAction } from '../report';
+import { newNightLog, showReport, type NightLog, type ReportAction, type ReportOpts } from '../report';
 import { Fx } from '../fx';
 import { fitPanel, fitScene, onResize } from '../screen';
 import { safe, screen, visible } from '../size';
@@ -157,6 +157,9 @@ export class ShiftScene extends Phaser.Scene {
   private unseen?: PerkId;
   private waiting: Phaser.GameObjects.Particles.ParticleEmitter[] = [];
   private acc = 0;
+  /** Where Rabbit stood before the sim's last step, and where Rabbit is drawn this frame. */
+  private readonly heroWas: Vec = { x: 0, y: 0 };
+  private readonly heroDrawn: Vec = { x: 0, y: 0 };
   private started = false;
   private paused = false;
   private ended = false;
@@ -372,6 +375,8 @@ export class ShiftScene extends Phaser.Scene {
   private buildHero() {
     const h = this.sim.hero;
     this.world.hero.place(h.x, h.y);
+    this.heroWas.x = this.heroDrawn.x = h.x;
+    this.heroWas.y = this.heroDrawn.y = h.y;
     this.world.hero.rest = this.heroRest;
     this.world.hero.face = this.heroRest;
     // Order slips in hand: a paper chip over Rabbit's head with how many.
@@ -783,6 +788,7 @@ export class ShiftScene extends Phaser.Scene {
     const s = t().results;
     const heading = tutorial && r.passed ? s.tutorialDone : r.passed ? (r.stars === 3 ? s.perfect : s.complete) : endless ? s.quiet : s.short;
     const actions: ReportAction[] = [];
+    let tip: ReportOpts['tip'];
     if (tutorial) {
       if (r.passed) {
         actions.push({ text: s.startNight(run.night), icon: 'ui_play', onClick: () => goTo(this, 'Shift', { run }) });
@@ -792,6 +798,8 @@ export class ShiftScene extends Phaser.Scene {
       }
     } else if (r.passed && !run.isLastNight) {
       actions.push({ text: s.choosePerk, icon: 'ui_next', onClick: () => goTo(this, 'Upgrade', { run }) });
+      // Every offer has New Table while one is left to build.
+      if (lineBackedUp(r) && run.canTake('table')) tip = { icon: 'ui_table', text: () => t().report.longLine };
     } else if (r.passed) {
       actions.push({ text: s.finish, icon: 'ui_check', onClick: () => goTo(this, 'RunEnd', { run, won: true, record }) });
     } else if (endless) {
@@ -809,13 +817,8 @@ export class ShiftScene extends Phaser.Scene {
       road: !tutorial,
       thresholds: this.sim.cfg.stars,
       actions,
-      fx: this.fx,
+      tip,
     });
-    if (r.passed) {
-      for (let i = 0; i < 4; i++) {
-        this.time.delayedCall(i * 180, () => this.fx.burst(W / 2 + (Math.random() - 0.5) * 900, 150, 30));
-      }
-    }
   }
 
   /** Skip the rest of the tutorial and start night 1. */
@@ -845,6 +848,8 @@ export class ShiftScene extends Phaser.Scene {
     if (live) {
       this.acc += dt;
       while (this.acc >= FIXED_DT) {
+        this.heroWas.x = this.sim.hero.x;
+        this.heroWas.y = this.sim.hero.y;
         this.sim.step(FIXED_DT);
         this.acc -= FIXED_DT;
       }
@@ -880,7 +885,7 @@ export class ShiftScene extends Phaser.Scene {
   }
 
   private overHero(h = 175): Vec {
-    return this.sp(this.sim.hero.x, this.sim.hero.y, h);
+    return this.sp(this.heroDrawn.x, this.heroDrawn.y, h);
   }
 
   private onSimEvent(e: SimEvent) {
@@ -1905,11 +1910,19 @@ export class ShiftScene extends Phaser.Scene {
   private syncHero() {
     const h = this.sim.hero;
     const hero = this.world.hero;
-    hero.x = h.x;
-    hero.y = h.y;
+    // The sim moves Rabbit a step of FIXED_DT at a time, and a frame takes none, one or two of
+    // them: on a 120 Hz screen, one every other frame. Drawn where the sim has Rabbit, Rabbit
+    // would stop and jump. Drawn between the last two steps, as far as the clock is into the
+    // next one, Rabbit walks smoothly, a step behind.
+    const k = Math.min(1, this.acc / FIXED_DT);
+    const at = this.heroDrawn;
+    at.x = this.heroWas.x + (h.x - this.heroWas.x) * k;
+    at.y = this.heroWas.y + (h.y - this.heroWas.y) * k;
+    hero.x = at.x;
+    hero.y = at.y;
     hero.walking = h.moving;
     if (this.dust) {
-      const feet = this.sp(h.x, h.y, 3);
+      const feet = this.sp(at.x, at.y, 3);
       this.dust.setPosition(feet.x, feet.y);
       this.dust.emitting = h.moving && this.started && !this.paused;
     }
@@ -1923,7 +1936,7 @@ export class ShiftScene extends Phaser.Scene {
     }
     this.syncHands();
 
-    const badge = this.sp(h.x, h.y, MARK.badge.h);
+    const badge = this.sp(at.x, at.y, MARK.badge.h);
     const w = markScale();
     this.ticketBadge
       .setVisible(h.tickets.length > 0)

@@ -15,6 +15,7 @@ import {
   type ModifierDef,
   type Mood,
   type NightDef,
+  type PerkId,
   type RunStats,
   type UpgradeDef,
 } from './content';
@@ -224,12 +225,18 @@ export class Run {
     return this.perks.filter((p) => p === id).length;
   }
 
+  /** Whether a perk can still be taken, so it can come up in an offer. */
+  canTake(id: PerkId): boolean {
+    const perk = UPGRADES.find((u) => u.id === id);
+    return !!perk && this.stacksOf(id) < perk.max;
+  }
+
   /**
    * The perks on offer after a night. While a table is left to build, New Table is always one of
    * them, so a full line is never down to luck; the rest are drawn at random.
    */
   offerPerks(count = 3): UpgradeDef[] {
-    const available = UPGRADES.filter((u) => this.stacksOf(u.id) < u.max);
+    const available = UPGRADES.filter((u) => this.canTake(u.id));
     const table = available.find((u) => u.id === 'table');
     const others = this.rng.shuffle(available.filter((u) => u !== table));
     if (!table) return others.slice(0, count);

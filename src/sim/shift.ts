@@ -208,6 +208,14 @@ export interface ShiftResult {
   walkedBy?: number;
 }
 
+/** A group waiting this many seconds in line, on average, is a line a player would notice. */
+export const LONG_LINE = 10;
+
+/** The line backed up: a group found it full and turned back, or groups waited long in it. */
+export function lineBackedUp(r: ShiftResult): boolean {
+  return (r.walkedBy ?? 0) > 0 || (r.lineWait ?? 0) > LONG_LINE;
+}
+
 export class ShiftSim {
   readonly cfg: ShiftConfig;
   readonly rng: Rng;

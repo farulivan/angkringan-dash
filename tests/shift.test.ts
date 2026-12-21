@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BASE_STATS, BASE_TABLES, CLASSIC_NIGHTS, EVENTS_FROM, NIGHTS, TABLE_ORDER, STAR_DECOR, TUNING, UPGRADES, nightDef, starThresholds, starsFor, type NightDef } from '../src/sim/content';
-import { ShiftSim, FIXED_DT, type ShiftConfig, type ShiftResult } from '../src/sim/shift';
+import { ShiftSim, FIXED_DT, LONG_LINE, lineBackedUp, type ShiftConfig, type ShiftResult } from '../src/sim/shift';
 import { Bot, pickPerk, type PerkPolicy } from '../src/sim/bot';
 import { Run, type RunMode, type RunSave } from '../src/sim/run';
 import { route, nodeAt, tableSpot, KITCHEN_SPOT, TABLE_DEFS } from '../src/sim/layout';
@@ -313,6 +313,7 @@ describe('stars and runs', () => {
       const offer = run.offerPerks();
       expect(offer).toHaveLength(3);
       const table = offer.find((u) => u.id === 'table');
+      expect(run.canTake('table')).toBe(run.stacksOf('table') < TABLE_ORDER.length);
       if (run.stacksOf('table') < TABLE_ORDER.length) {
         expect(table, `pick ${i}`).toBeDefined();
         run.takePerk(table!);
@@ -323,6 +324,15 @@ describe('stars and runs', () => {
     expect(run.tables()).toEqual([...BASE_TABLES, ...TABLE_ORDER]);
     run.ensureModifier();
     expect(run.shiftConfig().tables).toEqual(run.tables());
+  });
+
+  it('calls the line backed up when a group turned back or the wait ran long', () => {
+    // A night saved before the line was measured has neither count.
+    const night: ShiftResult = { coins: 0, goal: 0, passed: true, stars: 0, served: 0, lost: 0, cheered: 0, guests: 0, bestStreak: 0, earned: { food: 0, tips: 0, streak: 0, cheer: 0 } };
+    expect(lineBackedUp(night)).toBe(false);
+    expect(lineBackedUp({ ...night, lineWait: LONG_LINE, walkedBy: 0 })).toBe(false);
+    expect(lineBackedUp({ ...night, lineWait: LONG_LINE + 0.5, walkedBy: 0 })).toBe(true);
+    expect(lineBackedUp({ ...night, lineWait: 2, walkedBy: 1 })).toBe(true);
   });
 
   it('string lights bring more sunny guests', () => {

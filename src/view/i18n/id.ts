@@ -170,6 +170,7 @@ export const id: Strings = {
     stormAt: (time) => `${time} · satu rombongan pergi dengan kesal`,
     decorNew: 'Baru untuk angkringanmu',
     decorNext: (n) => `${n} bintang lagi untuk`,
+    longLine: 'Malam ini antreannya panjang. Dengan Meja Baru, tamu bisa lebih cepat duduk.',
   },
 
   review: {

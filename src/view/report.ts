@@ -1,17 +1,16 @@
 import Phaser from 'phaser';
 import { DEPTH, FX, PAL, TXT, W, css, label, title } from './theme';
 import { bake } from './paint';
-import { Bubble, PLATES, button, card, chip, dimmer, divider, fitImage, frame, iconWell, type ButtonOpts } from './ui';
+import { Bubble, PLATES, button, card, chip, dimmer, divider, fitImage, frame, iconWell, tipCard, type ButtonOpts } from './ui';
 import { NightRoad } from './road';
 import { fitPanel } from './screen';
 import { sfx } from './audio';
-import { num, t } from './i18n';
+import { num, t, type Text } from './i18n';
 import { DISHES, type DecorId, type DishId } from '../sim/content';
 import type { Run } from '../sim/run';
 import type { ShiftResult } from '../sim/shift';
 import { nextDecor } from '../sim/stall';
 import { decorTexture } from '../view3d/portraits';
-import type { Fx } from './fx';
 
 /**
  * The night report, shown when a night ends: the run so far as the night road, then three cards
@@ -50,12 +49,14 @@ export interface ReportOpts {
   /** Stars for the night's three thresholds. */
   thresholds: [number, number, number];
   actions: ReportAction[];
-  fx: Fx;
+  /** Advice on the choice the first button leads to, on a note beside the buttons. */
+  tip?: { icon: string; text: Text };
 }
 
 const FRAME_W = 1700;
 const INNER_W = 1600;
 const GAP = 28;
+const TIP_W = 600;
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -104,20 +105,38 @@ export function showReport(scene: Phaser.Scene, o: ReportOpts): Phaser.GameObjec
   summaryCard(scene, root, box(1), o);
   guestsCard(scene, root, box(2), o);
 
-  // What next, across the frame's bottom edge.
+  // What next, across the frame's bottom edge, with any tip on that choice beside it.
   const widths = o.actions.map((_, i) => (i === 0 ? 480 : 340));
-  const total = widths.reduce((a, b) => a + b, 0) + (widths.length - 1) * 24;
+  const total = widths.reduce((a, b) => a + b, 0) + (widths.length - 1) * 24 + (o.tip ? 32 + TIP_W : 0);
   let bx = W / 2 - total / 2;
   o.actions.forEach((a, i) => {
     root.add(button(scene, bx + widths[i] / 2, f.bottom, a.text, a.onClick, { w: widths[i], h: 80, icon: a.icon, variant: a.variant ?? (i === 0 ? 'primary' : 'secondary') }));
     bx += widths[i] + 24;
   });
+  if (o.tip) tipNote(scene, root, bx + 8 + TIP_W / 2, f.bottom, o.tip);
+
+  // A won night throws confetti under the awning as the panel comes up, left and right in turn.
+  if (r.passed) {
+    [-430, 150, -150, 430].forEach((dx, i) => scene.time.delayedCall(300 + i * 160, () => confetti(scene, root, W / 2 + dx, f.body - 20, 26)));
+  }
 
   // Slide up into the place fitPanel gave it, which on a short screen isn't y = 0.
   const fitY = root.y;
   root.setAlpha(0).setY(fitY + 30);
   scene.tweens.add({ targets: root, alpha: 1, y: fitY, duration: 380, ease: 'Back.easeOut' });
   return root;
+}
+
+/**
+ * A tip pinned across the frame's bottom edge like the buttons, in a deeper tan than the paper it
+ * half covers. It comes up after the coins have counted, so it's the last thing read before
+ * choosing.
+ */
+function tipNote(scene: Phaser.Scene, root: Phaser.GameObjects.Container, x: number, y: number, tip: NonNullable<ReportOpts['tip']>) {
+  const note = tipCard(scene, x, y, tip.icon, tip.text, { width: TIP_W, role: 'sheet', size: 22, mark: false });
+  root.add(note);
+  note.setAlpha(0).setY(y + 18);
+  scene.tweens.add({ targets: note, alpha: 1, y, duration: 320, delay: 1400, ease: 'Back.easeOut' });
 }
 
 /** The decor tonight's stars brought, or else the next piece and how many stars it takes. */
@@ -170,7 +189,7 @@ function decorRow(scene: Phaser.Scene, root: Phaser.GameObjects.Container, x: nu
  * A pop of confetti inside a panel, drawn with it: the world's effects layer is under the
  * overlay, and added light would wash out to white on paper.
  */
-function confetti(scene: Phaser.Scene, root: Phaser.GameObjects.Container, x: number, y: number) {
+function confetti(scene: Phaser.Scene, root: Phaser.GameObjects.Container, x: number, y: number, count = 18) {
   const bits = scene.add.particles(0, 0, 'confetti', {
     speed: { min: 160, max: 340 },
     angle: { min: 200, max: 340 },
@@ -183,8 +202,26 @@ function confetti(scene: Phaser.Scene, root: Phaser.GameObjects.Container, x: nu
     emitting: false,
   });
   root.add(bits);
-  bits.explode(18, x, y);
+  bits.explode(count, x, y);
   scene.time.delayedCall(1000, () => bits.destroy());
+}
+
+/** Little stars thrown out round a star as it lands, drawn inside the panel like the confetti. */
+function starBurst(scene: Phaser.Scene, root: Phaser.GameObjects.Container, x: number, y: number) {
+  const k = 22 / scene.textures.getFrame('star').width;
+  const bits = scene.add.particles(0, 0, 'star', {
+    speed: { min: 170, max: 290 },
+    angle: { min: 0, max: 360 },
+    rotate: { min: -30, max: 30 },
+    lifespan: 650,
+    gravityY: 320,
+    scale: { start: k, end: k * 0.4 },
+    alpha: { start: 1, end: 0 },
+    emitting: false,
+  });
+  root.add(bits);
+  bits.explode(9, x, y);
+  scene.time.delayedCall(800, () => bits.destroy());
 }
 
 type Box = { x: number; top: number; bottom: number; left: number; right: number };
@@ -346,7 +383,7 @@ function summaryCard(scene: Phaser.Scene, root: Phaser.GameObjects.Container, b:
       scene.time.delayedCall(500 + i * 380, () => {
         scene.tweens.add({ targets: st, scale: sc, angle: { from: -40, to: 0 }, duration: 420, ease: 'Back.easeOut' });
         sfx(scene, 'ding', { rate: 1 + i * 0.18 });
-        o.fx.burst(x, y, 20);
+        starBurst(scene, root, x, y);
       });
     }
   }
