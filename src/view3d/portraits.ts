@@ -1,7 +1,9 @@
 import type Phaser from 'phaser';
 import * as THREE from 'three';
 import { BODY, Character, OUTFITS } from './actors/character';
+import { decorModel } from './env/decor';
 import { Stage } from './stage';
+import type { DecorId } from '../sim/content';
 
 const SIZE = 128;
 
@@ -13,23 +15,50 @@ const SIZE = 128;
 export function headTexture(scene: Phaser.Scene, species: string): string {
   const key = `head:${species}`;
   if (scene.textures.exists(key)) return key;
-  const renderer = Stage.get(scene.game).renderer;
-
-  const stage = new THREE.Scene();
   const char = new Character({ species, outfit: OUTFITS.hoodie });
   char.update(0, 0);
-  stage.add(char.root);
-  stage.add(new THREE.HemisphereLight('#f6f2ff', '#b9a9c4', 2.3));
-  const sun = new THREE.DirectionalLight('#ffffff', 1.5);
-  sun.position.set(0.8, 1.8, 2.4);
-  stage.add(sun);
   // Framed on the head, seen a little from above, the way the game camera sees guests.
   const headY = BODY.neckY + BODY.headY;
   const camera = new THREE.PerspectiveCamera(24, 1, 0.1, 20);
   camera.position.set(0, headY + 0.42, 2.05);
   camera.lookAt(0, headY + 0.02, 0);
+  snapshot(scene, key, char.root, camera, SIZE);
+  return key;
+}
 
-  const target = new THREE.WebGLRenderTarget(SIZE, SIZE, { samples: 4 });
+/**
+ * A piece of decor as a Phaser texture (`decor:<id>`), for the night report: its own model,
+ * framed whole from a little above, so the picture is the thing the stars bring.
+ */
+export function decorTexture(scene: Phaser.Scene, id: DecorId): string {
+  const key = `decor:${id}`;
+  if (scene.textures.exists(key)) return key;
+  const { object, yaw, pitch } = decorModel(id);
+  object.updateMatrixWorld(true);
+  const sphere = new THREE.Box3().setFromObject(object).getBoundingSphere(new THREE.Sphere());
+  const fov = 22;
+  const camera = new THREE.PerspectiveCamera(fov, 1, 0.05, 60);
+  const dist = (sphere.radius / Math.sin(THREE.MathUtils.degToRad(fov / 2))) * 0.94;
+  camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(sphere.center);
+  camera.lookAt(sphere.center);
+  snapshot(scene, key, object, camera, 160);
+  return key;
+}
+
+/**
+ * Render `subject` once into a transparent square image and add it to Phaser's textures under
+ * `key`, lit the way the stall lights its guests. Frees the subject's geometry afterwards.
+ */
+function snapshot(scene: Phaser.Scene, key: string, subject: THREE.Object3D, camera: THREE.Camera, size: number) {
+  const renderer = Stage.get(scene.game).renderer;
+  const stage = new THREE.Scene();
+  stage.add(subject);
+  stage.add(new THREE.HemisphereLight('#f6f2ff', '#b9a9c4', 2.3));
+  const sun = new THREE.DirectionalLight('#ffffff', 1.5);
+  sun.position.set(0.8, 1.8, 2.4);
+  stage.add(sun);
+
+  const target = new THREE.WebGLRenderTarget(size, size, { samples: 4 });
   target.texture.colorSpace = THREE.SRGBColorSpace;
   const prevTarget = renderer.getRenderTarget();
   const prevColor = renderer.getClearColor(new THREE.Color());
@@ -39,21 +68,21 @@ export function headTexture(scene: Phaser.Scene, species: string): string {
   renderer.setClearColor(0x000000, 0);
   renderer.clear();
   renderer.render(stage, camera);
-  const px = new Uint8Array(SIZE * SIZE * 4);
-  renderer.readRenderTargetPixels(target, 0, 0, SIZE, SIZE, px);
+  const px = new Uint8Array(size * size * 4);
+  renderer.readRenderTargetPixels(target, 0, 0, size, size, px);
   renderer.setRenderTarget(prevTarget);
   renderer.setClearColor(prevColor, prevAlpha);
   renderer.info.autoReset = prevAuto;
 
   // Flip rows (GL reads bottom-up) and undo the premultiplied edges the multisampling leaves.
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = SIZE;
+  canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-  const img = ctx.createImageData(SIZE, SIZE);
-  for (let y = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++) {
-      const src = ((SIZE - 1 - y) * SIZE + x) * 4;
-      const dst = (y * SIZE + x) * 4;
+  const img = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const src = ((size - 1 - y) * size + x) * 4;
+      const dst = (y * size + x) * 4;
       const a = px[src + 3];
       const k = a > 0 ? 255 / a : 0;
       img.data[dst] = Math.min(255, px[src] * k);
@@ -66,6 +95,5 @@ export function headTexture(scene: Phaser.Scene, species: string): string {
   scene.textures.addCanvas(key, canvas);
 
   target.dispose();
-  char.root.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
-  return key;
+  subject.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
 }

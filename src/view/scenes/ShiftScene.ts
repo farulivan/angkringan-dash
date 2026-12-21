@@ -32,7 +32,7 @@ import {
   type Seat,
   type Vec,
 } from '../../sim/layout';
-import type { StallBuild } from '../../sim/stall';
+import { nextDecor, type StallBuild } from '../../sim/stall';
 import { HEIGHT, POP_S, World3D, groundAt, type Actor, type NewThing, type RevealBeat, type TableHandle } from '../../view3d/world';
 import { rayPick, snapPick, type Rect } from '../../view3d/picking';
 import { GROUP_UI, MARK, colliders, hitKey, hudLayout, inHud, markScale, pickRules, type HitTarget, type PickState } from '../../view3d/plan';
@@ -53,7 +53,7 @@ import { MENU, MenuSheet, type MenuTab } from '../menu';
 import { settings } from '../settings';
 import { clearRun, markSeen, recordRun, saveRun } from '../save';
 import { shownDecor, shownReveal, shownStall } from '../devStall';
-import { headTexture } from '../../view3d/portraits';
+import { decorTexture, headTexture } from '../../view3d/portraits';
 import { num, t, t as tr } from '../i18n';
 
 interface GroupView {
@@ -276,6 +276,10 @@ export class ShiftScene extends Phaser.Scene {
     });
     this.world.onFrame = (dt) => this.updateFlights(dt);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.world.dispose());
+    // Whatever tonight's stars do, the night report pictures the first piece of decor past the
+    // stars so far. Its picture is drawn now, while the night loads, so the report opens smoothly.
+    const coming = nextDecor(this.run.totalStars);
+    if (coming && !this.run.isTutorial) decorTexture(this, coming.id);
 
     this.buildTables();
     this.buildHero();

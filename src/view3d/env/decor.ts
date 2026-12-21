@@ -3,8 +3,9 @@ import { seeded } from '../../view/art';
 import { propEyes } from '../actors/character';
 import { G, Kit, paintGradient, xform } from '../geom';
 import { PAL } from '../materials';
-import { ropeSpan } from './props';
+import { buildBananaPlant, buildBecak, buildPlant, buildShopOpen, buildShopfront, ropeSpan } from './props';
 import { BIRDCAGE_ARM } from '../../sim/layout';
+import type { DecorId } from '../../sim/content';
 
 /**
  * Decor the run's stars bring: nobody picks it, it comes as the nights go well (`STAR_DECOR`).
@@ -343,7 +344,7 @@ function sangkar(): THREE.Group {
  * the pole. The dove looks about, coos with a puffed breast and a bow now and then, and hops
  * from one perch to the other, which sets the cage swinging.
  */
-export function buildBirdcage(): LiveDecor {
+export function buildBirdcage(): LiveDecor & { cage: THREE.Object3D } {
   const k = new Kit();
   // A crossed wooden foot with a block at the middle, and the bamboo pole up out of it.
   for (const ry of [0, Math.PI / 2]) k.add('toy', G.box(0.46, 0.05, 0.075, 0.016), PAL.woodDark, { y: 0.025, ry });
@@ -384,6 +385,7 @@ export function buildBirdcage(): LiveDecor {
   let clock = 0;
   return {
     object,
+    cage,
     update(dt) {
       clock += dt;
       // Looking about, in little turns of the head.
@@ -497,4 +499,46 @@ export function buildDecorationFlags(posts: number[], z: number): LiveDecor & { 
       strings.forEach((s, i) => (s.rotation.x = Math.sin(now * 1.5 + i * 1.7) * 0.13 + Math.sin(now * 3.1 + i) * 0.04));
     },
   };
+}
+
+// ---------------------------------------------------------------------------
+// Pictures
+// ---------------------------------------------------------------------------
+
+/**
+ * A piece of decor as the night report pictures it: the model, and the angle it's seen from
+ * (yaw round it from the front, and pitch from above, in radians). The shops are pictured as one
+ * small shop open late, the decoration flags as one string on its rope, and the birdcage as the
+ * cage alone, without its tall stand.
+ */
+export function decorModel(id: DecorId): { object: THREE.Object3D; yaw: number; pitch: number } {
+  switch (id) {
+    case 'snakePlant':
+      return { object: buildPlant(1.05), yaw: 0.3, pitch: 0.5 };
+    case 'banana':
+      return { object: buildBananaPlant(1), yaw: 0.4, pitch: 0.42 };
+    case 'flowers':
+      return { object: buildFlowerPots().object, yaw: 0.15, pitch: 0.5 };
+    case 'birdcage': {
+      const { cage } = buildBirdcage();
+      cage.position.set(0, 0, 0);
+      return { object: cage, yaw: 0.2, pitch: 0.32 };
+    }
+    case 'becak':
+      return { object: buildBecak(), yaw: 1.0, pitch: 0.42 };
+    case 'shopLights': {
+      const object = new THREE.Group();
+      const lit = buildShopOpen(1.5, 2.1, PAL.sage, 1);
+      object.add(buildShopfront(1.5, 2.1, '#86728d'), lit.window, lit.door);
+      return { object, yaw: 0.25, pitch: 0.3 };
+    }
+    case 'flags': {
+      const object = new THREE.Group();
+      const k = new Kit();
+      for (const x of [0, 1.3]) k.add('toy', G.cyl(0.032, 0.035, 0.92, 10), PAL.bamboo, { x, y: 0.46 });
+      k.add('cloth', new THREE.TubeGeometry(ropeSpan(0, 1.3, 0), 16, 0.022, 8), '#dcc69a');
+      object.add(k.build(), buildDecorationFlags([0, 1.3], 0).object);
+      return { object, yaw: 0.2, pitch: 0.3 };
+    }
+  }
 }

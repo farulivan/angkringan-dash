@@ -4,7 +4,7 @@ import { ShiftSim, FIXED_DT, type ShiftConfig, type ShiftResult } from '../src/s
 import { Bot, pickPerk, type PerkPolicy } from '../src/sim/bot';
 import { Run, type RunMode, type RunSave } from '../src/sim/run';
 import { route, nodeAt, tableSpot, KITCHEN_SPOT, TABLE_DEFS } from '../src/sim/layout';
-import { BARE_STALL, FULL_STALL, decorBetween } from '../src/sim/stall';
+import { BARE_STALL, FULL_STALL, decorBetween, nextDecor } from '../src/sim/stall';
 
 /** A night's shift as a new run would set it up: no perks, no event, the two first tables. Defaults to night 1. */
 function config(overrides: Partial<ShiftConfig> = {}, n: NightDef = NIGHTS[1]): ShiftConfig {
@@ -351,7 +351,7 @@ describe('stars and runs', () => {
     expect(FULL_STALL.decor).toEqual(STAR_DECOR.map((d) => d.id));
   });
 
-  it('brings each piece of decor on the night its stars pass', () => {
+  it('brings each piece of decor on the night its stars pass, and knows the next', () => {
     const night = (stars: number, passed = true): ShiftResult => ({ coins: 300, goal: 55, passed, stars, served: 9, lost: 0, cheered: 0, guests: 14, bestStreak: 4, earned: { food: 250, tips: 50, streak: 0, cheer: 0 } });
     const run = new Run({ seed: 21 });
     run.results = [null, night(3), night(2), night(0, false), night(3)];
@@ -362,6 +362,9 @@ describe('stars and runs', () => {
     run.results[3] = night(2, false);
     expect(run.decorFrom(4)).toEqual(['banana']);
     expect(decorBetween(2, 6)).toEqual(['snakePlant', 'banana']);
+    expect(nextDecor(8)).toEqual({ id: 'flowers', stars: 10 });
+    expect(nextDecor(26)?.id).toBe('flags');
+    expect(nextDecor(STAR_DECOR.at(-1)!.stars)).toBeNull();
   });
 
   it('loads a version 2 save with the tables its night had', () => {

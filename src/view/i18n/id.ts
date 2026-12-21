@@ -168,6 +168,8 @@ export const id: Strings = {
     at: (time, coins) => `${time} · ${coins} koin`,
     stormKey: 'Rombongan pergi dengan kesal',
     stormAt: (time) => `${time} · satu rombongan pergi dengan kesal`,
+    decorNew: 'Baru untuk angkringanmu',
+    decorNext: (n) => `${n} bintang lagi untuk`,
   },
 
   review: {

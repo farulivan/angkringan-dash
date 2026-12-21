@@ -174,6 +174,10 @@ export const en = {
     at: (time: string, coins: string) => `${time} · ${coins} coins`,
     stormKey: 'A group stormed off',
     stormAt: (time: string) => `${time} · a group stormed off`,
+    /** Over the decor tonight's stars brought. */
+    decorNew: 'New for your stall',
+    /** Over the next piece of decor, with how many stars it still takes. */
+    decorNext: (n: number) => (n === 1 ? 'One more star for' : `${n} more stars for`),
   },
 
   review: {
