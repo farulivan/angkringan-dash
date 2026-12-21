@@ -174,6 +174,10 @@ export const en = {
     at: (time: string, coins: string) => `${time} · ${coins} coins`,
     stormKey: 'A group stormed off',
     stormAt: (time: string) => `${time} · a group stormed off`,
+    /** Over the decor tonight's stars brought. */
+    decorNew: 'New for your stall',
+    /** Over the next piece of decor, with how many stars it still takes. */
+    decorNext: (n: number) => (n === 1 ? 'One more star for' : `${n} more stars for`),
   },
 
   review: {
@@ -357,6 +361,17 @@ export const en = {
       desc: "Everyone loves the stall's cat. Guests count as promptly served for 50% longer, and your streak can climb 4 steps higher.",
     },
     lights: { name: 'String Lights', desc: 'Strings of warm bulbs over the tables. A bright stall draws more cheerful guests.' },
+  },
+
+  /** Decor the run's stars bring, by `DecorId`. */
+  decor: {
+    snakePlant: { name: 'Snake Plant' },
+    banana: { name: 'Banana Plant' },
+    flowers: { name: 'Potted Flowers' },
+    birdcage: { name: 'Perkutut Birdcage' },
+    becak: { name: "A Regular's Becak" },
+    shopLights: { name: 'Shops Open Late' },
+    flags: { name: 'Decoration Flag' },
   },
 
   event: {

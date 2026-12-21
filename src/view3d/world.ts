@@ -19,6 +19,8 @@ import {
   buildPlant,
   buildPole,
   buildQueueRunner,
+  buildShopOpen,
+  buildShopShut,
   buildShopfront,
   buildTable,
   buildWashStation,
@@ -31,7 +33,7 @@ import { Character, OUTFITS, SPECIES, seatOffset, type OutfitSpec } from './acto
 import { G, Kit, batchStatic } from './geom';
 import { PAL, poolTexture, ringTexture } from './materials';
 import { BOH, DECOR, HELPER_TURN, PERK_SPOTS, POLES, QUEUE_MAT, QUEUE_ROPE, QUEUE_SPOTS, ROOM, STALL_AT, STOOL_ACROSS, STREET_DROP, TABLE_DEFS, TIP_BOX, WASH_AT, benches, stoolSpot, stoolTurn, tabletop, type Seat, type Vec } from '../sim/layout';
-import { TABLE_ORDER, type PerkId } from '../sim/content';
+import { TABLE_ORDER, type DecorId, type PerkId } from '../sim/content';
 import type { StallBuild } from '../sim/stall';
 import {
   SHELLS,
@@ -54,6 +56,7 @@ import {
   type StallCat,
   type TipBox,
 } from './env/upgrades';
+import { buildBirdcage, buildDecorationFlags, buildFlowerPots } from './env/decor';
 
 export { GAME_VIEW };
 
@@ -337,7 +340,12 @@ export interface WorldOptions {
   flicker?: boolean;
   /** A perk on its first night: what it put in the stall stays hidden until `reveal`. */
   reveal?: PerkId;
+  /** Decor on its first night, the stars having brought it last night: hidden the same way. */
+  newDecor?: DecorId[];
 }
+
+/** Something in the stall for the first time tonight: a perk picked, or decor the stars brought. */
+export type NewThing = PerkId | DecorId;
 
 export interface TableHandle {
   id: number;
@@ -351,7 +359,7 @@ export interface TableHandle {
   aura: THREE.Mesh;
 }
 
-/** A thing a perk put in the stall, popped in on the perk's first night. */
+/** A thing a perk or the stars put in the stall, popped in on its first night. */
 interface PerkPiece {
   object: THREE.Object3D;
   /** Its scale standing in full. */
@@ -363,11 +371,13 @@ interface PerkPiece {
   from?: THREE.Vector3;
   /** What hangs off it and simply appears as it pops, like a tray's string. */
   with?: THREE.Object3D[];
+  /** What it takes the place of, gone as it pops, like a shop's shutters as its window lights. */
+  replaces?: THREE.Object3D[];
   /** The space it takes standing in full, in world metres. */
   box: THREE.Box3;
 }
 
-/** One piece of a new perk coming in, for the scene to answer with a sparkle and a sound. */
+/** One piece of a new perk or decor coming in, for the scene to answer with a sparkle and a sound. */
 export interface RevealBeat {
   /** Over the piece, in world metres. */
   at: THREE.Vector3;
@@ -440,16 +450,19 @@ export class World3D {
   private readonly strings: BulbString[] = [];
   /** Each table's pile of peanut shells, and how many shells it shows. */
   private readonly shellPiles = new Map<number, { show(n: number): void; n: number }>();
-  /** What the perks added that moves on its own: the fan's blades, the bell's shiver, the tip box's jump. */
+  /**
+   * What the perks and the decor added that moves on its own: the fan's blades, the bell's
+   * shiver, the tip box's jump, the bird in its cage.
+   */
   private readonly perkUpdates: ((dt: number, now: number) => void)[] = [];
   /** The Tip Box at the front edge of the deck. */
   private tipBox: TipBox | null = null;
   private busker: Busker | null = null;
   private cat: StallCat | null = null;
-  /** Tonight's new perk, until it has been revealed. */
-  private revealing: PerkId | null;
-  /** What each perk put in the stall, for the reveal on its first night. */
-  private readonly pieces = new Map<PerkId, PerkPiece[]>();
+  /** Tonight's new perk and decor, each until it has been revealed. */
+  private readonly revealing: Set<NewThing>;
+  /** What each of them put in the stall, for the reveal on its first night. */
+  private readonly pieces = new Map<NewThing, PerkPiece[]>();
   /** Pieces growing in, each with the time since it started (negative while it waits its turn). */
   private readonly pops: { piece: PerkPiece; t: number }[] = [];
   /** A new string of lights, dark until the reveal lights it bulb by bulb. */
@@ -473,12 +486,12 @@ export class World3D {
 
   constructor(game: Phaser.Game, opts: WorldOptions) {
     this.stage = Stage.get(game);
-    this.revealing = opts.reveal ?? null;
+    this.revealing = new Set([...(opts.newDecor ?? []), ...(opts.reveal ? [opts.reveal] : [])]);
     const scene = this.scene;
-    // A perk's things are batched with the scenery, except on its first night, when they stand on
-    // their own so they can pop in.
-    const keep = (id: PerkId, o: THREE.Object3D, batch: THREE.Object3D) => {
-      if (this.revealing !== id) {
+    // A perk's things, and the decor's, are batched with the scenery, except on their first
+    // night, when they stand on their own so they can pop in.
+    const keep = (id: NewThing, o: THREE.Object3D, batch: THREE.Object3D) => {
+      if (!this.revealing.has(id)) {
         batch.add(o);
         return;
       }
@@ -502,7 +515,7 @@ export class World3D {
     // On the lights' first night the stall opens as dim as the night before, and warms up as the
     // new bulbs come on.
     const glow = (set: (k: number) => void) => {
-      if (this.revealing === 'lights') this.warmUp.push(set);
+      if (this.revealing.has('lights')) this.warmUp.push(set);
     };
     {
       const was = dims[opts.build.perks.lights - 1] ?? dim;
@@ -522,18 +535,43 @@ export class World3D {
     scene.add(buildStreet(), falloff, buildDeck(ROOM.w * M, ROOM.d * M));
     statics.add(buildTileFloor(BOH.w * M, ROOM.d * M));
 
-    // Kampung shops across the street behind both back edges fill the top of the frame.
-    const shops: [number, number, string, string][] = [[1.6, 3.3, '#6f8590', PAL.rose], [4.6, 3.8, '#86728d', PAL.sage], [7.5, 3.1, '#6e7a9a', PAL.butter]];
-    shops.forEach(([x, h, wall, trim], i) => {
-      const s = buildShopfront(2.7, h, wall, trim, i);
-      s.position.set(x, STREET_Y, -1.1);
-      statics.add(s);
-    });
-    ([[1.4, 3.6, '#7a7a96', PAL.peach], [4.2, 3.2, '#6c8288', PAL.lilac]] as const).forEach(([z, h, wall, trim], i) => {
-      const s = buildShopfront(2.6, h, wall, trim, i + 1);
-      s.position.set(-1.1, STREET_Y, z);
-      s.rotation.y = Math.PI / 2;
-      statics.add(s);
+    // Kampung shops across the street behind both back edges fill the top of the frame. They
+    // stay shut until the stall is known well enough to keep the street up late, and on that
+    // first night each window and door lights up in turn.
+    const lightsUp = this.revealing.has('shopLights');
+    const open = opts.build.decor.includes('shopLights') && !lightsUp;
+    const shops: [number, number, number, string, string, boolean][] = [
+      [1.6, -1.1, 3.3, '#6f8590', PAL.rose, false],
+      [4.6, -1.1, 3.8, '#86728d', PAL.sage, false],
+      [7.5, -1.1, 3.1, '#6e7a9a', PAL.butter, false],
+      [-1.1, 1.4, 3.6, '#7a7a96', PAL.peach, true],
+      [-1.1, 4.2, 3.2, '#6c8288', PAL.lilac, true],
+    ];
+    shops.forEach(([x, z, h, wall, trim, side], i) => {
+      const w = side ? 2.6 : 2.7;
+      const place = (o: THREE.Object3D) => {
+        o.position.set(x, STREET_Y, z);
+        if (side) o.rotation.y = Math.PI / 2;
+        return o;
+      };
+      statics.add(place(buildShopfront(w, h, wall)));
+      if (!open && !lightsUp) {
+        statics.add(place(buildShopShut(w, h, trim)));
+        return;
+      }
+      const lit = buildShopOpen(w, h, trim, i);
+      const frame = place(new THREE.Group());
+      frame.add(lit.window, lit.door);
+      scene.add(place(lit.spill));
+      if (open) {
+        statics.add(frame);
+        return;
+      }
+      // On the night they light up, the shutters stand by themselves, to go as the window lights.
+      const shut = place(buildShopShut(w, h, trim));
+      scene.add(shut, frame);
+      this.piece('shopLights', lit.window, lit.windowAt, undefined, [shut]);
+      this.piece('shopLights', lit.door, lit.doorAt, [lit.spill]);
     });
 
     // The angkringan cart on the back-left wall, its counter facing the dining area.
@@ -584,17 +622,39 @@ export class World3D {
     // Decor the run's stars have earned. A regular's becak parks on the street past the
     // front-right edge, where nothing is ever clicked.
     const build = opts.build;
-    if (build.decor.includes('becak')) {
-      const becak = put(buildBecak(), ROOM.w + 180, 560, STREET_Y * 100);
+    const decor = new Set(build.decor);
+    if (decor.has('becak')) {
+      const becak = put(buildBecak(), ROOM.w + 195, 590, STREET_Y * 100);
       becak.rotation.y = 0.15;
-      statics.add(becak);
+      keep('becak', becak, statics);
     }
-    if (build.decor.includes('banana')) {
+    if (decor.has('banana')) {
       const banana = put(buildBananaPlant(1), DECOR.banana.x, DECOR.banana.y);
       banana.rotation.y = 0.4;
-      statics.add(banana);
+      keep('banana', banana, statics);
     }
-    if (build.decor.includes('snakePlant')) statics.add(put(buildPlant(1.05), DECOR.snakePlant.x, DECOR.snakePlant.y));
+    if (decor.has('snakePlant')) keep('snakePlant', put(buildPlant(1.05), DECOR.snakePlant.x, DECOR.snakePlant.y), statics);
+    // Potted flowers on the street past the right edge, turned to show the camera all three.
+    if (decor.has('flowers')) {
+      const flowers = buildFlowerPots();
+      put(flowers.object, DECOR.flowers.x, DECOR.flowers.y, groundAt(DECOR.flowers.x, DECOR.flowers.y));
+      flowers.object.rotation.y = Math.PI / 4;
+      flowers.object.name = 'decor:flowers';
+      scene.add(flowers.object);
+      this.piece('flowers', flowers.object);
+      this.perkUpdates.push((dt, now) => flowers.update(dt, now / 1000));
+    }
+    // The perkutut on the back strip, its cage hanging to the left of the stand as the camera
+    // sees it, the bird facing the room.
+    if (decor.has('birdcage')) {
+      const bird = buildBirdcage();
+      put(bird.object, DECOR.birdcage.x, DECOR.birdcage.y);
+      bird.object.rotation.y = Math.PI / 4;
+      bird.object.name = 'decor:birdcage';
+      scene.add(bird.object);
+      this.piece('birdcage', bird.object);
+      this.perkUpdates.push((dt, now) => bird.update(dt, now / 1000));
+    }
 
     // The tables built so far, each batched on its own so the one under the pointer can be
     // outlined. A slot not built yet is bare deck. Tea and peanuts, once the stall offers them,
@@ -637,7 +697,7 @@ export class World3D {
       this.tables.push({ id: def.id, open, object, ring, aura });
       if (!open) continue;
       // New Table: the newest one grows up out of the deck, its benches and all.
-      if (this.revealing === 'table' && def.id === TABLE_ORDER[build.perks.table - 1]) this.piece('table', object, at(def.x, def.y));
+      if (this.revealing.has('table') && def.id === TABLE_ORDER[build.perks.table - 1]) this.piece('table', object, at(def.x, def.y));
       const bright = [0, 1.6, 1.9];
       if (lights) {
         const bulb = warmLight(rig, scene, at(def.x, def.y, 230), '#ffd6b0', bright[lights], 4);
@@ -655,6 +715,16 @@ export class World3D {
     const board = put(buildMenuBoard(), DECOR.board.x, DECOR.board.y, STREET_Y * 100);
     board.rotation.y = Math.PI / 4;
     statics.add(board);
+    // Decoration flags along the rope, one string between each pair of posts, each popping in on
+    // its own.
+    if (decor.has('flags')) {
+      const flags = buildDecorationFlags(QUEUE_ROPE.posts.map((x) => (x - QUEUE_MAT.x) * M), (QUEUE_ROPE.y - QUEUE_MAT.y) * M);
+      put(flags.object, QUEUE_MAT.x, QUEUE_MAT.y, STREET_Y * 100);
+      flags.object.name = 'decor:flags';
+      scene.add(flags.object);
+      for (const s of flags.strings) this.piece('flags', s);
+      this.perkUpdates.push((dt, now) => flags.update(dt, now / 1000));
+    }
     // Queue Stools: a row of stools ready at each place in line, each set down by hand.
     if (build.perks.stools) {
       QUEUE_SPOTS.forEach((_, row) => {
@@ -767,7 +837,7 @@ export class World3D {
         glow((k) => poolGlow(pool, '#ffd6b0', 0.2 * k));
       }
       for (const s of this.strings) scene.add(s.group);
-      if (this.revealing === 'lights') {
+      if (this.revealing.has('lights')) {
         // Its wire goes up once the new poles stand, and the bulbs come on after.
         const string = this.strings[lights > 1 ? 1 : 0];
         string.light(0);
@@ -800,10 +870,12 @@ export class World3D {
 
     this.buildCartPerks(opts.build);
     scene.add(batchStatic(statics));
-    // Tonight's new perk keeps out of sight behind the night's card until `reveal`.
-    for (const p of this.revealing ? (this.pieces.get(this.revealing) ?? []) : []) {
-      p.object.visible = false;
-      for (const o of p.with ?? []) o.visible = false;
+    // Tonight's new perk and decor keep out of sight behind the night's card until `reveal`.
+    for (const id of this.revealing) {
+      for (const p of this.pieces.get(id) ?? []) {
+        p.object.visible = false;
+        for (const o of p.with ?? []) o.visible = false;
+      }
     }
     for (const set of this.warmUp) set(0);
     this.steamFrom = this.stall.steam.map((p) => p.clone().add(this.stall.group.position));
@@ -873,29 +945,27 @@ export class World3D {
     }
   }
 
-  /** Note a thing tonight's new perk put in the stall, to pop it in. */
-  private piece(id: PerkId, object: THREE.Object3D, from?: THREE.Vector3, also?: THREE.Object3D[]) {
-    if (id !== this.revealing) return;
+  /** Note a thing tonight's new perk or decor put in the stall, to pop it in. */
+  private piece(id: NewThing, object: THREE.Object3D, from?: THREE.Vector3, also?: THREE.Object3D[], replaces?: THREE.Object3D[]) {
+    if (!this.revealing.has(id)) return;
     // A skinned character measures its box through its bind inverse, which only updateMatrixWorld
     // refreshes. Left as it was built at the origin, the box would land twice as far out.
     object.updateWorldMatrix(true, false);
     object.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(object);
     const list = this.pieces.get(id) ?? [];
-    list.push({ object, scale: object.scale.x, from, with: also, box });
+    list.push({ object, scale: object.scale.x, from, with: also, replaces, box });
     this.pieces.set(id, list);
   }
 
   /**
-   * Bring in what tonight's new perk put in the stall: each piece grows in after the one before,
-   * and a new string of lights comes on bulb by bulb. Returns a beat for each, for the scene's
-   * sparkles and sounds. The sandals, with nothing of their own to pop, get one beat at Rabbit's
-   * feet.
+   * Bring in what a new perk or piece of decor put in the stall: each piece grows in after the one
+   * before, and a new string of lights comes on bulb by bulb. Returns a beat for each, for the
+   * scene's sparkles and sounds. The sandals, with nothing of their own to pop, get one beat at
+   * Rabbit's feet.
    */
-  reveal(): RevealBeat[] {
-    const id = this.revealing;
-    if (!id) return [];
-    this.revealing = null;
+  reveal(id: NewThing): RevealBeat[] {
+    if (!this.revealing.delete(id)) return [];
     // A perk with pieces all over the stall sweeps in across the screen, left to right; the parts
     // of one thing, like the fan and its stand, come in the order they were built.
     const across = (b: THREE.Box3) => Math.round((b.min.x + b.max.x - b.min.z - b.max.z) / 0.6);
@@ -906,7 +976,7 @@ export class World3D {
       const { box } = piece;
       return { at: box.getCenter(new THREE.Vector3()).setY(box.max.y), box: box.clone(), delay: i * gap };
     });
-    const lit = this.newString;
+    const lit = id === 'lights' ? this.newString : null;
     if (lit) {
       const after = pieces.length * gap;
       lit.t = -after;
@@ -1072,7 +1142,7 @@ export class World3D {
     this.onFrame?.(dt, now);
   }
 
-  /** Grow in the pieces of a new perk, and light a new string. */
+  /** Grow in the pieces of a new perk or decor, and light a new string. */
   private updateReveal(dt: number) {
     for (let i = this.pops.length - 1; i >= 0; i--) {
       const pop = this.pops[i];
@@ -1082,6 +1152,7 @@ export class World3D {
       if (!object.visible) {
         object.visible = true;
         for (const o of pop.piece.with ?? []) o.visible = true;
+        for (const o of pop.piece.replaces ?? []) o.visible = false;
       }
       const k = Math.min(1, pop.t / POP_S);
       const s = Math.max(0.001, popEase(k));

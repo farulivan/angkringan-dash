@@ -1,14 +1,16 @@
 import Phaser from 'phaser';
-import { DEPTH, PAL, TXT, W, css, label, title } from './theme';
+import { DEPTH, FX, PAL, TXT, W, css, label, title } from './theme';
 import { bake } from './paint';
 import { Bubble, PLATES, button, card, chip, dimmer, divider, fitImage, frame, iconWell, type ButtonOpts } from './ui';
 import { NightRoad } from './road';
 import { fitPanel } from './screen';
 import { sfx } from './audio';
 import { num, t } from './i18n';
-import { DISHES, type DishId } from '../sim/content';
+import { DISHES, type DecorId, type DishId } from '../sim/content';
 import type { Run } from '../sim/run';
 import type { ShiftResult } from '../sim/shift';
+import { nextDecor } from '../sim/stall';
+import { decorTexture } from '../view3d/portraits';
 import type { Fx } from './fx';
 
 /**
@@ -72,16 +74,19 @@ export function showReport(scene: Phaser.Scene, o: ReportOpts): Phaser.GameObjec
     const wellH = 184;
     const wellY = y + wellH / 2 - 6;
     root.add(card(scene, W / 2, wellY, INNER_W, wellH, 'well'));
-    // The run so far, at the well's left: its name and the stars collected.
+    // The run so far, at the well's left: its name, the stars collected and what they bring.
     const leftX = W / 2 - INNER_W / 2 + 28;
+    const roadW = INNER_W - 400;
+    const roadX = W / 2 + INNER_W / 2 - 20 - roadW / 2;
     const endless = o.run.mode === 'endless';
-    root.add(title(scene, leftX, wellY - 30, endless ? t().road.endless : t().road.title(o.run.nightCount), 26, { align: 'left', wrap: 200 }));
+    const decor = decorNews(o);
+    root.add(title(scene, leftX, wellY - (decor ? 56 : 30), endless ? t().road.endless : t().road.title(o.run.nightCount), 26, { align: 'left', wrap: 340 }));
     const maxStars = (endless ? o.run.night : o.run.nightCount) * 3;
-    const starChip = chip(scene, 0, wellY + 34, `${num(o.run.totalStars)} / ${num(maxStars)}`, { icon: 'star', tone: 'honey', size: 22 });
+    const starChip = chip(scene, 0, wellY + (decor ? -8 : 34), `${num(o.run.totalStars)} / ${num(maxStars)}`, { icon: 'star', tone: 'honey', size: 22 });
     starChip.x = leftX + starChip.chipW / 2;
     root.add(starChip);
-    const roadW = INNER_W - 290;
-    const road = new NightRoad(scene, W / 2 + INNER_W / 2 - 20 - roadW / 2, wellY - wellH / 2 + 14, o.run, { width: roadW, current: o.run.night });
+    if (decor) decorRow(scene, root, leftX, wellY + 50, roadX - roadW / 2 - leftX, decor, o.result.stars);
+    const road = new NightRoad(scene, roadX, wellY - wellH / 2 + 14, o.run, { width: roadW, current: o.run.night });
     root.add(road.container);
     road.setDepth(0);
     root.once('destroy', () => road.destroy());
@@ -113,6 +118,73 @@ export function showReport(scene: Phaser.Scene, o: ReportOpts): Phaser.GameObjec
   root.setAlpha(0).setY(fitY + 30);
   scene.tweens.add({ targets: root, alpha: 1, y: fitY, duration: 380, ease: 'Back.easeOut' });
   return root;
+}
+
+/** The decor tonight's stars brought, or else the next piece and how many stars it takes. */
+type DecorNews = { id: DecorId; fresh: true } | { id: DecorId; fresh: false; stars: number };
+
+function decorNews(o: ReportOpts): DecorNews | null {
+  const [fresh] = o.run.decorFrom(o.run.night);
+  if (fresh) return { id: fresh, fresh: true };
+  const next = nextDecor(o.run.totalStars);
+  return next ? { id: next.id, fresh: false, stars: next.stars - o.run.totalStars } : null;
+}
+
+/**
+ * What the run's stars bring the stall, under the star count, in the `w` the road leaves: a
+ * picture of the piece of decor on a paper disc, and two lines beside it. A piece tonight's stars
+ * brought pops in with a little confetti once the night's stars have; the next piece waits
+ * faded, with the stars it still takes.
+ */
+function decorRow(scene: Phaser.Scene, root: Phaser.GameObjects.Container, x: number, y: number, w: number, news: DecorNews, stars: number) {
+  const d = 70;
+  const disc = scene.add.circle(x + d / 2, y, d / 2, PAL.paper);
+  const pic = fitImage(scene.add.image(x + d / 2, y, decorTexture(scene, news.id)), d * 1.02);
+  const textX = x + d + 12;
+  const lines = [
+    label(scene, textX, y - 15, news.fresh ? t().report.decorNew : t().report.decorNext(news.stars), 20, { color: TXT.soft, weight: '500', align: 'left' }),
+    title(scene, textX, y + 14, t().decor[news.id].name, 24, { align: 'left' }),
+  ];
+  // Long names, in either language, shrink to the room the road leaves.
+  for (const l of lines) if (l.width > w - (textX - x)) l.setScale((w - (textX - x)) / l.width);
+  root.add([disc, pic, ...lines]);
+  if (!news.fresh) {
+    pic.setAlpha(0.5);
+    return;
+  }
+  const picScale = pic.scale;
+  disc.setScale(0);
+  pic.setScale(0);
+  for (const l of lines) l.setAlpha(0).setX(textX - 16);
+  // The night's stars pop in from 500 ms, one every 380 ms; the decor follows the last of them.
+  scene.time.delayedCall(500 + Math.max(0, stars - 1) * 380 + 620, () => {
+    scene.tweens.add({ targets: disc, scale: 1, duration: 380, ease: 'Back.easeOut' });
+    scene.tweens.add({ targets: pic, scale: picScale, angle: { from: -25, to: 0 }, duration: 460, delay: 60, ease: 'Back.easeOut' });
+    scene.tweens.add({ targets: lines, alpha: 1, x: textX, duration: 300, delay: 160, ease: 'Cubic.easeOut' });
+    sfx(scene, 'ding', { rate: 1.6, volume: 0.8 });
+    confetti(scene, root, x + d / 2, y);
+  });
+}
+
+/**
+ * A pop of confetti inside a panel, drawn with it: the world's effects layer is under the
+ * overlay, and added light would wash out to white on paper.
+ */
+function confetti(scene: Phaser.Scene, root: Phaser.GameObjects.Container, x: number, y: number) {
+  const bits = scene.add.particles(0, 0, 'confetti', {
+    speed: { min: 160, max: 340 },
+    angle: { min: 200, max: 340 },
+    rotate: { min: 0, max: 360 },
+    lifespan: 800,
+    gravityY: 700,
+    scale: { start: 0.75, end: 0.45 },
+    alpha: { start: 1, end: 0 },
+    tint: FX.confetti,
+    emitting: false,
+  });
+  root.add(bits);
+  bits.explode(18, x, y);
+  scene.time.delayedCall(1000, () => bits.destroy());
 }
 
 type Box = { x: number; top: number; bottom: number; left: number; right: number };

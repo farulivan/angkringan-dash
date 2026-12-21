@@ -168,6 +168,8 @@ export const id: Strings = {
     at: (time, coins) => `${time} · ${coins} koin`,
     stormKey: 'Rombongan pergi dengan kesal',
     stormAt: (time) => `${time} · satu rombongan pergi dengan kesal`,
+    decorNew: 'Baru untuk angkringanmu',
+    decorNext: (n) => `${n} bintang lagi untuk`,
   },
 
   review: {
@@ -348,6 +350,16 @@ export const id: Strings = {
       desc: 'Semua orang suka kucing angkringan. Batas waktu layanan cepat jadi 50% lebih panjang, dan streak-mu bisa naik 4 tingkat lagi.',
     },
     lights: { name: 'Lampu Hias', desc: 'Untaian bohlam hangat di atas meja-meja. Angkringan yang terang mengundang lebih banyak tamu yang ceria.' },
+  },
+
+  decor: {
+    snakePlant: { name: 'Lidah Mertua' },
+    banana: { name: 'Pohon Pisang' },
+    flowers: { name: 'Pot Bunga' },
+    birdcage: { name: 'Sangkar Perkutut' },
+    becak: { name: 'Becak Langganan' },
+    shopLights: { name: 'Toko Buka Malam' },
+    flags: { name: 'Bendera Hias' },
   },
 
   event: {

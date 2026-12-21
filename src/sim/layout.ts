@@ -62,10 +62,23 @@ export const DECOR = {
   /** A banana plant in the back-right corner, out of the aisle along the right edge. */
   banana: { x: 770, y: 95 },
   snakePlant: { x: 300, y: 34 },
+  /**
+   * Potted flowers on the street just past the right edge, behind where the busker plays: as far
+   * back as a tablet's narrower picture still shows them whole, clear of the aisle along that edge.
+   */
+  flowers: { x: 876, y: 400 },
+  /**
+   * The birdcage's stand on the back strip, between the radio corner and the banana plant. Its
+   * arm reaches `BIRDCAGE_ARM` to the left on screen, so the banana's leaves never hang over the
+   * cage, and the cage hangs low enough to stay clear of the HUD cards on every screen.
+   */
+  birdcage: { x: 636, y: 66 },
   /** A petromax on a bamboo post, and the menu board, where the line starts. */
   lamp: { x: -40, y: ROOM.d + 40 },
   board: { x: -60, y: ROOM.d + 15 },
 };
+/** How far the birdcage's stand reaches out with the cage, in cm. */
+export const BIRDCAGE_ARM = 36;
 /**
  * Where the perks that stand on their own go. Each is in view on every screen, clear of the HUD
  * and out of every route (tests/routes.test.ts, tests/iso-ux.test.ts).

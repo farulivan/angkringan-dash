@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import * as THREE from 'three';
 import { ShiftSim, FIXED_DT, type Group, type GroupState, type Member, type SimEvent, type Target } from '../../sim/shift';
 import type { Run } from '../../sim/run';
-import { DISHES, TRAITS, TUNING, UPGRADES, nightDef, type DishId, type Mood, type PerkId, type Trait } from '../../sim/content';
+import { DISHES, TRAITS, TUNING, UPGRADES, nightDef, type DecorId, type DishId, type Mood, type PerkId, type Trait } from '../../sim/content';
 import {
   KITCHEN_SPOT,
   LINE_MOUTH,
@@ -32,8 +32,8 @@ import {
   type Seat,
   type Vec,
 } from '../../sim/layout';
-import type { StallBuild } from '../../sim/stall';
-import { HEIGHT, POP_S, World3D, groundAt, type Actor, type RevealBeat, type TableHandle } from '../../view3d/world';
+import { nextDecor, type StallBuild } from '../../sim/stall';
+import { HEIGHT, POP_S, World3D, groundAt, type Actor, type NewThing, type RevealBeat, type TableHandle } from '../../view3d/world';
 import { rayPick, snapPick, type Rect } from '../../view3d/picking';
 import { GROUP_UI, MARK, colliders, hitKey, hudLayout, inHud, markScale, pickRules, type HitTarget, type PickState } from '../../view3d/plan';
 import { addFireworks, addRain } from '../weather';
@@ -52,8 +52,8 @@ import { howToTab, settingsTab } from '../menuTabs';
 import { MENU, MenuSheet, type MenuTab } from '../menu';
 import { settings } from '../settings';
 import { clearRun, markSeen, recordRun, saveRun } from '../save';
-import { shownReveal, shownStall } from '../devStall';
-import { headTexture } from '../../view3d/portraits';
+import { shownDecor, shownReveal, shownStall } from '../devStall';
+import { decorTexture, headTexture } from '../../view3d/portraits';
 import { num, t, t as tr } from '../i18n';
 
 interface GroupView {
@@ -151,6 +151,8 @@ export class ShiftScene extends Phaser.Scene {
   private build!: StallBuild;
   /** The perk kept before tonight, shown off once the night opens; only on its first try. */
   private reveal?: PerkId;
+  /** The decor last night's stars brought, shown off just before the perk. */
+  private newDecor: DecorId[] = [];
   /** That perk until its things have popped in; what they give off waits until then. */
   private unseen?: PerkId;
   private waiting: Phaser.GameObjects.Particles.ParticleEmitter[] = [];
@@ -247,7 +249,9 @@ export class ShiftScene extends Phaser.Scene {
     const cfg = this.run.shiftConfig();
     const build = shownStall(this.run.stall());
     this.build = build;
-    this.reveal = shownReveal(this.run.results[this.run.night] ? undefined : (this.run.perks.at(-1) as PerkId | undefined));
+    const firstTry = !this.run.results[this.run.night];
+    this.reveal = shownReveal(firstTry ? (this.run.perks.at(-1) as PerkId | undefined) : undefined);
+    this.newDecor = shownDecor(firstTry ? this.run.decorFrom(this.run.night - 1) : []);
     this.unseen = this.reveal;
     this.waiting = [];
     // A dev view of another stall seats guests at its tables.
@@ -268,9 +272,14 @@ export class ShiftScene extends Phaser.Scene {
       moon: mod.id === 'moon',
       flicker: mod.id === 'dampCharcoal',
       reveal: this.reveal,
+      newDecor: this.newDecor,
     });
     this.world.onFrame = (dt) => this.updateFlights(dt);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.world.dispose());
+    // Whatever tonight's stars do, the night report pictures the first piece of decor past the
+    // stars so far. Its picture is drawn now, while the night loads, so the report opens smoothly.
+    const coming = nextDecor(this.run.totalStars);
+    if (coming && !this.run.isTutorial) decorTexture(this, coming.id);
 
     this.buildTables();
     this.buildHero();
@@ -1525,24 +1534,41 @@ export class ShiftScene extends Phaser.Scene {
   }
 
   /**
-   * Tonight's new perk comes into the stall: each piece pops in with a sparkle and a pop, and a
-   * paper label names the perk beside the piece nearest the middle of them all.
+   * What's new tonight comes into the stall, the decor the stars brought first and the perk after
+   * it, each once the one before has had its moment.
    */
   private showReveal() {
-    const id = this.reveal;
-    if (!id) return;
+    const queue: NewThing[] = [...this.newDecor, ...(this.reveal ? [this.reveal] : [])];
+    this.newDecor = [];
     this.reveal = undefined;
-    const beats = this.world.reveal();
+    const next = () => {
+      const id = queue.shift();
+      if (!id) return;
+      const took = this.revealThing(id);
+      if (queue.length) this.time.delayedCall(took > 0 ? (took + 2.2) * 1000 : 0, next);
+    };
+    next();
+  }
+
+  /**
+   * One new thing comes into the stall: each piece pops in with a sparkle and a pop, and a paper
+   * label names it beside the piece nearest the middle of them all. Returns how long its pieces
+   * take to come in, in seconds.
+   */
+  private revealThing(id: NewThing): number {
+    const beats = this.world.reveal(id);
     const shown = () => {
+      if (this.unseen !== id) return;
       this.unseen = undefined;
       for (const e of this.waiting) e.start();
       this.waiting = [];
     };
     if (!beats.length) {
       shown();
-      return;
+      return 0;
     }
-    this.time.delayedCall((Math.max(...beats.map((b) => b.delay)) + POP_S) * 1000, shown);
+    const took = Math.max(...beats.map((b) => b.delay)) + POP_S;
+    this.time.delayedCall(took * 1000, shown);
     sfx(this, 'ding', { rate: 1.5, volume: 0.6 });
     // Only what's in sight sparkles and pops: the back string of bulbs runs above the screen.
     const e = safe();
@@ -1560,11 +1586,12 @@ export class ShiftScene extends Phaser.Scene {
     // The label goes by the thing nearest the middle of those in sight, or by a bulb if that's all.
     const things = seen.filter(({ b }) => b.box);
     const pick = things.length ? things : seen;
-    if (!pick.length) return;
+    if (!pick.length) return took;
     const mx = pick.reduce((a, { p }) => a + p.x, 0) / pick.length;
     const my = pick.reduce((a, { p }) => a + p.y, 0) / pick.length;
     const off = ({ p }: (typeof pick)[number]) => Math.hypot(p.x - mx, p.y - my);
-    this.perkLabel(id, pick.reduce((best, c) => (off(c) < off(best) ? c : best)).b);
+    this.revealLabel(id, pick.reduce((best, c) => (off(c) < off(best) ? c : best)).b);
+    return took;
   }
 
   /** Hold back what a perk's thing gives off while the thing waits to pop in. */
@@ -1577,15 +1604,16 @@ export class ShiftScene extends Phaser.Scene {
   }
 
   /**
-   * A paper label with a perk's icon and name beside one of its pieces, for a couple of seconds:
-   * over it when there's room, else to one side or under it, on screen and never over the HUD or
-   * the piece it names.
+   * A paper label beside one of a new thing's pieces, for a couple of seconds: a perk's icon and
+   * name, or a star and the name of the decor the stars brought. Over the piece when there's
+   * room, else to one side or under it, on screen and never over the HUD or the piece it names.
    */
-  private perkLabel(id: PerkId, beat: RevealBeat) {
+  private revealLabel(id: NewThing, beat: RevealBeat) {
     const k = markScale();
-    const n = this.build.perks[id];
-    const name = () => (n > 1 ? `${t().perk[id].name} ×${n}` : t().perk[id].name);
-    const icon = UPGRADES.find((u) => u.id === id)!.icon;
+    const perk = UPGRADES.find((u) => u.id === id);
+    const n = perk ? this.build.perks[perk.id] : 0;
+    const name = () => (perk ? (n > 1 ? `${t().perk[perk.id].name} ×${n}` : t().perk[perk.id].name) : t().decor[id as DecorId].name);
+    const icon = perk?.icon ?? 'star';
     const tag = chip(this, 0, 0, name, { icon, tone: 'paper', size: 22, world: true, weight: '700' }).setDepth(DEPTH.fx + 4);
     const w = (tag.chipW * k) / 2;
     const h = (tag.chipH * k) / 2;

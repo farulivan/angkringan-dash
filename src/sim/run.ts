@@ -10,6 +10,7 @@ import {
   UPGRADES,
   nightDef,
   starThresholds,
+  type DecorId,
   type Difficulty,
   type ModifierDef,
   type Mood,
@@ -18,7 +19,7 @@ import {
   type UpgradeDef,
 } from './content';
 import type { ShiftConfig, ShiftResult } from './shift';
-import { stallFrom, type StallBuild } from './stall';
+import { decorBetween, stallFrom, type StallBuild } from './stall';
 
 export type RunMode = 'classic' | 'endless';
 
@@ -111,7 +112,18 @@ export class Run {
   }
 
   get totalStars(): number {
-    return this.played.reduce((s, r) => s + (r?.passed ? r.stars : 0), 0);
+    return this.starsThrough(Infinity);
+  }
+
+  /** Stars from the nights up to and including `night`. */
+  private starsThrough(night: number): number {
+    return this.results.slice(1, night + 1).reduce((s, r) => s + (r?.passed ? r.stars : 0), 0);
+  }
+
+  /** The decor a night's stars brought: what they took the run's total past. */
+  decorFrom(night: number): DecorId[] {
+    if (night < 1 || !this.results[night]?.passed) return [];
+    return decorBetween(this.starsThrough(night - 1), this.starsThrough(night));
   }
 
   get totalServed(): number {

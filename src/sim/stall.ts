@@ -24,6 +24,16 @@ export function stallFrom(picked: readonly string[], stars: number): StallBuild 
   };
 }
 
+/** The decor that comes between two star totals: past `from`, up to `to`. */
+export function decorBetween(from: number, to: number): DecorId[] {
+  return STAR_DECOR.filter((d) => d.stars > from && d.stars <= to).map((d) => d.id);
+}
+
+/** The next piece of decor past a star total, and the total it comes at; null once all have come. */
+export function nextDecor(stars: number): { id: DecorId; stars: number } | null {
+  return STAR_DECOR.find((d) => d.stars > stars) ?? null;
+}
+
 /** Night 1 of every run: the cart, two tables and one bare bulb. */
 export const BARE_STALL: StallBuild = stallFrom([], 0);
 

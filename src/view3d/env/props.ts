@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { G, Kit, paintGradient, paintRadial, paintSplit, xform } from '../geom';
 import { PAL, tikarTexture } from '../materials';
+import { lightPool } from './ground';
 import { petromax } from './stall';
 import { nasiKucingGeometry, plateGeometry } from './ware';
 import type { DishId } from '../../sim/content';
@@ -512,14 +513,21 @@ export class BulbString {
   }
 }
 
+/** Where a shopfront's window and door are, for a front `w` wide and `h` tall. */
+function shopOpenings(w: number, h: number) {
+  return {
+    window: { x: -w * 0.18, y: h * 0.4, w: w * 0.3, h: h * 0.28 },
+    door: { x: w * 0.26, w: w * 0.24, h: h * 0.5 },
+  };
+}
+
 /**
- * A neighbouring kampung shop across the street, facing +Z: a painted wall, a clay-tiled porch
- * roof on carved wooden brackets, a lit window between open louvred shutters, ventilation holes
- * glowing above it, and a double door left ajar.
+ * A kampung shop across the street: a plastered wall under a clay-tile roof, a porch roof on two
+ * carved brackets, and the frames of its window and double door. Whether it's open for the night
+ * is up to what goes in them: `buildShopShut` or `buildShopOpen`, built to the same size.
  */
-export function buildShopfront(w: number, h: number, wall: string, trim: string, seed = 1): THREE.Group {
+export function buildShopfront(w: number, h: number, wall: string): THREE.Group {
   const k = new Kit();
-  const glow = new Kit();
   k.add('matte', G.box(w, h, 1.2, 0.04), wall, { y: h / 2, z: -0.6 });
   // Roof above the wall: clay tiles sloping back, over a wooden fascia.
   k.add('toy', G.box(w + 0.3, 0.12, 0.08, 0.02), PAL.woodDeep, { y: h + 0.04, z: 0.04 });
@@ -536,33 +544,75 @@ export function buildShopfront(w: number, h: number, wall: string, trim: string,
     k.add('toy', G.torus(0.26, 0.028, Math.PI / 2, 6, 12), PAL.woodDark, { x, y: py - 0.2, z: 0.0, ry: -Math.PI / 2 });
     k.add('toy', G.ball(0.045, 10, 8), PAL.woodDark, { x, y: py - 0.2, z: 0.0 });
   }
-  // Lit window with louvred shutters (krepyak) swung open on both sides.
-  const wx = -w * 0.18;
-  const wy = h * 0.4;
-  const ww = w * 0.3;
-  const wh = h * 0.28;
-  k.add('toy', G.box(ww + 0.08, wh + 0.08, 0.05, 0.015), PAL.woodDark, { x: wx, y: wy, z: 0 });
-  glow.add('glow', G.box(ww, wh, 0.02), seed % 2 ? '#ffd5a0' : '#ffc9a0', { x: wx, y: wy, z: 0.02 }, 0.8);
-  k.add('toy', G.box(0.03, wh, 0.03), PAL.woodDeep, { x: wx, y: wy, z: 0.035 });
-  for (const s of [-1, 1]) {
-    const sxp = wx + s * (ww / 2 + ww / 4 + 0.05);
-    k.add('toy', G.box(ww / 2, wh + 0.04, 0.03, 0.01), trim, { x: sxp, y: wy, z: 0.03, ry: s * 0.35 });
-    for (let i = 0; i < 6; i++) k.add('toy', G.box(ww / 2 - 0.05, 0.014, 0.02), PAL.woodDeep, { x: sxp, y: wy - wh / 2 + 0.05 + i * ((wh - 0.06) / 5), z: 0.05, ry: s * 0.35 });
-  }
+  const { window: win, door } = shopOpenings(w, h);
+  k.add('toy', G.box(win.w + 0.08, win.h + 0.08, 0.05, 0.015), PAL.woodDark, { x: win.x, y: win.y, z: 0 });
+  k.add('toy', G.box(door.w, door.h + 0.06, 0.05, 0.015), PAL.woodDeep, { x: door.x, y: door.h / 2, z: 0 });
+  return k.build();
+}
+
+/** Louvred shutters (krepyak): a leaf `w` wide and `h` tall, slats across it. */
+function krepyak(k: Kit, x: number, y: number, z: number, w: number, h: number, trim: string, ry = 0) {
+  k.add('toy', G.box(w, h, 0.03, 0.01), trim, { x, y, z, ry });
+  for (let i = 0; i < 6; i++) k.add('toy', G.box(w - 0.05, 0.014, 0.02), PAL.woodDeep, { x, y: y - h / 2 + 0.05 + i * ((h - 0.1) / 5), z: z + 0.02 * Math.cos(ry), ry });
+}
+
+/**
+ * A shop shut for the night: the shutters closed over a dark window, nothing lit behind the
+ * ventilation holes, and the double door barred and padlocked.
+ */
+export function buildShopShut(w: number, h: number, trim: string): THREE.Group {
+  const k = new Kit();
+  const { window: win, door } = shopOpenings(w, h);
+  for (const s of [-1, 1]) krepyak(k, win.x + s * (win.w / 4 + 0.005), win.y, 0.035, win.w / 2 - 0.01, win.h + 0.04, trim);
+  for (let i = 0; i < 5; i++) k.add('matte', G.box(0.07, 0.07, 0.02), '#463d5c', { x: win.x - 0.2 + i * 0.1, y: win.y + win.h / 2 + 0.16, z: 0.01, rz: Math.PI / 4 });
+  for (const s of [-1, 1]) k.add('toy', G.box(door.w / 2 - 0.02, door.h, 0.03, 0.01), trim, { x: door.x + s * (door.w / 4), y: door.h / 2, z: 0.035 });
+  k.add('toy', G.box(door.w * 0.72, 0.035, 0.03, 0.008), PAL.woodDeep, { x: door.x, y: door.h * 0.52, z: 0.06 });
+  k.add('metal', G.box(0.04, 0.05, 0.02, 0.006), PAL.steel, { x: door.x, y: door.h * 0.52 - 0.04, z: 0.07 });
+  k.add('metal', G.torus(0.016, 0.004, Math.PI, 6, 10), PAL.steel, { x: door.x, y: door.h * 0.52 - 0.012, z: 0.07 });
+  return k.build();
+}
+
+/**
+ * A shop open late: the shutters swung back from a warm lit window, light behind the
+ * ventilation holes, and one leaf of the door open with light spilling out onto the street. In
+ * parts, so the window and the door can come on one after the other; each says where it's
+ * centred, and the light on the street (`spill`) stands apart, flat on the ground.
+ */
+export function buildShopOpen(
+  w: number,
+  h: number,
+  trim: string,
+  seed = 1,
+): { window: THREE.Group; door: THREE.Group; spill: THREE.Group; windowAt: THREE.Vector3; doorAt: THREE.Vector3 } {
+  const { window: win, door } = shopOpenings(w, h);
+  const k = new Kit();
+  const glow = new Kit();
+  glow.add('glow', G.box(win.w, win.h, 0.02), seed % 2 ? '#ffd5a0' : '#ffc9a0', { x: win.x, y: win.y, z: 0.02 }, 0.8);
+  k.add('toy', G.box(0.03, win.h, 0.03), PAL.woodDeep, { x: win.x, y: win.y, z: 0.035 });
+  for (const s of [-1, 1]) krepyak(k, win.x + s * (win.w / 2 + win.w / 4 + 0.05), win.y, 0.03, win.w / 2, win.h + 0.04, trim, s * 0.35);
   // Ventilation holes (lubang angin) above the window, lit from inside.
   for (let i = 0; i < 5; i++) {
-    glow.add('glow', G.box(0.07, 0.07, 0.02), '#ffcf9a', { x: wx - 0.2 + i * 0.1, y: wy + wh / 2 + 0.16, z: 0.01, rz: Math.PI / 4 }, 0.55);
+    glow.add('glow', G.box(0.07, 0.07, 0.02), '#ffcf9a', { x: win.x - 0.2 + i * 0.1, y: win.y + win.h / 2 + 0.16, z: 0.01, rz: Math.PI / 4 }, 0.55);
   }
-  // Double door (kupu tarung), one leaf ajar with warm light spilling out.
-  const dx = w * 0.26;
-  const dh = h * 0.5;
-  k.add('toy', G.box(w * 0.24, dh + 0.06, 0.05, 0.015), PAL.woodDeep, { x: dx, y: dh / 2, z: 0 });
-  glow.add('glow', G.box(w * 0.2, dh, 0.02), '#f6b892', { x: dx, y: dh / 2, z: 0.01 }, 0.7);
-  k.add('toy', G.box(w * 0.1, dh, 0.03, 0.01), trim, { x: dx - w * 0.05, y: dh / 2, z: 0.035 });
-  k.add('toy', G.box(w * 0.1, dh, 0.03, 0.01), trim, { x: dx + w * 0.13, y: dh / 2, z: 0.1, ry: -0.9 });
-  const group = new THREE.Group();
-  group.add(k.build(), glow.build());
-  return group;
+  const window = new THREE.Group();
+  window.add(k.build(), glow.build());
+  // The double door (kupu tarung), one leaf ajar with warm light spilling out.
+  const d = new Kit();
+  const dGlow = new Kit();
+  dGlow.add('glow', G.box(w * 0.2, door.h, 0.02), '#f6b892', { x: door.x, y: door.h / 2, z: 0.01 }, 0.7);
+  d.add('toy', G.box(w * 0.1, door.h, 0.03, 0.01), trim, { x: door.x - w * 0.05, y: door.h / 2, z: 0.035 });
+  d.add('toy', G.box(w * 0.1, door.h, 0.03, 0.01), trim, { x: door.x + w * 0.13, y: door.h / 2, z: 0.1, ry: -0.9 });
+  const doorGroup = new THREE.Group();
+  doorGroup.add(d.build(), dGlow.build());
+  // Warm pools on the street out front, the door's the brighter: from the deck the street is most
+  // of what shows of the shops, so it's where their being open reads.
+  const spill = new THREE.Group();
+  const doorPool = lightPool('#ffc58f', 0.8, 0.42);
+  doorPool.position.set(door.x, 0.012, 0.5);
+  const winPool = lightPool('#ffd09c', 0.62, 0.26);
+  winPool.position.set(win.x, 0.012, 0.42);
+  spill.add(doorPool, winPool);
+  return { window, door: doorGroup, spill, windowAt: new THREE.Vector3(win.x, win.y, 0.03), doorAt: new THREE.Vector3(door.x, door.h / 2, 0.03) };
 }
 
 /** A spoked wheel standing in the YZ plane (rolling along Z), centred on (x, r, z). */
@@ -620,6 +670,11 @@ export function buildBecak(): THREE.Group {
 /** How far the line's mat stands off the street, in metres. */
 export const MAT_TOP = 0.026;
 
+/** The line's rope from one post to the next, tied near the posts' tops and sagging between them. */
+export function ropeSpan(x0: number, x1: number, z: number): THREE.QuadraticBezierCurve3 {
+  return new THREE.QuadraticBezierCurve3(new THREE.Vector3(x0, 0.86, z), new THREE.Vector3((x0 + x1) / 2, 0.68, z), new THREE.Vector3(x1, 0.86, z));
+}
+
 /**
  * The queue: a woven pandan mat (tikar) on the street, roped off along one side. Runs along X.
  * The rope hangs `z` from the mat's middle, between bamboo posts at `posts` along X.
@@ -643,12 +698,7 @@ export function buildQueueRunner(length: number, width: number, z: number, posts
     for (const y of [0.35, 0.75]) k.add('toy', G.cyl(0.037, 0.037, 0.02, 10), PAL.bambooDark, { x, y, z });
     k.add('toy', G.cyl(0.036, 0.036, 0.02, 10), PAL.bambooDark, { x, y: 0.96, z });
   }
-  for (let i = 0; i < posts.length - 1; i++) {
-    const a = new THREE.Vector3(posts[i], 0.86, z);
-    const b = new THREE.Vector3(posts[i + 1], 0.86, z);
-    const mid = a.clone().lerp(b, 0.5).setY(0.68);
-    k.add('cloth', new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, mid, b), 16, 0.022, 8), rope);
-  }
+  for (let i = 0; i < posts.length - 1; i++) k.add('cloth', new THREE.TubeGeometry(ropeSpan(posts[i], posts[i + 1], z), 16, 0.022, 8), rope);
   group.add(k.build());
   return group;
 }
