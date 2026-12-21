@@ -178,6 +178,8 @@ export const en = {
     decorNew: 'New for your stall',
     /** Over the next piece of decor, with how many stars it still takes. */
     decorNext: (n: number) => (n === 1 ? 'One more star for' : `${n} more stars for`),
+    /** Beside the perk button, after a night when the line backed up and a table is left to build. */
+    longLine: 'The line was long tonight. A New Table would seat guests sooner.',
   },
 
   review: {

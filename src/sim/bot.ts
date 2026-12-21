@@ -1,5 +1,5 @@
 import { TABLE_DEFS, nodeAt, routeLength, tableNeighbors, tableSpot, KITCHEN_SPOT, TUB_SPOT } from './layout';
-import type { Group, ShiftSim, Target } from './shift';
+import { LONG_LINE, type Group, type ShiftSim, type Target } from './shift';
 import type { PerkId, UpgradeDef } from './content';
 import type { Run } from './run';
 
@@ -117,9 +117,6 @@ export class Bot {
  * with the game.
  */
 export type PerkPolicy = 'balanced' | 'tablesFirst' | 'noTables';
-
-/** A group waiting this many seconds in line, on average, is a line a player would notice. */
-const LONG_LINE = 10;
 
 /** Everything but tables, most useful first, the way a sensible player ranks them. */
 const PRIORITY: PerkId[] = ['sandals', 'tray', 'burner', 'radio', 'fan', 'peanuts', 'bell', 'tipjar', 'stools', 'lights', 'tea', 'busker', 'cat'];

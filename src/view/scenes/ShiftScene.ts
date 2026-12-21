@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import * as THREE from 'three';
-import { ShiftSim, FIXED_DT, type Group, type GroupState, type Member, type SimEvent, type Target } from '../../sim/shift';
+import { ShiftSim, FIXED_DT, lineBackedUp, type Group, type GroupState, type Member, type SimEvent, type Target } from '../../sim/shift';
 import type { Run } from '../../sim/run';
 import { DISHES, TRAITS, TUNING, UPGRADES, nightDef, type DecorId, type DishId, type Mood, type PerkId, type Trait } from '../../sim/content';
 import {
@@ -43,7 +43,7 @@ import { sfx } from '../audio';
 import { BUBBLE_RES } from '../art';
 import { music } from '../music';
 import { Hud, HintBanner } from '../hud';
-import { newNightLog, showReport, type NightLog, type ReportAction } from '../report';
+import { newNightLog, showReport, type NightLog, type ReportAction, type ReportOpts } from '../report';
 import { Fx } from '../fx';
 import { fitPanel, fitScene, onResize } from '../screen';
 import { safe, screen, visible } from '../size';
@@ -788,6 +788,7 @@ export class ShiftScene extends Phaser.Scene {
     const s = t().results;
     const heading = tutorial && r.passed ? s.tutorialDone : r.passed ? (r.stars === 3 ? s.perfect : s.complete) : endless ? s.quiet : s.short;
     const actions: ReportAction[] = [];
+    let tip: ReportOpts['tip'];
     if (tutorial) {
       if (r.passed) {
         actions.push({ text: s.startNight(run.night), icon: 'ui_play', onClick: () => goTo(this, 'Shift', { run }) });
@@ -797,6 +798,8 @@ export class ShiftScene extends Phaser.Scene {
       }
     } else if (r.passed && !run.isLastNight) {
       actions.push({ text: s.choosePerk, icon: 'ui_next', onClick: () => goTo(this, 'Upgrade', { run }) });
+      // Every offer has New Table while one is left to build.
+      if (lineBackedUp(r) && run.canTake('table')) tip = { icon: 'ui_table', text: () => t().report.longLine };
     } else if (r.passed) {
       actions.push({ text: s.finish, icon: 'ui_check', onClick: () => goTo(this, 'RunEnd', { run, won: true, record }) });
     } else if (endless) {
@@ -814,6 +817,7 @@ export class ShiftScene extends Phaser.Scene {
       road: !tutorial,
       thresholds: this.sim.cfg.stars,
       actions,
+      tip,
     });
   }
 
