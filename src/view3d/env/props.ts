@@ -620,6 +620,11 @@ export function buildBecak(): THREE.Group {
 /** How far the line's mat stands off the street, in metres. */
 export const MAT_TOP = 0.026;
 
+/** The line's rope from one post to the next, tied near the posts' tops and sagging between them. */
+export function ropeSpan(x0: number, x1: number, z: number): THREE.QuadraticBezierCurve3 {
+  return new THREE.QuadraticBezierCurve3(new THREE.Vector3(x0, 0.86, z), new THREE.Vector3((x0 + x1) / 2, 0.68, z), new THREE.Vector3(x1, 0.86, z));
+}
+
 /**
  * The queue: a woven pandan mat (tikar) on the street, roped off along one side. Runs along X.
  * The rope hangs `z` from the mat's middle, between bamboo posts at `posts` along X.
@@ -643,12 +648,7 @@ export function buildQueueRunner(length: number, width: number, z: number, posts
     for (const y of [0.35, 0.75]) k.add('toy', G.cyl(0.037, 0.037, 0.02, 10), PAL.bambooDark, { x, y, z });
     k.add('toy', G.cyl(0.036, 0.036, 0.02, 10), PAL.bambooDark, { x, y: 0.96, z });
   }
-  for (let i = 0; i < posts.length - 1; i++) {
-    const a = new THREE.Vector3(posts[i], 0.86, z);
-    const b = new THREE.Vector3(posts[i + 1], 0.86, z);
-    const mid = a.clone().lerp(b, 0.5).setY(0.68);
-    k.add('cloth', new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, mid, b), 16, 0.022, 8), rope);
-  }
+  for (let i = 0; i < posts.length - 1; i++) k.add('cloth', new THREE.TubeGeometry(ropeSpan(posts[i], posts[i + 1], z), 16, 0.022, 8), rope);
   group.add(k.build());
   return group;
 }

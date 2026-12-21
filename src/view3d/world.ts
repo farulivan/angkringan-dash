@@ -54,6 +54,7 @@ import {
   type StallCat,
   type TipBox,
 } from './env/upgrades';
+import { buildBirdcage, buildDecorationFlags, buildFlowerPots } from './env/decor';
 
 export { GAME_VIEW };
 
@@ -440,7 +441,10 @@ export class World3D {
   private readonly strings: BulbString[] = [];
   /** Each table's pile of peanut shells, and how many shells it shows. */
   private readonly shellPiles = new Map<number, { show(n: number): void; n: number }>();
-  /** What the perks added that moves on its own: the fan's blades, the bell's shiver, the tip box's jump. */
+  /**
+   * What the perks and the decor added that moves on its own: the fan's blades, the bell's
+   * shiver, the tip box's jump, the bird in its cage.
+   */
   private readonly perkUpdates: ((dt: number, now: number) => void)[] = [];
   /** The Tip Box at the front edge of the deck. */
   private tipBox: TipBox | null = null;
@@ -584,17 +588,37 @@ export class World3D {
     // Decor the run's stars have earned. A regular's becak parks on the street past the
     // front-right edge, where nothing is ever clicked.
     const build = opts.build;
-    if (build.decor.includes('becak')) {
-      const becak = put(buildBecak(), ROOM.w + 180, 560, STREET_Y * 100);
+    const decor = new Set(build.decor);
+    if (decor.has('becak')) {
+      const becak = put(buildBecak(), ROOM.w + 195, 590, STREET_Y * 100);
       becak.rotation.y = 0.15;
       statics.add(becak);
     }
-    if (build.decor.includes('banana')) {
+    if (decor.has('banana')) {
       const banana = put(buildBananaPlant(1), DECOR.banana.x, DECOR.banana.y);
       banana.rotation.y = 0.4;
       statics.add(banana);
     }
-    if (build.decor.includes('snakePlant')) statics.add(put(buildPlant(1.05), DECOR.snakePlant.x, DECOR.snakePlant.y));
+    if (decor.has('snakePlant')) statics.add(put(buildPlant(1.05), DECOR.snakePlant.x, DECOR.snakePlant.y));
+    // Potted flowers on the street past the right edge, turned to show the camera all three.
+    if (decor.has('flowers')) {
+      const flowers = buildFlowerPots();
+      put(flowers.object, DECOR.flowers.x, DECOR.flowers.y, groundAt(DECOR.flowers.x, DECOR.flowers.y));
+      flowers.object.rotation.y = Math.PI / 4;
+      flowers.object.name = 'decor:flowers';
+      scene.add(flowers.object);
+      this.perkUpdates.push((dt, now) => flowers.update(dt, now / 1000));
+    }
+    // The perkutut on the back strip, its cage hanging to the left of the stand as the camera
+    // sees it, the bird facing the room.
+    if (decor.has('birdcage')) {
+      const bird = buildBirdcage();
+      put(bird.object, DECOR.birdcage.x, DECOR.birdcage.y);
+      bird.object.rotation.y = Math.PI / 4;
+      bird.object.name = 'decor:birdcage';
+      scene.add(bird.object);
+      this.perkUpdates.push((dt, now) => bird.update(dt, now / 1000));
+    }
 
     // The tables built so far, each batched on its own so the one under the pointer can be
     // outlined. A slot not built yet is bare deck. Tea and peanuts, once the stall offers them,
@@ -655,6 +679,14 @@ export class World3D {
     const board = put(buildMenuBoard(), DECOR.board.x, DECOR.board.y, STREET_Y * 100);
     board.rotation.y = Math.PI / 4;
     statics.add(board);
+    // Decoration flags along the rope, one string between each pair of posts.
+    if (decor.has('flags')) {
+      const flags = buildDecorationFlags(QUEUE_ROPE.posts.map((x) => (x - QUEUE_MAT.x) * M), (QUEUE_ROPE.y - QUEUE_MAT.y) * M);
+      put(flags.object, QUEUE_MAT.x, QUEUE_MAT.y, STREET_Y * 100);
+      flags.object.name = 'decor:flags';
+      scene.add(flags.object);
+      this.perkUpdates.push((dt, now) => flags.update(dt, now / 1000));
+    }
     // Queue Stools: a row of stools ready at each place in line, each set down by hand.
     if (build.perks.stools) {
       QUEUE_SPOTS.forEach((_, row) => {

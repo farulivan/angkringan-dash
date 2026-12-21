@@ -22,7 +22,7 @@ import {
   type HitTarget,
   type PickState,
 } from '../src/view3d/plan';
-import { ACROSS, EXIT, HELPER_TURN, PERK_SPOTS, QUEUE_SPOTS, ROOM, SPEAKER_OFF, STALL_AT, STOVE_OFF, TABLE_DEFS, TIP_BOX, WASH_AT, arrival, lineExit, seats, tableExit, tabletop, turnBack, type Vec } from '../src/sim/layout';
+import { ACROSS, BIRDCAGE_ARM, DECOR, EXIT, HELPER_TURN, PERK_SPOTS, QUEUE_ROPE, QUEUE_SPOTS, ROOM, SPEAKER_OFF, STALL_AT, STOVE_OFF, TABLE_DEFS, TIP_BOX, WASH_AT, arrival, lineExit, seats, tableExit, tabletop, turnBack, type Vec } from '../src/sim/layout';
 import { H, W, safe, setScreen, textScale, visible, type Screen } from '../src/view/size';
 
 /**
@@ -190,6 +190,31 @@ describe('iso layout', () => {
           const r = screenRect(gameCamera(), part);
           expect(r.x0 >= e.left && r.x1 <= e.right && r.y0 >= e.top && r.y1 <= e.bottom, `${perk} on ${name}`).toBe(true);
           for (const rect of hudLayout().rects) expect(overlaps(r, rect), `${perk} under the HUD on ${name}`).toBe(false);
+        }
+      });
+    }
+  });
+
+  it('keeps the decor the stars bring on screen and out from under the HUD cards, on every screen', () => {
+    const around = (c: Vec, hx: number, hy: number, h0: number, h1: number) => ({ target: null, x0: c.x - hx, x1: c.x + hx, y0: c.y - hy, y1: c.y + hy, h0, h1 });
+    const cage = { x: DECOR.birdcage.x - BIRDCAGE_ARM * ACROSS.x, y: DECOR.birdcage.y - BIRDCAGE_ARM * ACROSS.y };
+    const decor = {
+      // On the street, up to the top of the bougainvillea: the three pots are 88 across as the
+      // camera sees them, the corners of a square 68 on a side.
+      'the potted flowers': around(DECOR.flowers, 34, 34, STREET_Z, STREET_Z + 85),
+      // The stand up to its arm, and the cage hung from it, base to finial.
+      "the birdcage's stand": around(DECOR.birdcage, 24, 24, 0, 136),
+      'the birdcage': around(cage, 24, 24, 53, 130),
+      // The decoration flags from the rope down to the pennants' tips, end post to end post.
+      'the decoration flags': { target: null, x0: QUEUE_ROPE.posts[0], x1: QUEUE_ROPE.posts.at(-1)!, y0: QUEUE_ROPE.y - 2, y1: QUEUE_ROPE.y + 2, h0: STREET_Z + 47, h1: STREET_Z + 86 },
+    };
+    for (const [name, s] of Object.entries(SCREENS)) {
+      on(s, () => {
+        const e = safe();
+        for (const [piece, part] of Object.entries(decor)) {
+          const r = screenRect(gameCamera(), part);
+          expect(r.x0 >= e.left && r.x1 <= e.right && r.y0 >= e.top && r.y1 <= e.bottom, `${piece} on ${name}`).toBe(true);
+          for (const rect of hudLayout().rects) expect(overlaps(r, rect), `${piece} under the HUD on ${name}`).toBe(false);
         }
       });
     }

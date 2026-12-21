@@ -292,7 +292,7 @@ export type DecorId = 'snakePlant' | 'banana' | 'flowers' | 'birdcage' | 'becak'
 /**
  * Decor nobody picks: each piece comes when the run's total stars reach `stars` (the tutorial
  * doesn't count), so good nights dress the stall up sooner. The balance report prints the night
- * a run reaches each one. The stall shows the plants and the becak so far.
+ * a run reaches each one.
  */
 export const STAR_DECOR: { id: DecorId; stars: number }[] = [
   { id: 'snakePlant', stars: 3 },

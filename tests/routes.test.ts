@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BIRDCAGE_ARM,
   DECOR,
   HELPER_TURN,
   LINE_MOUTH,
@@ -90,6 +91,11 @@ const SOLID: Shape[] = [
   ...[-202, 202].map((dy) => circle('a tent pole', { x: STALL_AT.x + 91, y: STALL_AT.y + dy }, 5)),
   circle('the banana plant', DECOR.banana, 34),
   circle('the snake plant', DECOR.snakePlant, 26),
+  // decor.ts: three pots in a cluster 96 across, and the birdcage's crossed foot 46 across with
+  // its cage hung an arm's length to the left on screen, low enough to meet a guest's head.
+  circle('the potted flowers', DECOR.flowers, 48),
+  circle("the birdcage's stand", DECOR.birdcage, 24),
+  circle('the birdcage', { x: DECOR.birdcage.x - BIRDCAGE_ARM * ACROSS.x, y: DECOR.birdcage.y - BIRDCAGE_ARM * ACROSS.y }, 24),
   circle("the petromax's post", DECOR.lamp, 15),
   // An A-frame 60 wide and 40 across its feet, turned to face the camera.
   box('the menu board', DECOR.board, 30, 20, -Math.PI / 4),
