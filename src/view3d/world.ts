@@ -301,13 +301,15 @@ export class Actor {
     }
     if (!this.hop) this.z = this.seat ? (this.seat.h ?? HEIGHT.seated) : groundAt(this.x, this.y) + this.lift;
 
-    // Face where it's going; at rest, face the seat's way or whatever it's attending to.
+    // Face where it's going; at rest, face the seat's way or whatever it's attending to. An actor
+    // moved from outside that is walking but hasn't moved this frame keeps its heading.
     const dx = this.x - this.lastX;
     const dy = this.y - this.lastY;
     this.lastX = this.x;
     this.lastY = this.y;
     const held = this.hop?.face ?? null;
-    const target = held ?? (Math.hypot(dx, dy) > 0.05 ? Math.atan2(dx, dy) : this.seat ? this.seat.face : this.rest);
+    const moved = Math.hypot(dx, dy) > 0.05;
+    const target = held ?? (moved ? Math.atan2(dx, dy) : this.walking ? null : this.seat ? this.seat.face : this.rest);
     if (target !== null) this.face = turn(this.face, target, Math.min(1, dt * 14));
 
     const c = this.char;
