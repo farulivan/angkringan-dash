@@ -350,6 +350,16 @@ export const id: Strings = {
     lights: { name: 'Lampu Hias', desc: 'Untaian bohlam hangat di atas meja-meja. Angkringan yang terang mengundang lebih banyak tamu yang ceria.' },
   },
 
+  decor: {
+    snakePlant: { name: 'Lidah Mertua' },
+    banana: { name: 'Pohon Pisang' },
+    flowers: { name: 'Pot Bunga' },
+    birdcage: { name: 'Sangkar Perkutut' },
+    becak: { name: 'Becak Langganan' },
+    shopLights: { name: 'Toko Buka Malam' },
+    flags: { name: 'Bendera Hias' },
+  },
+
   event: {
     clear: { name: 'Langit Cerah', desc: 'Malam biasa yang tenang di angkringan.' },
     drizzle: { name: 'Gerimis', desc: 'Lebih banyak tamu yang cemberut, tapi tip naik 25%.' },

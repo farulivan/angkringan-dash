@@ -359,6 +359,17 @@ export const en = {
     lights: { name: 'String Lights', desc: 'Strings of warm bulbs over the tables. A bright stall draws more cheerful guests.' },
   },
 
+  /** Decor the run's stars bring, by `DecorId`. */
+  decor: {
+    snakePlant: { name: 'Snake Plant' },
+    banana: { name: 'Banana Plant' },
+    flowers: { name: 'Potted Flowers' },
+    birdcage: { name: 'Perkutut Birdcage' },
+    becak: { name: "A Regular's Becak" },
+    shopLights: { name: 'Shops Open Late' },
+    flags: { name: 'Decoration Flag' },
+  },
+
   event: {
     clear: { name: 'Clear Skies', desc: 'A calm, ordinary night at the angkringan.' },
     drizzle: { name: 'Drizzle', desc: 'More grumpy guests, but tips are 25% bigger.' },

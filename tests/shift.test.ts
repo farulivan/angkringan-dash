@@ -4,7 +4,7 @@ import { ShiftSim, FIXED_DT, type ShiftConfig, type ShiftResult } from '../src/s
 import { Bot, pickPerk, type PerkPolicy } from '../src/sim/bot';
 import { Run, type RunMode, type RunSave } from '../src/sim/run';
 import { route, nodeAt, tableSpot, KITCHEN_SPOT, TABLE_DEFS } from '../src/sim/layout';
-import { BARE_STALL, FULL_STALL } from '../src/sim/stall';
+import { BARE_STALL, FULL_STALL, decorBetween } from '../src/sim/stall';
 
 /** A night's shift as a new run would set it up: no perks, no event, the two first tables. Defaults to night 1. */
 function config(overrides: Partial<ShiftConfig> = {}, n: NightDef = NIGHTS[1]): ShiftConfig {
@@ -349,6 +349,19 @@ describe('stars and runs', () => {
     expect(FULL_STALL.tables).toHaveLength(TABLE_DEFS.length);
     for (const u of UPGRADES) expect(FULL_STALL.perks[u.id], u.id).toBe(u.max);
     expect(FULL_STALL.decor).toEqual(STAR_DECOR.map((d) => d.id));
+  });
+
+  it('brings each piece of decor on the night its stars pass', () => {
+    const night = (stars: number, passed = true): ShiftResult => ({ coins: 300, goal: 55, passed, stars, served: 9, lost: 0, cheered: 0, guests: 14, bestStreak: 4, earned: { food: 250, tips: 50, streak: 0, cheer: 0 } });
+    const run = new Run({ seed: 21 });
+    run.results = [null, night(3), night(2), night(0, false), night(3)];
+    expect(run.totalStars).toBe(8);
+    // Three stars bring the snake plant on night 1; night 4 passes six and brings the banana.
+    expect([0, 1, 2, 3, 4, 5].map((n) => run.decorFrom(n))).toEqual([[], ['snakePlant'], [], [], ['banana'], []]);
+    // A lost night's stars don't count.
+    run.results[3] = night(2, false);
+    expect(run.decorFrom(4)).toEqual(['banana']);
+    expect(decorBetween(2, 6)).toEqual(['snakePlant', 'banana']);
   });
 
   it('loads a version 2 save with the tables its night had', () => {

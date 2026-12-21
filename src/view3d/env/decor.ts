@@ -459,9 +459,10 @@ function pennant(): THREE.BufferGeometry {
 /**
  * Strings of paper pennants tied along the line's rope, the way a kampung dresses a street for a
  * celebration. Built in the queue runner's frame (`buildQueueRunner`): its posts at these X along
- * the line at `z`. One string per span, each swaying in the breeze on its own.
+ * the line at `z`. One string per span, each swaying in the breeze on its own; the strings are
+ * returned for popping in one by one.
  */
-export function buildDecorationFlags(posts: number[], z: number): LiveDecor {
+export function buildDecorationFlags(posts: number[], z: number): LiveDecor & { strings: THREE.Object3D[] } {
   const object = new THREE.Group();
   const strings: THREE.Group[] = [];
   let n = 0;
@@ -491,6 +492,7 @@ export function buildDecorationFlags(posts: number[], z: number): LiveDecor {
   }
   return {
     object,
+    strings,
     update(_dt, now) {
       strings.forEach((s, i) => (s.rotation.x = Math.sin(now * 1.5 + i * 1.7) * 0.13 + Math.sin(now * 3.1 + i) * 0.04));
     },
