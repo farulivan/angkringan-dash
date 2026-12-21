@@ -814,13 +814,7 @@ export class ShiftScene extends Phaser.Scene {
       road: !tutorial,
       thresholds: this.sim.cfg.stars,
       actions,
-      fx: this.fx,
     });
-    if (r.passed) {
-      for (let i = 0; i < 4; i++) {
-        this.time.delayedCall(i * 180, () => this.fx.burst(W / 2 + (Math.random() - 0.5) * 900, 150, 30));
-      }
-    }
   }
 
   /** Skip the rest of the tutorial and start night 1. */

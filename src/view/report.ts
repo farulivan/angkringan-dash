@@ -11,7 +11,6 @@ import type { Run } from '../sim/run';
 import type { ShiftResult } from '../sim/shift';
 import { nextDecor } from '../sim/stall';
 import { decorTexture } from '../view3d/portraits';
-import type { Fx } from './fx';
 
 /**
  * The night report, shown when a night ends: the run so far as the night road, then three cards
@@ -50,7 +49,6 @@ export interface ReportOpts {
   /** Stars for the night's three thresholds. */
   thresholds: [number, number, number];
   actions: ReportAction[];
-  fx: Fx;
 }
 
 const FRAME_W = 1700;
@@ -113,6 +111,11 @@ export function showReport(scene: Phaser.Scene, o: ReportOpts): Phaser.GameObjec
     bx += widths[i] + 24;
   });
 
+  // A won night throws confetti under the awning as the panel comes up, left and right in turn.
+  if (r.passed) {
+    [-430, 150, -150, 430].forEach((dx, i) => scene.time.delayedCall(300 + i * 160, () => confetti(scene, root, W / 2 + dx, f.body - 20, 26)));
+  }
+
   // Slide up into the place fitPanel gave it, which on a short screen isn't y = 0.
   const fitY = root.y;
   root.setAlpha(0).setY(fitY + 30);
@@ -170,7 +173,7 @@ function decorRow(scene: Phaser.Scene, root: Phaser.GameObjects.Container, x: nu
  * A pop of confetti inside a panel, drawn with it: the world's effects layer is under the
  * overlay, and added light would wash out to white on paper.
  */
-function confetti(scene: Phaser.Scene, root: Phaser.GameObjects.Container, x: number, y: number) {
+function confetti(scene: Phaser.Scene, root: Phaser.GameObjects.Container, x: number, y: number, count = 18) {
   const bits = scene.add.particles(0, 0, 'confetti', {
     speed: { min: 160, max: 340 },
     angle: { min: 200, max: 340 },
@@ -183,8 +186,26 @@ function confetti(scene: Phaser.Scene, root: Phaser.GameObjects.Container, x: nu
     emitting: false,
   });
   root.add(bits);
-  bits.explode(18, x, y);
+  bits.explode(count, x, y);
   scene.time.delayedCall(1000, () => bits.destroy());
+}
+
+/** Little stars thrown out round a star as it lands, drawn inside the panel like the confetti. */
+function starBurst(scene: Phaser.Scene, root: Phaser.GameObjects.Container, x: number, y: number) {
+  const k = 22 / scene.textures.getFrame('star').width;
+  const bits = scene.add.particles(0, 0, 'star', {
+    speed: { min: 170, max: 290 },
+    angle: { min: 0, max: 360 },
+    rotate: { min: -30, max: 30 },
+    lifespan: 650,
+    gravityY: 320,
+    scale: { start: k, end: k * 0.4 },
+    alpha: { start: 1, end: 0 },
+    emitting: false,
+  });
+  root.add(bits);
+  bits.explode(9, x, y);
+  scene.time.delayedCall(800, () => bits.destroy());
 }
 
 type Box = { x: number; top: number; bottom: number; left: number; right: number };
@@ -346,7 +367,7 @@ function summaryCard(scene: Phaser.Scene, root: Phaser.GameObjects.Container, b:
       scene.time.delayedCall(500 + i * 380, () => {
         scene.tweens.add({ targets: st, scale: sc, angle: { from: -40, to: 0 }, duration: 420, ease: 'Back.easeOut' });
         sfx(scene, 'ding', { rate: 1 + i * 0.18 });
-        o.fx.burst(x, y, 20);
+        starBurst(scene, root, x, y);
       });
     }
   }
