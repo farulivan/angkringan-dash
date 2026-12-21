@@ -10,7 +10,7 @@ A cozy time-management game set at an angkringan, the Javanese street stall that
 - **Prompt service pays.** Take an order, serve a plate or collect a bill while the gold ring around the guest's bubble is still running, and your tip streak climbs (up to ×1.6 on tips, ×2 with the Stall Cat perk). Keep someone waiting and it resets. Quiet spells don't count against you.
 - **Guests with personalities.** *In a Hurry* guests are impatient but tip big. *Chatty* guests are patient but tie up a table. A *Celebrity* spreads double cheer and tips double, and the *Food Critic* is very impatient but pays triple.
 - **Roguelite nights.** Pick one of three perks after each night (14 perks, some stack). The stall opens with two tables, and New Table is one of the three until all six are built. A group that finds the line full turns back, so a stall short of seats turns people away. From night 3 every night rolls an event, with the harder ones held back until later in a run: Drizzle, Full Moon, Damp Charcoal, New Year's Eve, Star Sighting, Rush Hour, Tour Bus, Food Critic, or a calm Clear Skies.
-- **A stall that grows.** A run starts from the cart, two tables and one bare bulb. Every perk adds something you can see in the stall, from teapots on the tables and stools for the line to a tip box, a radio corner, a goat busker and the stall cat, and on its first night it pops in with its name. Plants and a becak come as the run earns stars.
+- **A stall that grows.** A run starts from the cart, two tables and one bare bulb. Every perk adds something you can see in the stall, from teapots on the tables and stools for the line to a tip box, a radio corner, a goat busker and the stall cat, and on its first night it pops in with its name. Decor comes as the run earns stars: plants, potted flowers, a perkutut in its cage, a regular's becak, the shops across the street open late and decoration flags along the line. The night report shows the piece the night's stars brought, or how many stars the next one takes, and each piece pops in on the night after.
 - **Stars.** One star clears a night, three stars takes real skill.
 - **A long, gentle climb.** A classic run is 15 nights, after a short tutorial that new players get first. The early nights are small and forgiving, and each night adds a little: more guests, a new dish, grumpy guests, then guests with a personality. You can retry a night as often as you like. Endless starts at night 1 and keeps getting busier until you fail a night. Both come in Relaxed and Normal.
 - **Phones, tablets and laptops.** The stall fills the screen whatever its shape, and the camera comes as close as the screen allows. Text, the HUD, menus and the marks over guests and tables grow until they read comfortably, and the Text size setting goes larger still, for a TV across the room. On a phone the pause and sound buttons are easier to hit. Added to the home screen, it opens without the browser's bars, and on Android fullscreen and sideways.
@@ -109,7 +109,7 @@ src/
     assets.ts          Manifest of every file the game loads.
     art.ts             Textures drawn in code: soft particles, hearts, coins, speech bubbles.
     diorama.ts         The stall on an ordinary evening, behind the title and the screens between nights.
-    devStall.ts        In development, ?stall= and ?reveal= in the address show a given stall or a perk's reveal.
+    devStall.ts        In development, ?stall= and ?reveal= in the address show a given stall, or the reveal of a perk or a piece of decor.
     weather.ts         Rain and fireworks for the Drizzle and New Year's Eve events.
     i18n/              English and Indonesian strings, and the live language switch.
     hud.ts, fx.ts      Top bar, hint banner, floating text, coins, particles.
@@ -128,7 +128,7 @@ src/
     world.ts           Builds the stall the run has built, and the people in it, from the floor plan, and animates them.
     plan.ts            The camera, shared heights and the click boxes. No DOM, so tests can load it.
     picking.ts         Turns a click into a target: a ray against boxes, then a careful snap.
-    portraits.ts       Guests' 3D heads rendered to textures, for the tags over waiting plates.
+    portraits.ts       Guests' 3D heads and the decor rendered to textures, for the tags over waiting plates and the night report.
     actors/, env/      Characters and props built from rounded shapes in code.
 tests/shift.test.ts    Rules tests and the bot balance report.
 tests/iso-ux.test.ts   Layout checks for the diagonal camera: each screen's framing, click sizes, HUD clearance and overlapping marks, from phones to TVs.
@@ -152,7 +152,7 @@ Texture keys match the file names, and `src/view/assets.ts` lists them all. To c
 
 The world is 3D. The stall, furniture, dishes and characters are built in code from rounded shapes in `src/view3d`, with no model files. Parts that share a finish share one material, scenery is merged into a few meshes, and each character is one skinned mesh per finish, so a full house stays at a few hundred draw calls. Light comes from a lavender sky, a soft moon that casts the shadows, and warm point lights at the cart, the tables and the lamp post. Phaser draws the HUD, bubbles and menus on a transparent canvas on top, placed with the camera's projection.
 
-The screens around the nights (title, language, perks, run end) show the stall on an ordinary evening, from `src/view/diorama.ts`: guests eating, a group in line, and Rabbit serving one table in a loop. The perk pick and the run's end show the stall as the run has built it, and the title and language screens show it with every perk. The face on the tag over a waiting plate is that guest's 3D head, rendered to a texture the first time it's needed (`src/view3d/portraits.ts`).
+The screens around the nights (title, language, perks, run end) show the stall on an ordinary evening, from `src/view/diorama.ts`: guests eating, a group in line, and Rabbit serving one table in a loop. The perk pick and the run's end show the stall as the run has built it, and the title and language screens show it with every perk. The face on the tag over a waiting plate is that guest's 3D head, rendered to a texture the first time it's needed, and the night report pictures a piece of decor by rendering its model the same way (`src/view3d/portraits.ts`).
 
 ## Music and sound
 
