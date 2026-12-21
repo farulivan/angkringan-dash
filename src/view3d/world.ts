@@ -19,6 +19,8 @@ import {
   buildPlant,
   buildPole,
   buildQueueRunner,
+  buildShopOpen,
+  buildShopShut,
   buildShopfront,
   buildTable,
   buildWashStation,
@@ -526,18 +528,31 @@ export class World3D {
     scene.add(buildStreet(), falloff, buildDeck(ROOM.w * M, ROOM.d * M));
     statics.add(buildTileFloor(BOH.w * M, ROOM.d * M));
 
-    // Kampung shops across the street behind both back edges fill the top of the frame.
-    const shops: [number, number, string, string][] = [[1.6, 3.3, '#6f8590', PAL.rose], [4.6, 3.8, '#86728d', PAL.sage], [7.5, 3.1, '#6e7a9a', PAL.butter]];
-    shops.forEach(([x, h, wall, trim], i) => {
-      const s = buildShopfront(2.7, h, wall, trim, i);
-      s.position.set(x, STREET_Y, -1.1);
-      statics.add(s);
-    });
-    ([[1.4, 3.6, '#7a7a96', PAL.peach], [4.2, 3.2, '#6c8288', PAL.lilac]] as const).forEach(([z, h, wall, trim], i) => {
-      const s = buildShopfront(2.6, h, wall, trim, i + 1);
-      s.position.set(-1.1, STREET_Y, z);
-      s.rotation.y = Math.PI / 2;
-      statics.add(s);
+    // Kampung shops across the street behind both back edges fill the top of the frame. They
+    // stay shut until the stall is known well enough to keep the street up late.
+    const open = opts.build.decor.includes('shopLights');
+    const shops: [number, number, number, string, string, boolean][] = [
+      [1.6, -1.1, 3.3, '#6f8590', PAL.rose, false],
+      [4.6, -1.1, 3.8, '#86728d', PAL.sage, false],
+      [7.5, -1.1, 3.1, '#6e7a9a', PAL.butter, false],
+      [-1.1, 1.4, 3.6, '#7a7a96', PAL.peach, true],
+      [-1.1, 4.2, 3.2, '#6c8288', PAL.lilac, true],
+    ];
+    shops.forEach(([x, z, h, wall, trim, side], i) => {
+      const w = side ? 2.6 : 2.7;
+      const place = (o: THREE.Object3D) => {
+        o.position.set(x, STREET_Y, z);
+        if (side) o.rotation.y = Math.PI / 2;
+        return o;
+      };
+      statics.add(place(buildShopfront(w, h, wall)));
+      if (!open) {
+        statics.add(place(buildShopShut(w, h, trim)));
+        return;
+      }
+      const lit = buildShopOpen(w, h, trim, i);
+      statics.add(place(lit.window), place(lit.door));
+      scene.add(place(lit.spill));
     });
 
     // The angkringan cart on the back-left wall, its counter facing the dining area.
