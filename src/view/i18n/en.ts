@@ -226,13 +226,14 @@ export const en = {
     hands: 'Rabbit can only carry so much. Drop dishes at the wash station or serve what you hold.',
     streak: 'Prompt service builds your tip streak. Serve guests while their bubble ring is still gold!',
     chain: 'Tip: click several things in a row and Rabbit does them in order. Click a number to cancel it.',
-    walkedBy: 'The line was full, so that group turned back. Seat guests sooner, or pick a New Table before the next night.',
+    walkedBy: "The line was full, so that group will come back when there's room, a little less patient. Seat guests sooner, or pick a New Table before the next night.",
   },
 
   float: {
     goalReached: 'Goal reached!',
     stormedOff: 'Stormed off!',
     lineFull: 'Line full!',
+    backAgain: 'Back again!',
     cheeredUp: (bonus: number) => `Cheered up! +${bonus}`,
     handsFull: 'Hands full!',
     tooManyTasks: 'Too many tasks!',

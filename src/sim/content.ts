@@ -381,6 +381,10 @@ export const TUNING = {
   streakStep: 0.1,
   firstSpawn: 1.5,
   queueCap: 4,
+  /** Seconds a group that found the line full stays away: longer than its walk off screen takes. */
+  awayTime: 20,
+  /** Hearts a group comes back with after finding the line full: one short, so a full line still costs. */
+  backPatience: 4,
   taskCap: 6,
 };
 

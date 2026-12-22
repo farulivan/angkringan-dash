@@ -115,6 +115,32 @@ describe('a full service loop', () => {
   });
 });
 
+describe('a full line', () => {
+  it('turns a group back, and brings it back a heart short once it has been away and the line has room', () => {
+    // A group a second and nobody seated, so the fifth finds four groups in line.
+    const sim = new ShiftSim(config({ groups: 5, spawn: [1, 1], ...plainPairs }));
+    runFor(sim, TUNING.firstSpawn + 4.5);
+    expect(sim.queue).toHaveLength(4);
+    expect(sim.walkedBy).toBe(1);
+    expect(sim.awayCount).toBe(1);
+    const turned = sim.drainEvents().find((e) => e.type === 'walkedBy');
+    expect(turned).toBeDefined();
+
+    // Room in the line doesn't bring it straight back: it's still walking off.
+    sim.seat(sim.queue[0], 0);
+    runFor(sim, 1);
+    expect(sim.awayCount).toBe(1);
+
+    for (let i = 0; i < TUNING.awayTime / FIXED_DT && sim.awayCount > 0; i++) sim.step(FIXED_DT);
+    expect(sim.awayCount).toBe(0);
+    const back = [...sim.groups.values()].find((g) => g.back);
+    expect(back?.members).toEqual(turned?.type === 'walkedBy' ? turned.members : null);
+    expect(back?.patience).toBeCloseTo(TUNING.backPatience, 1);
+    expect(sim.queue).toContain(back?.id);
+    expect(sim.walkedBy).toBe(1);
+  });
+});
+
 describe('service streak', () => {
   it('counts prompt service and resets when a guest is kept waiting', () => {
     const sim = new ShiftSim(config(plainPairs));

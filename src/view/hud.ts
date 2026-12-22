@@ -186,7 +186,7 @@ export class Hud {
       }
     }
 
-    const waiting = sim.spawnsLeft + [...sim.groups.values()].filter((gr) => gr.state === 'queue').length;
+    const waiting = sim.spawnsLeft + sim.awayCount + [...sim.groups.values()].filter((gr) => gr.state === 'queue').length;
     if (waiting !== this.shownGuests) {
       this.shownGuests = waiting;
       this.guests.setText(t().hud.guestsLeft(num(waiting)));

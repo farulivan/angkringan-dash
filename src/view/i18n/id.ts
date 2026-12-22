@@ -216,13 +216,14 @@ export const id: Strings = {
     hands: 'Bawaan Kelinci ada batasnya. Taruh piring kotor di tempat cuci atau sajikan dulu yang sedang dibawa.',
     streak: 'Layanan yang cepat membangun streak tip. Layani tamu selagi lingkaran gelembungnya masih emas!',
     chain: 'Tips: klik beberapa hal berturut-turut, nanti Kelinci mengerjakannya sesuai urutan. Klik nomornya untuk membatalkan.',
-    walkedBy: 'Antreannya penuh, jadi rombongan itu batal mampir. Dudukkan tamu lebih cepat, atau pilih Meja Baru sebelum malam berikutnya.',
+    walkedBy: 'Antreannya penuh, jadi rombongan itu akan mampir lagi kalau sudah ada tempat, tapi sedikit kurang sabar. Dudukkan tamu lebih cepat, atau pilih Meja Baru sebelum malam berikutnya.',
   },
 
   float: {
     goalReached: 'Target tercapai!',
     stormedOff: 'Pergi dengan kesal!',
     lineFull: 'Antrean penuh!',
+    backAgain: 'Mampir lagi!',
     cheeredUp: (bonus) => `Jadi ceria! +${bonus}`,
     handsFull: 'Tangan penuh!',
     tooManyTasks: 'Terlalu banyak tugas!',
