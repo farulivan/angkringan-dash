@@ -174,12 +174,15 @@ const menu = (n: number) => MENU.slice(0, n);
 
 /**
  * Night 0 is the tutorial; a classic run is nights 1 to 15 after it. The curve is long and
- * gentle: the first nights are small and forgiving, and each night after adds a little, one
- * new thing at a time: a dish, grumpy guests, then guests with a personality. Events start on
- * night 3 (see `minNight` on the events). Tables aren't part of a night: the player builds them
- * between nights, so the crowd is sized for a player who adds one every couple of nights. Goals
- * and stars come from the balance report: the slow bot should clear night 1 every time and still
- * clear the last night more often than not.
+ * gentle: the first nights are small and forgiving, and each night after brings one more group,
+ * a little sooner and a little less patient, and now and then one new thing: a dish, grumpy
+ * guests, then guests with a personality. Events start on night 3 (see `minNight` on the events).
+ * Tables aren't part of a night: the player builds them between nights, so the crowd is sized for
+ * a player who adds one every couple of nights. Goals and stars come from the balance report, read
+ * for the 2-second bot, which plays at about a person's pace: night 1 should give it three stars
+ * nearly every time, and the last night should still let it clear about three runs in four, with
+ * three stars only on its best nights. From night 11, three stars are also read for the 1-second
+ * bot, a practised player, so they get a little harder to earn each night for it too.
  */
 export const NIGHTS: NightDef[] = [
   {
@@ -195,37 +198,44 @@ export const NIGHTS: NightDef[] = [
     drain: 0.2,
     maxGroups: 1,
   },
-  { groups: 7, spawn: [13, 16], goal: 55, stars: [120, 180], menu: menu(2), moods: { sunny: 0.2, plain: 0.8, grumpy: 0 }, sizes: [0.45, 0.45, 0.1, 0], traits: {}, drain: 0.6 },
-  { groups: 8, spawn: [12, 15], goal: 85, stars: [155, 220], menu: menu(3), moods: { sunny: 0.25, plain: 0.75, grumpy: 0 }, sizes: [0.4, 0.45, 0.15, 0], traits: {}, drain: 0.7 },
-  { groups: 9, spawn: [11, 14], goal: 150, stars: [220, 280], menu: menu(3), moods: { sunny: 0.25, plain: 0.65, grumpy: 0.1 }, sizes: [0.35, 0.45, 0.15, 0.05], traits: {}, drain: 0.75 },
-  { groups: 10, spawn: [10, 12.5], goal: 215, stars: [280, 330], menu: menu(4), moods: { sunny: 0.25, plain: 0.6, grumpy: 0.15 }, sizes: [0.33, 0.45, 0.15, 0.07], traits: {}, drain: 0.8 },
-  { groups: 11, spawn: [8.8, 11], goal: 225, stars: [300, 365], menu: menu(4), moods: { sunny: 0.25, plain: 0.57, grumpy: 0.18 }, sizes: [0.3, 0.45, 0.15, 0.1], traits: { chatty: 0.1 }, drain: 0.85 },
-  { groups: 12, spawn: [7.8, 10.1], goal: 275, stars: [350, 415], menu: menu(5), moods: { sunny: 0.25, plain: 0.55, grumpy: 0.2 }, sizes: [0.28, 0.45, 0.17, 0.1], traits: { chatty: 0.1 }, drain: 0.9 },
-  { groups: 13, spawn: [7.4, 9.7], goal: 360, stars: [425, 500], menu: menu(5), moods: { sunny: 0.25, plain: 0.52, grumpy: 0.23 }, sizes: [0.26, 0.45, 0.17, 0.12], traits: { chatty: 0.1, rushed: 0.1 }, drain: 0.95 },
-  { groups: 14, spawn: [6.8, 9.0], goal: 405, stars: [475, 565], menu: menu(6), moods: { sunny: 0.25, plain: 0.5, grumpy: 0.25 }, sizes: [0.25, 0.44, 0.18, 0.13], traits: { chatty: 0.1, rushed: 0.12 } },
-  { groups: 16, spawn: [6.1, 8.3], goal: 500, stars: [600, 700], menu: menu(6), moods: { sunny: 0.25, plain: 0.47, grumpy: 0.28 }, sizes: [0.23, 0.43, 0.19, 0.15], traits: { chatty: 0.12, rushed: 0.12, star: 0.04 }, drain: 1.05 },
-  { groups: 17, spawn: [5.6, 7.8], goal: 535, stars: [640, 715], menu: menu(7), moods: { sunny: 0.25, plain: 0.44, grumpy: 0.31 }, sizes: [0.22, 0.41, 0.2, 0.17], traits: { chatty: 0.12, rushed: 0.13, star: 0.04 }, drain: 1.1 },
-  { groups: 19, spawn: [5.4, 7.8], goal: 630, stars: [740, 850], menu: menu(7), moods: { sunny: 0.25, plain: 0.41, grumpy: 0.34 }, sizes: [0.2, 0.4, 0.21, 0.19], traits: { chatty: 0.12, rushed: 0.14, star: 0.05 }, drain: 1.15 },
-  { groups: 21, spawn: [4.9, 7.2], goal: 720, stars: [850, 990], menu: menu(8), moods: { sunny: 0.24, plain: 0.39, grumpy: 0.37 }, sizes: [0.19, 0.38, 0.22, 0.21], traits: { chatty: 0.12, rushed: 0.15, star: 0.05 }, drain: 1.2 },
-  { groups: 22, spawn: [4.7, 7.0], goal: 740, stars: [900, 1040], menu: menu(8), moods: { sunny: 0.24, plain: 0.37, grumpy: 0.39 }, sizes: [0.18, 0.37, 0.23, 0.22], traits: { chatty: 0.12, rushed: 0.16, star: 0.05 }, drain: 1.25 },
-  { groups: 23, spawn: [4.5, 6.8], goal: 785, stars: [950, 1080], menu: menu(8), moods: { sunny: 0.23, plain: 0.36, grumpy: 0.41 }, sizes: [0.18, 0.36, 0.23, 0.23], traits: { chatty: 0.12, rushed: 0.17, star: 0.05 }, drain: 1.3 },
-  { groups: 24, spawn: [4.4, 6.6], goal: 830, stars: [1000, 1150], menu: menu(8), moods: { sunny: 0.23, plain: 0.35, grumpy: 0.42 }, sizes: [0.18, 0.35, 0.24, 0.23], traits: { chatty: 0.12, rushed: 0.18, star: 0.05 }, drain: 1.35 },
+  { groups: 7, spawn: [12.8, 16.2], goal: 60, stars: [100, 120], menu: menu(2), moods: { sunny: 0.2, plain: 0.8, grumpy: 0 }, sizes: [0.45, 0.45, 0.1, 0], traits: {}, drain: 0.6 },
+  { groups: 8, spawn: [12, 15.2], goal: 95, stars: [140, 165], menu: menu(3), moods: { sunny: 0.25, plain: 0.75, grumpy: 0 }, sizes: [0.4, 0.45, 0.15, 0], traits: {}, drain: 0.64 },
+  { groups: 9, spawn: [11.2, 14.3], goal: 135, stars: [185, 215], menu: menu(3), moods: { sunny: 0.25, plain: 0.65, grumpy: 0.1 }, sizes: [0.35, 0.45, 0.15, 0.05], traits: {}, drain: 0.69 },
+  { groups: 10, spawn: [10.6, 13.4], goal: 175, stars: [230, 265], menu: menu(4), moods: { sunny: 0.25, plain: 0.6, grumpy: 0.15 }, sizes: [0.33, 0.45, 0.15, 0.07], traits: {}, drain: 0.73 },
+  { groups: 11, spawn: [9.9, 12.6], goal: 215, stars: [275, 295], menu: menu(4), moods: { sunny: 0.25, plain: 0.57, grumpy: 0.18 }, sizes: [0.3, 0.45, 0.15, 0.1], traits: { chatty: 0.1 }, drain: 0.77 },
+  { groups: 12, spawn: [9.3, 11.9], goal: 260, stars: [325, 365], menu: menu(5), moods: { sunny: 0.25, plain: 0.55, grumpy: 0.2 }, sizes: [0.28, 0.45, 0.17, 0.1], traits: { chatty: 0.1 }, drain: 0.81 },
+  { groups: 13, spawn: [8.7, 11.1], goal: 305, stars: [370, 410], menu: menu(5), moods: { sunny: 0.25, plain: 0.52, grumpy: 0.23 }, sizes: [0.26, 0.45, 0.17, 0.12], traits: { chatty: 0.1, rushed: 0.1 }, drain: 0.86 },
+  { groups: 14, spawn: [8.2, 10.4], goal: 350, stars: [425, 480], menu: menu(6), moods: { sunny: 0.25, plain: 0.5, grumpy: 0.25 }, sizes: [0.25, 0.44, 0.18, 0.13], traits: { chatty: 0.1, rushed: 0.12 }, drain: 0.9 },
+  { groups: 15, spawn: [7.7, 9.8], goal: 395, stars: [480, 535], menu: menu(6), moods: { sunny: 0.25, plain: 0.47, grumpy: 0.28 }, sizes: [0.23, 0.43, 0.19, 0.15], traits: { chatty: 0.12, rushed: 0.12, star: 0.04 }, drain: 0.94 },
+  { groups: 16, spawn: [7.2, 9.2], goal: 440, stars: [530, 595], menu: menu(7), moods: { sunny: 0.25, plain: 0.44, grumpy: 0.31 }, sizes: [0.22, 0.41, 0.2, 0.17], traits: { chatty: 0.12, rushed: 0.13, star: 0.04 }, drain: 0.99 },
+  { groups: 17, spawn: [6.8, 8.6], goal: 485, stars: [580, 680], menu: menu(7), moods: { sunny: 0.25, plain: 0.41, grumpy: 0.34 }, sizes: [0.2, 0.4, 0.21, 0.19], traits: { chatty: 0.12, rushed: 0.14, star: 0.05 }, drain: 1.03 },
+  { groups: 18, spawn: [6.4, 8.1], goal: 530, stars: [625, 750], menu: menu(8), moods: { sunny: 0.24, plain: 0.39, grumpy: 0.37 }, sizes: [0.19, 0.38, 0.22, 0.21], traits: { chatty: 0.12, rushed: 0.15, star: 0.05 }, drain: 1.07 },
+  { groups: 19, spawn: [6, 7.6], goal: 570, stars: [665, 800], menu: menu(8), moods: { sunny: 0.24, plain: 0.37, grumpy: 0.39 }, sizes: [0.18, 0.37, 0.23, 0.22], traits: { chatty: 0.12, rushed: 0.16, star: 0.05 }, drain: 1.11 },
+  { groups: 20, spawn: [5.6, 7.2], goal: 600, stars: [700, 860], menu: menu(8), moods: { sunny: 0.23, plain: 0.36, grumpy: 0.41 }, sizes: [0.18, 0.36, 0.23, 0.23], traits: { chatty: 0.12, rushed: 0.17, star: 0.05 }, drain: 1.16 },
+  { groups: 21, spawn: [5.3, 6.7], goal: 625, stars: [740, 900], menu: menu(8), moods: { sunny: 0.23, plain: 0.35, grumpy: 0.42 }, sizes: [0.18, 0.35, 0.24, 0.23], traits: { chatty: 0.12, rushed: 0.18, star: 0.05 }, drain: 1.2 },
 ];
 
 /** The number of nights in a classic run, after the tutorial. */
 export const CLASSIC_NIGHTS = NIGHTS.length - 1;
 
-/** Classic runs are the nights above. Endless keeps going past the last one with this curve. */
+/**
+ * Classic runs are the nights above. Endless keeps going past the last one: one more group a
+ * night, guests a little sooner and a little less patient, and a goal 85 coins higher each night,
+ * about twice as steep as the last classic nights climb.
+ */
 export function nightDef(night: number): NightDef {
   if (night < NIGHTS.length) return NIGHTS[night];
   const last = NIGHTS[NIGHTS.length - 1];
   const k = night - NIGHTS.length + 1;
+  const goal = last.goal + 85 * k;
+  const sooner = (gap: number, min: number) => Math.max(min, Math.round(gap * 0.94 ** k * 10) / 10);
   return {
     ...last,
-    groups: last.groups + 2 * k,
-    spawn: [Math.max(2.9, last.spawn[0] - 0.22 * k), Math.max(4.2, last.spawn[1] - 0.3 * k)],
-    goal: Math.round((last.goal + 140 * k) / 10) * 10,
-    stars: [Math.round(((last.goal + 140 * k) * 1.15) / 10) * 10, Math.round(((last.goal + 140 * k) * 1.3) / 10) * 10],
+    groups: last.groups + k,
+    spawn: [sooner(last.spawn[0], 3), sooner(last.spawn[1], 3.8)],
+    goal,
+    stars: [Math.round((goal * 1.17) / 10) * 10, Math.round((goal * 1.39) / 10) * 10],
+    drain: Math.min(1.6, (last.drain ?? 1) + 0.04 * k),
     moods: {
       sunny: 0.24,
       plain: Math.max(0.2, last.moods.plain - 0.03 * k),
@@ -277,13 +287,13 @@ export const UPGRADES: UpgradeDef[] = [
   { id: 'burner', icon: 'perk_burner', max: 2, apply: (s) => { s.burners += 1; } },
   { id: 'fan', icon: 'perk_fan', max: 1, apply: (s) => { s.cookMult *= 0.75; } },
   { id: 'radio', icon: 'perk_radio', max: 2, apply: (s) => { s.drainMult *= 0.85; } },
-  { id: 'tipjar', icon: 'perk_tipjar', max: 2, apply: (s) => { s.tipMult *= 1.3; } },
+  { id: 'tipjar', icon: 'perk_tipjar', max: 2, apply: (s) => { s.tipMult *= 1.15; } },
   { id: 'tea', icon: 'perk_tea', max: 1, apply: (s) => { s.grumpyAura *= 0.5; } },
   { id: 'busker', icon: 'perk_busker', max: 1, apply: (s) => { s.sunnyAura *= 2; } },
   { id: 'stools', icon: 'perk_stools', max: 1, apply: (s) => { s.queueDrainMult *= 0.6; } },
   { id: 'peanuts', icon: 'perk_peanuts', max: 1, apply: (s) => { s.waitFoodDrainMult *= 0.65; } },
   { id: 'bell', icon: 'perk_bell', max: 1, apply: (s) => { s.serviceBonus += 0.75; } },
-  { id: 'cat', icon: 'perk_cat', max: 1, apply: (s) => { s.promptWindow *= 1.5; s.streakMax += 4; } },
+  { id: 'cat', icon: 'perk_cat', max: 1, apply: (s) => { s.promptWindow *= 1.25; s.streakMax += 2; } },
   { id: 'lights', icon: 'perk_lights', max: 2, apply: (s) => { s.sunnyBonus += 0.1; } },
 ];
 
@@ -296,13 +306,13 @@ export type DecorId = 'snakePlant' | 'banana' | 'flowers' | 'birdcage' | 'becak'
  * the night after. The balance report prints the night a run reaches each one.
  */
 export const STAR_DECOR: { id: DecorId; stars: number }[] = [
-  { id: 'snakePlant', stars: 3 },
-  { id: 'banana', stars: 6 },
-  { id: 'flowers', stars: 10 },
-  { id: 'birdcage', stars: 14 },
-  { id: 'becak', stars: 19 },
-  { id: 'shopLights', stars: 22 },
-  { id: 'flags', stars: 27 },
+  { id: 'snakePlant', stars: 4 },
+  { id: 'banana', stars: 8 },
+  { id: 'flowers', stars: 12 },
+  { id: 'birdcage', stars: 17 },
+  { id: 'becak', stars: 22 },
+  { id: 'shopLights', stars: 27 },
+  { id: 'flags', stars: 32 },
 ];
 
 export type EventId = 'clear' | 'drizzle' | 'newYear' | 'critic' | 'dampCharcoal' | 'moon' | 'rush' | 'tour' | 'celebrity';
@@ -334,7 +344,7 @@ export interface ModifierDef {
 export const MODIFIERS: ModifierDef[] = [
   { id: 'clear', icon: 'event_clear', minNight: 0 },
   { id: 'drizzle', icon: 'event_drizzle', minNight: 3, grumpyBonus: 0.15, tipMult: 1.25, rain: true },
-  { id: 'newYear', icon: 'event_newyear', minNight: 6, groupsMult: 1.3, spawnMult: 0.85, sunnyBonus: 0.15, goalMult: 1.3, fireworks: true },
+  { id: 'newYear', icon: 'event_newyear', minNight: 6, groupsMult: 1.3, spawnMult: 0.85, sunnyBonus: 0.15, goalMult: 1.2, fireworks: true },
   { id: 'critic', icon: 'event_critic', minNight: 10, critic: true },
   { id: 'dampCharcoal', icon: 'event_dampcharcoal', minNight: 4, cookMult: 1.25 },
   { id: 'moon', icon: 'event_moon', minNight: 3, drainMult: 0.85 },

@@ -353,7 +353,7 @@ export const en = {
     burner: { name: 'Extra Grill', desc: 'Panda cooks one more dish at a time.' },
     fan: { name: 'Electric Fan', desc: 'A little fan keeps the charcoal roaring, so dishes cook 25% faster.' },
     radio: { name: 'Old Radio', desc: 'Old songs on the radio keep every guest patient 15% longer.' },
-    tipjar: { name: 'Tip Box', desc: 'Tips are worth 30% more.' },
+    tipjar: { name: 'Tip Box', desc: 'Tips are worth 15% more.' },
     tea: { name: 'Teh Nasgitel', desc: 'Hot, sweet and strong. Grumpy guests bother the tables around them half as much.' },
     busker: { name: 'Street Musician', desc: 'Sunny guests spread twice the cheer.' },
     stools: { name: 'Queue Stools', desc: 'Guests waiting in line lose patience 40% slower.' },
@@ -361,7 +361,7 @@ export const en = {
     bell: { name: 'Service Bell', desc: 'Taking an order or serving food restores an extra three quarters of a heart.' },
     cat: {
       name: 'Stall Cat',
-      desc: "Everyone loves the stall's cat. Guests count as promptly served for 50% longer, and your streak can climb 4 steps higher.",
+      desc: "Everyone loves the stall's cat. Guests count as promptly served for 25% longer, and your streak can climb 2 steps higher.",
     },
     lights: { name: 'String Lights', desc: 'Strings of warm bulbs over the tables. A bright stall draws more cheerful guests.' },
   },
