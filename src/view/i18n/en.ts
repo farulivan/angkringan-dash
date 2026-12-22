@@ -226,13 +226,14 @@ export const en = {
     hands: 'Rabbit can only carry so much. Drop dishes at the wash station or serve what you hold.',
     streak: 'Prompt service builds your tip streak. Serve guests while their bubble ring is still gold!',
     chain: 'Tip: click several things in a row and Rabbit does them in order. Click a number to cancel it.',
-    walkedBy: 'The line was full, so that group turned back. Seat guests sooner, or pick a New Table before the next night.',
+    walkedBy: "The line was full, so that group will come back when there's room, a little less patient. Seat guests sooner, or pick a New Table before the next night.",
   },
 
   float: {
     goalReached: 'Goal reached!',
     stormedOff: 'Stormed off!',
     lineFull: 'Line full!',
+    backAgain: 'Back again!',
     cheeredUp: (bonus: number) => `Cheered up! +${bonus}`,
     handsFull: 'Hands full!',
     tooManyTasks: 'Too many tasks!',
@@ -352,7 +353,7 @@ export const en = {
     burner: { name: 'Extra Grill', desc: 'Panda cooks one more dish at a time.' },
     fan: { name: 'Electric Fan', desc: 'A little fan keeps the charcoal roaring, so dishes cook 25% faster.' },
     radio: { name: 'Old Radio', desc: 'Old songs on the radio keep every guest patient 15% longer.' },
-    tipjar: { name: 'Tip Box', desc: 'Tips are worth 30% more.' },
+    tipjar: { name: 'Tip Box', desc: 'Tips are worth 15% more.' },
     tea: { name: 'Teh Nasgitel', desc: 'Hot, sweet and strong. Grumpy guests bother the tables around them half as much.' },
     busker: { name: 'Street Musician', desc: 'Sunny guests spread twice the cheer.' },
     stools: { name: 'Queue Stools', desc: 'Guests waiting in line lose patience 40% slower.' },
@@ -360,7 +361,7 @@ export const en = {
     bell: { name: 'Service Bell', desc: 'Taking an order or serving food restores an extra three quarters of a heart.' },
     cat: {
       name: 'Stall Cat',
-      desc: "Everyone loves the stall's cat. Guests count as promptly served for 50% longer, and your streak can climb 4 steps higher.",
+      desc: "Everyone loves the stall's cat. Guests count as promptly served for 25% longer, and your streak can climb 2 steps higher.",
     },
     lights: { name: 'String Lights', desc: 'Strings of warm bulbs over the tables. A bright stall draws more cheerful guests.' },
   },

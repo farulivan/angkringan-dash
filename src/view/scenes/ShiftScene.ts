@@ -1295,6 +1295,8 @@ export class ShiftScene extends Phaser.Scene {
         if (p.x > visible().left + 40) {
           v.uiShown = true;
           this.tweens.add({ targets: v.ui, alpha: 1, duration: 300 });
+          // A group that found the line full earlier says so as it comes back into sight.
+          if (g.back) this.lineWords(p.x, p.y - 30, t().float.backAgain);
         }
       }
       const k = v.placement === 'drag' ? 1 : Math.min(1, dt * 12);
@@ -1423,9 +1425,9 @@ export class ShiftScene extends Phaser.Scene {
   }
 
   /**
-   * A group that came by while the line was full. The sim has already sent them on, so they're
-   * only actors: they walk up behind the line, wait there until the whole group has seen it's
-   * full, and walk back the way they came.
+   * A group that came by while the line was full. The sim keeps the group away for now, so these
+   * are only actors: they walk up behind the line, wait there until the whole group has seen it's
+   * full, and walk back the way they came. The group itself comes back once the line has room.
    */
   private turnBack(members: Member[]) {
     const size = members.length;
@@ -1441,14 +1443,19 @@ export class ShiftScene extends Phaser.Scene {
       const lead = actors[size - 1];
       const p = this.sp(lead.x, lead.y, groundAt(lead.x, lead.y) + lead.lift + GROUP_UI.queue);
       this.fx.emote(p.x + 24, p.y, 'emote_sweat', 40);
-      // On a laptop the back of the line is at the frame's left edge, so the words stay inside it.
-      this.fx.floatText(Math.max(p.x, visible().left + 110), p.y - 30, t().float.lineFull, FLOAT.paper, 30);
+      this.lineWords(p.x, p.y - 30, t().float.lineFull);
       this.hints.show('walkedBy', () => t().hints.walkedBy, 9000);
       this.time.delayedCall(700, () => {
         actors.forEach((a, i) => a.walk(turnBack(i, size).away, WALK.leave, () => this.world.removeActor(a)));
       });
     };
     actors.forEach((a, i) => a.walk([turnBack(i, size).look], WALK.arrive, looked));
+  }
+
+  /** Words over the back of the line, which can be at the frame's left edge: they stay whole inside it. */
+  private lineWords(x: number, y: number, text: string) {
+    const f = this.fx.floatText(x, y, text, FLOAT.paper, 30);
+    f.x = Math.max(f.x, safe().left + f.width / 2 + 16);
   }
 
   /**

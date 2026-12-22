@@ -216,13 +216,14 @@ export const id: Strings = {
     hands: 'Bawaan Kelinci ada batasnya. Taruh piring kotor di tempat cuci atau sajikan dulu yang sedang dibawa.',
     streak: 'Layanan yang cepat membangun streak tip. Layani tamu selagi lingkaran gelembungnya masih emas!',
     chain: 'Tips: klik beberapa hal berturut-turut, nanti Kelinci mengerjakannya sesuai urutan. Klik nomornya untuk membatalkan.',
-    walkedBy: 'Antreannya penuh, jadi rombongan itu batal mampir. Dudukkan tamu lebih cepat, atau pilih Meja Baru sebelum malam berikutnya.',
+    walkedBy: 'Antreannya penuh, jadi rombongan itu akan mampir lagi kalau sudah ada tempat, tapi sedikit kurang sabar. Dudukkan tamu lebih cepat, atau pilih Meja Baru sebelum malam berikutnya.',
   },
 
   float: {
     goalReached: 'Target tercapai!',
     stormedOff: 'Pergi dengan kesal!',
     lineFull: 'Antrean penuh!',
+    backAgain: 'Mampir lagi!',
     cheeredUp: (bonus) => `Jadi ceria! +${bonus}`,
     handsFull: 'Tangan penuh!',
     tooManyTasks: 'Terlalu banyak tugas!',
@@ -340,7 +341,7 @@ export const id: Strings = {
     burner: { name: 'Anglo Tambahan', desc: 'Panda bisa memasak satu hidangan lagi sekaligus.' },
     fan: { name: 'Kipas Angin', desc: 'Kipas kecil menjaga bara arang tetap menyala, jadi masakan matang 25% lebih cepat.' },
     radio: { name: 'Radio Tua', desc: 'Lagu-lagu lawas dari radio membuat semua tamu sabar menunggu 15% lebih lama.' },
-    tipjar: { name: 'Kotak Tip', desc: 'Nilai tip naik 30%.' },
+    tipjar: { name: 'Kotak Tip', desc: 'Nilai tip naik 15%.' },
     tea: { name: 'Teh Nasgitel', desc: 'Panas, legi, kental. Pengaruh tamu yang cemberut ke meja sekitarnya tinggal separuh.' },
     busker: { name: 'Pengamen', desc: 'Keceriaan tamu yang ceria menular dua kali lebih kuat.' },
     stools: { name: 'Kursi Antrean', desc: 'Kesabaran tamu yang mengantre berkurang 40% lebih lambat.' },
@@ -348,7 +349,7 @@ export const id: Strings = {
     bell: { name: 'Bel Pesanan', desc: 'Mencatat pesanan dan menyajikan makanan memulihkan 0,75 hati tambahan.' },
     cat: {
       name: 'Kucing Angkringan',
-      desc: 'Semua orang suka kucing angkringan. Batas waktu layanan cepat jadi 50% lebih panjang, dan streak-mu bisa naik 4 tingkat lagi.',
+      desc: 'Semua orang suka kucing angkringan. Batas waktu layanan cepat jadi 25% lebih panjang, dan streak-mu bisa naik 2 tingkat lagi.',
     },
     lights: { name: 'Lampu Hias', desc: 'Untaian bohlam hangat di atas meja-meja. Angkringan yang terang mengundang lebih banyak tamu yang ceria.' },
   },

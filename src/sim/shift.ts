@@ -81,6 +81,8 @@ export interface Group {
   happyLeave: boolean;
   /** Net neighbor effect on drain this frame: >0 stressed by grumpy, <0 soothed by sunny. */
   influence: number;
+  /** Found the line full earlier tonight, turned back and came back. */
+  back: boolean;
 }
 
 export interface Table {
@@ -144,7 +146,7 @@ export interface Earnings {
 
 export type SimEvent =
   | { type: 'groupArrived'; groupId: number }
-  /** A group came by, found the line full and turned back. They never join the night. */
+  /** A group came by, found the line full and turned back. It comes back later (`Group.back`). */
   | { type: 'walkedBy'; members: Member[] }
   | { type: 'seated'; groupId: number; tableId: number }
   | { type: 'readyToOrder'; groupId: number }
@@ -223,7 +225,7 @@ export class ShiftSim {
   coins = 0;
   servedGroups = 0;
   lostGroups = 0;
-  /** Groups that found the line full and turned back: sales a bigger stall would have made. */
+  /** Groups that found the line full and turned back, to come back once there was room. */
   walkedBy = 0;
   cheeredGroups = 0;
   guestsServed = 0;
@@ -245,6 +247,8 @@ export class ShiftSim {
   ready: ReadyDish[] = [];
 
   spawnsLeft: number;
+  /** Groups that turned back from a full line, in the order they left, and when each can come back. */
+  private away: { group: Group; at: number }[] = [];
   private nextSpawnAt = TUNING.firstSpawn;
   private criticAt: number;
   private celebrityAt: number;
@@ -286,6 +290,11 @@ export class ShiftSim {
 
   get stats(): RunStats {
     return this.cfg.stats;
+  }
+
+  /** Groups that turned back from a full line and haven't come back yet. */
+  get awayCount(): number {
+    return this.away.length;
   }
 
   /** Tip multiplier the current streak is worth. */
@@ -425,7 +434,7 @@ export class ShiftSim {
     this.updateGroups(dt);
     this.updateKitchen(dt);
     this.updateHero(dt);
-    if (this.spawnsLeft === 0 && this.groups.size === 0) {
+    if (this.spawnsLeft === 0 && this.groups.size === 0 && this.away.length === 0) {
       this.finished = true;
       this.emit({ type: 'shiftEnd' });
     }
@@ -462,23 +471,26 @@ export class ShiftSim {
 
   /**
    * Groups turn up on the night's schedule whether or not there's room for them. One that finds
-   * the line full turns back, so a stall with too few tables loses sales.
+   * the line full turns back, and comes back once it has been away a while and the line has room,
+   * ahead of anyone new and a heart short of full. A stall short of seats keeps its guests waiting,
+   * and its night runs long.
    */
   private updateSpawns() {
+    const full = !!this.cfg.maxGroups && this.groups.size >= this.cfg.maxGroups;
+    const back = this.away[0];
+    if (back && this.t >= back.at && this.queue.length < TUNING.queueCap && !full) {
+      this.away.shift();
+      this.join(back.group);
+    }
     if (this.spawnsLeft <= 0 || this.t < this.nextSpawnAt) return;
-    if (this.cfg.maxGroups && this.groups.size >= this.cfg.maxGroups) {
-      // Full: the next group comes a moment after one leaves.
+    if (full) {
+      // The next group comes a moment after one leaves.
       this.nextSpawnAt = this.t + 1.5;
       return;
     }
-    if (this.queue.length >= TUNING.queueCap) {
-      // The critic and the celebrity tonight's event promised wait for room instead.
-      const index = this.cfg.groups - this.spawnsLeft;
-      if (index === this.criticAt || (index === this.celebrityAt && !this.starSpawned)) return;
-      this.walkBy();
-    } else {
-      this.spawnGroup();
-    }
+    const g = this.newGroup();
+    if (this.queue.length >= TUNING.queueCap) this.turnBack(g);
+    else this.join(g);
     this.spawnsLeft--;
     let gap = this.rng.range(this.cfg.spawn[0], this.cfg.spawn[1]);
     if (this.cfg.waves) {
@@ -502,14 +514,24 @@ export class ShiftSim {
     return 'none';
   }
 
-  private walkBy() {
-    const size = Math.min(this.rng.weightedIndex(this.cfg.sizes) + 1, 4);
-    const members = this.rng.shuffle([...CUSTOMER_ANIMALS]).slice(0, size).map((animal) => ({ animal, outfit: this.rng.pick(OUTFITS) }));
-    this.walkedBy++;
-    this.emit({ type: 'walkedBy', members });
+  /** Into the line, new or back from a full one. */
+  private join(g: Group) {
+    g.arrivedAt = this.t;
+    if (g.back) g.patience = TUNING.backPatience;
+    this.groups.set(g.id, g);
+    this.queue.push(g.id);
+    this.emit({ type: 'groupArrived', groupId: g.id });
   }
 
-  private spawnGroup() {
+  private turnBack(g: Group) {
+    g.back = true;
+    this.away.push({ group: g, at: this.t + TUNING.awayTime });
+    this.walkedBy++;
+    this.emit({ type: 'walkedBy', members: g.members });
+  }
+
+  /** The group the schedule brings next, before it sees the line. */
+  private newGroup(): Group {
     const spawnIndex = this.cfg.groups - this.spawnsLeft;
     let trait: Trait = this.rollTrait();
     if (spawnIndex === this.criticAt) trait = 'critic';
@@ -526,7 +548,7 @@ export class ShiftSim {
     const animals = this.rng.shuffle([...CUSTOMER_ANIMALS]).slice(0, size);
     if (trait === 'critic') animals[0] = 'owl';
     const members = animals.map((animal) => ({ animal, outfit: this.rng.pick(OUTFITS) }));
-    const g: Group = {
+    return {
       id: this.nextId++,
       size,
       mood,
@@ -544,10 +566,8 @@ export class ShiftSim {
       cheer: 0,
       happyLeave: false,
       influence: 0,
+      back: false,
     };
-    this.groups.set(g.id, g);
-    this.queue.push(g.id);
-    this.emit({ type: 'groupArrived', groupId: g.id });
   }
 
   /** How much a neighbor pushes drain up (grumpy) or down (sunny). */

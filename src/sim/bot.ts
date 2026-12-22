@@ -9,7 +9,10 @@ const WALK_PER_URGENCY = 400;
 /**
  * A simple greedy player used for balancing. It reacts every `reaction` seconds,
  * plans one hero task at a time, and seats guests with a basic mood heuristic.
- * If this bot can't clear a night, a human on their first try probably can't either.
+ * The balance report plays it at three speeds: 0.45 s is quicker than anyone keeps
+ * up for a whole night, 1 s is a practised player, and 2 s plays about as fast as a
+ * person does, so the goals are read for that one. Three stars on the last nights are
+ * read for the 1 s one as well.
  */
 export class Bot {
   private cooldown = 0;

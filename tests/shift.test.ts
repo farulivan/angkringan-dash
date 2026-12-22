@@ -115,6 +115,32 @@ describe('a full service loop', () => {
   });
 });
 
+describe('a full line', () => {
+  it('turns a group back, and brings it back a heart short once it has been away and the line has room', () => {
+    // A group a second and nobody seated, so the fifth finds four groups in line.
+    const sim = new ShiftSim(config({ groups: 5, spawn: [1, 1], ...plainPairs }));
+    runFor(sim, TUNING.firstSpawn + 4.5);
+    expect(sim.queue).toHaveLength(4);
+    expect(sim.walkedBy).toBe(1);
+    expect(sim.awayCount).toBe(1);
+    const turned = sim.drainEvents().find((e) => e.type === 'walkedBy');
+    expect(turned).toBeDefined();
+
+    // Room in the line doesn't bring it straight back: it's still walking off.
+    sim.seat(sim.queue[0], 0);
+    runFor(sim, 1);
+    expect(sim.awayCount).toBe(1);
+
+    for (let i = 0; i < TUNING.awayTime / FIXED_DT && sim.awayCount > 0; i++) sim.step(FIXED_DT);
+    expect(sim.awayCount).toBe(0);
+    const back = [...sim.groups.values()].find((g) => g.back);
+    expect(back?.members).toEqual(turned?.type === 'walkedBy' ? turned.members : null);
+    expect(back?.patience).toBeCloseTo(TUNING.backPatience, 1);
+    expect(sim.queue).toContain(back?.id);
+    expect(sim.walkedBy).toBe(1);
+  });
+});
+
 describe('service streak', () => {
   it('counts prompt service and resets when a guest is kept waiting', () => {
     const sim = new ShiftSim(config(plainPairs));
@@ -348,13 +374,17 @@ describe('stars and runs', () => {
     expect(run.stall()).toEqual(BARE_STALL);
     expect(BARE_STALL.tables).toEqual(BASE_TABLES);
     for (const id of ['table', 'lights', 'table', 'tea']) run.takePerk(UPGRADES.find((u) => u.id === id)!);
-    run.record({ coins: 300, goal: 55, passed: true, stars: 3, served: 9, lost: 0, cheered: 0, guests: 14, bestStreak: 4, earned: { food: 250, tips: 50, streak: 0, cheer: 0 } });
+    const night = (stars: number): ShiftResult => ({ coins: 300, goal: 55, passed: true, stars, served: 9, lost: 0, cheered: 0, guests: 14, bestStreak: 4, earned: { food: 250, tips: 50, streak: 0, cheer: 0 } });
+    run.record(night(3));
+    expect(run.stall().decor).toEqual([]);
+    run.advance();
+    run.record(night(2));
     const built = run.stall();
     expect(built.tables).toEqual(run.tables());
     expect(built.perks.lights).toBe(1);
     expect(built.perks.tea).toBe(1);
     expect(built.perks.radio).toBe(0);
-    // Three stars on the first night earn the first piece of decor.
+    // The first piece of decor takes four stars, so it comes with the second night.
     expect(built.decor).toEqual(['snakePlant']);
     expect(FULL_STALL.tables).toHaveLength(TABLE_DEFS.length);
     for (const u of UPGRADES) expect(FULL_STALL.perks[u.id], u.id).toBe(u.max);
@@ -366,14 +396,14 @@ describe('stars and runs', () => {
     const run = new Run({ seed: 21 });
     run.results = [null, night(3), night(2), night(0, false), night(3)];
     expect(run.totalStars).toBe(8);
-    // Three stars bring the snake plant on night 1; night 4 passes six and brings the banana.
-    expect([0, 1, 2, 3, 4, 5].map((n) => run.decorFrom(n))).toEqual([[], ['snakePlant'], [], [], ['banana'], []]);
+    // Night 2 passes four stars and brings the snake plant; night 4 reaches eight and brings the banana.
+    expect([0, 1, 2, 3, 4, 5].map((n) => run.decorFrom(n))).toEqual([[], [], ['snakePlant'], [], ['banana'], []]);
     // A lost night's stars don't count.
     run.results[3] = night(2, false);
     expect(run.decorFrom(4)).toEqual(['banana']);
-    expect(decorBetween(2, 6)).toEqual(['snakePlant', 'banana']);
-    expect(nextDecor(8)).toEqual({ id: 'flowers', stars: 10 });
-    expect(nextDecor(26)?.id).toBe('flags');
+    expect(decorBetween(2, 8)).toEqual(['snakePlant', 'banana']);
+    expect(nextDecor(8)).toEqual({ id: 'flowers', stars: 12 });
+    expect(nextDecor(31)?.id).toBe('flags');
     expect(nextDecor(STAR_DECOR.at(-1)!.stars)).toBeNull();
   });
 
@@ -417,6 +447,17 @@ describe('balance (bot plays whole runs)', () => {
       }
       expect(wins, `night ${night}`).toBe(20);
     }
+  });
+
+  it('night one gives three stars to a player at about a person\'s pace', () => {
+    let three = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const stats = { ...BASE_STATS, drainMult: NIGHTS[1].drain ?? 1 };
+      const sim = new ShiftSim(config({ seed, stats }));
+      runFor(sim, 900, new Bot(sim, 2));
+      if (sim.result().stars === 3) three++;
+    }
+    expect(three).toBeGreaterThanOrEqual(16);
   });
 
   interface Played {
@@ -468,7 +509,7 @@ describe('balance (bot plays whole runs)', () => {
 
   it('prints a balance report', () => {
     const rows: string[] = [];
-    for (const reaction of [0.45, 1.0]) {
+    for (const reaction of [0.45, 1.0, 2.0]) {
       for (const policy of ['balanced', 'tablesFirst', 'noTables'] as PerkPolicy[]) {
         const runs = Array.from({ length: RUNS }, (_, i) => playRun(i * 101 + 7, reaction, policy));
         if (policy !== 'balanced') {
