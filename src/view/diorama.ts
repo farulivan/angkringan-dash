@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import * as THREE from 'three';
-import { World3D, HEIGHT, at, type Actor } from '../view3d/world';
+import { World3D, type Actor } from '../view3d/world';
+import { HEIGHT, at } from '../view3d/site';
 import { gameView, passPoint } from '../view3d/plan';
 import type { IsoView, Zoom } from '../view3d/camera';
 import type { Food } from '../view3d/env/props';

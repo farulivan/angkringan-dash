@@ -5,7 +5,6 @@ import type { Quality } from './stage';
 export interface NightRig {
   hemi: THREE.HemisphereLight;
   moon: THREE.DirectionalLight;
-  points: THREE.PointLight[];
 }
 
 /**
@@ -44,14 +43,13 @@ export function nightRig(scene: THREE.Scene, renderer: THREE.WebGLRenderer, cent
   pmrem.dispose();
 
   scene.fog = new THREE.Fog('#4a4366', 34, 62);
-  return { hemi, moon, points: [] };
+  return { hemi, moon };
 }
 
 /** A warm point light without shadows. `range` in metres. */
-export function warmLight(rig: NightRig, scene: THREE.Scene, at: THREE.Vector3, color: THREE.ColorRepresentation, intensity: number, range: number) {
+export function warmLight(scene: THREE.Scene, at: THREE.Vector3, color: THREE.ColorRepresentation, intensity: number, range: number) {
   const l = new THREE.PointLight(color, intensity, range, 2);
   l.position.copy(at);
   scene.add(l);
-  rig.points.push(l);
   return l;
 }
