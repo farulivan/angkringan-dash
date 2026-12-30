@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HELPER_TURN, SPEAKER_OFF, STOVE_OFF } from '../../sim/layout';
+import { HELPER_TURN, SPEAKER_OFF, STOVE_OFF } from '../../sim/places/townLayout';
 import { seeded } from '../../view/art';
 import { Character, petHead, propEyes, taperedTube, type HeadSpec, type OutfitSpec } from '../actors/character';
 import { G, Kit, paintGradient, paintRadial, paintSplit, xform } from '../geom';

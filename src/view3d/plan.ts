@@ -1,34 +1,39 @@
 import { IsoCamera, type IsoView } from './camera';
-import {
-  KITCHEN_SPOT,
-  PATH_NODES,
-  QUEUE_SPOTS,
-  STALL_AT,
-  STREET_DROP,
-  TABLE_DEFS,
-  TUB_SPOT,
-  WASH_AT,
-  benches,
-  clusterOffsets,
-  seats,
-  tableSpot,
-  type Vec,
-} from '../sim/layout';
+import { benches, clusterOffsets, seats, tableSpot, type Layout, type Vec } from '../sim/layout';
+import { PLACES, type Place } from '../sim/places';
 import { boxAt, screenRect, type Anchor, type Part, type PickRules, type Rect } from './picking';
 import { safe, screen, textScale, type Screen } from '../view/size';
 
 /**
  * Numbers the 3D kit, the shift scene and the layout tests share: the camera, the heights things
- * stand at, where ready plates wait, and the boxes a click is tested against. Nothing here touches
- * the DOM, so tests can load it without a browser.
+ * stand at, where ready plates wait, and the boxes a click is tested against. They're read off the
+ * floor plan of the place on screen. Nothing here touches the DOM, so tests can load it without a
+ * browser.
  */
 
+let place: Place = PLACES.town;
+
+/** Show this place from now on. The world sets it before it builds anything. */
+export function setPlace(p: Place) {
+  if (p === place) return;
+  place = p;
+  parts = null;
+  frameCache.version = -1;
+}
+
+/** The floor plan of the place on screen. */
+export function plan(): Layout {
+  return place.layout;
+}
+
 /**
- * The game camera: the room's back corner at the top of the screen, the front corner at the
+ * The game camera: the floor's back corner at the top of the screen, the front corner at the
  * bottom. Each screen then shows its own window of this view (`frameFor`), zoomed in as far as
  * that screen allows.
  */
-export const GAME_VIEW: IsoView = { yaw: 45, pitch: 35, fov: 16, target: { x: 315, y: 585 }, distance: 29.5 };
+export function gameView(): IsoView {
+  return { yaw: 45, pitch: 35, fov: 16, target: { ...plan().view }, distance: 29.5 };
+}
 
 /** Top of a dining table, in metres. */
 export const TABLE_TOP_Y = 0.66;
@@ -56,7 +61,7 @@ const PASS_SLOTS: [number, number][] = [[0.45, -0.24], [0.45, 0.08], [0.45, 0.4]
 export function passPoint(i: number): { x: number; y: number; h: number } {
   const [x, z] = PASS_SLOTS[i % PASS_SLOTS.length];
   const extra = Math.floor(i / PASS_SLOTS.length);
-  return { x: STALL_AT.x + x * 100 - extra * 6, y: STALL_AT.y + z * 100 + extra * 10, h: PLAN_H.counter + extra * 2.5 };
+  return { ...plan().onCart(x * 100 - extra * 6, z * 100 + extra * 10), h: PLAN_H.counter + extra * 2.5 };
 }
 
 // ---------------------------------------------------------------------------
@@ -103,8 +108,8 @@ export function groupUiParts(x: number, y: number, withBubble: boolean, k = 1): 
 export const MARK = {
   /** Tags over ready plates: their spacing (wider for fingers), lift over the highest plate, press radius. */
   tag: { gap: 62, gapTouch: 74, lift: 62, hit: 28, hitTouch: 36, box: { x0: -29, y0: -29, x1: 29, y1: 41 } },
-  /** Order slips over the cart: the first one's floor point and height (cm), then the step to the next. */
-  slip: { x: STALL_AT.x - 60, y: STALL_AT.y - 150, h: 225, step: { x: 62, y: 0 }, scale: 0.86, box: { x0: -29, y0: 0, x1: 29, y1: 74 } },
+  /** Order slips over the cart, from `Layout.slips` on: their height (cm), then the step from one to the next. */
+  slip: { h: 225, step: { x: 62, y: 0 }, scale: 0.86, box: { x0: -29, y0: 0, x1: 29, y1: 74 } },
   /** Task numbers by the spot a task is done at: the step between two at one spot, press radius. */
   marker: { step: 54, hit: 28, hitTouch: 38, box: { x0: -25, y0: -19, x1: 25, y1: 31 } },
   /** The slips Rabbit holds: a chip this high over Rabbit's feet (cm), to the right of the head. */
@@ -208,13 +213,14 @@ export function inHud(x: number, y: number, layout: HudLayout = hudLayout()): bo
 export function colliders(s: PickState, opts: { tablesOnly?: boolean } = {}): { parts: Part<HitTarget>[]; anchors: Anchor<HitTarget>[] } {
   const parts: Part<HitTarget>[] = [];
   const anchors: Anchor<HitTarget>[] = [];
+  const { tables, onCart, kitchen: pass, wash } = plan();
   for (const id of s.open) {
-    const d = TABLE_DEFS[id];
+    const d = tables[id];
     const target: HitTarget = { kind: 'table', tableId: id };
     const half = d.size / 2;
     parts.push({ target, x0: d.x - half, x1: d.x + half, y0: d.y - half, y1: d.y + half, h0: 0, h1: PLAN_H.tableTop + 14 });
     const len = 50 * (d.seats / 2) + 6;
-    for (const b of benches(id)) {
+    for (const b of benches(d)) {
       parts.push(
         b.alongX
           ? { target, x0: b.x - len / 2, x1: b.x + len / 2, y0: b.y - 15, y1: b.y + 15, h0: 0, h1: 47 }
@@ -239,12 +245,14 @@ export function colliders(s: PickState, opts: { tablesOnly?: boolean } = {}): { 
     parts.push(boxAt({ kind: 'dish', dishId: p.dishId }, at.x, at.y, 28, at.h - 1, at.h + 6));
   }
   const kitchen: HitTarget = { kind: 'kitchen' };
-  parts.push({ target: kitchen, x0: STALL_AT.x - 30, x1: STALL_AT.x + 75, y0: STALL_AT.y - 155, y1: STALL_AT.y + 125, h0: 0, h1: PLAN_H.counter + 4 });
-  parts.push(boxAt(kitchen, STALL_AT.x - 52, STALL_AT.y + 12, 52, 40, 172));
-  anchors.push({ target: kitchen, x: STALL_AT.x + 30, y: STALL_AT.y, h: 90 }, { target: kitchen, x: KITCHEN_SPOT.x, y: KITCHEN_SPOT.y, h: 40 });
+  const [back, front] = [onCart(-30, -155), onCart(75, 125)];
+  parts.push({ target: kitchen, x0: back.x, x1: front.x, y0: back.y, y1: front.y, h0: 0, h1: PLAN_H.counter + 4 });
+  const cook = onCart(-52, 12);
+  parts.push(boxAt(kitchen, cook.x, cook.y, 52, 40, 172));
+  anchors.push({ target: kitchen, ...onCart(30, 0), h: 90 }, { target: kitchen, x: pass.x, y: pass.y, h: 40 });
   const tub: HitTarget = { kind: 'tub' };
-  parts.push({ target: tub, x0: WASH_AT.x - 32, x1: WASH_AT.x + 34, y0: WASH_AT.y - 95, y1: WASH_AT.y + 95, h0: 0, h1: 92 });
-  anchors.push({ target: tub, x: WASH_AT.x, y: WASH_AT.y, h: 60 });
+  parts.push({ target: tub, x0: wash.x - 32, x1: wash.x + 34, y0: wash.y - 95, y1: wash.y + 95, h0: 0, h1: 92 });
+  anchors.push({ target: tub, x: wash.x, y: wash.y, h: 60 });
   return { parts, anchors };
 }
 
@@ -252,19 +260,19 @@ export function colliders(s: PickState, opts: { tablesOnly?: boolean } = {}): { 
 // Framing each screen
 // ---------------------------------------------------------------------------
 
-/** A seated guest's feet, and a guest in line standing on the street, in cm. */
+/** A seated guest's feet, in cm. */
 export const SEATED_Z = (SEAT_TOP_Y - 0.26) * 100;
-export const STREET_Z = -STREET_DROP;
 
 /** Every table taken, four groups of four in line, five plates up on the pass. */
 export function fullHouse(): PickState {
+  const { tables, line, ground } = plan();
   return {
-    open: TABLE_DEFS.map((d) => d.id),
-    seated: TABLE_DEFS.map((d) => ({ tableId: d.id, members: seats(d.id).map((s) => ({ x: s.x, y: s.y, z: SEATED_Z })) })),
-    queue: QUEUE_SPOTS.map((spot, i) => ({
+    open: tables.map((d) => d.id),
+    seated: tables.map((d) => ({ tableId: d.id, members: seats(d).map((s) => ({ x: s.x, y: s.y, z: SEATED_Z })) })),
+    queue: line.spots.map((spot, i) => ({
       groupId: 100 + i,
       spot,
-      members: clusterOffsets(4).map((o) => ({ x: spot.x + o.x, y: spot.y + o.y, z: STREET_Z })),
+      members: clusterOffsets(4).map((o) => ({ x: spot.x + o.x, y: spot.y + o.y, z: ground(spot.x, spot.y) })),
     })),
     plates: PASS_SLOTS.map((_, slot) => ({ dishId: 200 + slot, slot })),
   };
@@ -283,12 +291,13 @@ interface MarkBox {
 }
 
 /**
- * Everything that must stay in view and uncovered with the house full, as `GAME_VIEW` shows it
+ * Everything that must stay in view and uncovered with the house full, as `gameView` shows it
  * on a 16:9 screen: the boxes of whatever can be clicked and of Rabbit at every stop, which grow
  * with the zoom, and the marks, which grow with the mark scale round their points.
  */
 function stallParts(): { world: Rect[]; marks: MarkBox[]; crowd: number; focus: number } {
-  const cam = new IsoCamera(GAME_VIEW);
+  const { tables, line, ground, walkways, kitchen, tub, slips } = plan();
+  const cam = new IsoCamera(gameView());
   const at = (x: number, y: number, h: number) => ({ ...cam.project(x, y, h) });
   const clickable = colliders(fullHouse()).parts;
   // Where the eye goes: the middle of the cart, the sink and the tables, across the screen.
@@ -296,17 +305,17 @@ function stallParts(): { world: Rect[]; marks: MarkBox[]; crowd: number; focus: 
   const focus = (Math.min(...room.map((r) => r.x0)) + Math.max(...room.map((r) => r.x1))) / 2;
   const world = [
     ...clickable.map((p) => screenRect(cam, p)),
-    ...PATH_NODES.map((n) => screenRect(cam, boxAt(null, n.x, n.y, HERO.wide, 0, HERO.tall))),
+    ...walkways.nodes.map((n) => screenRect(cam, boxAt(null, n.x, n.y, HERO.wide, 0, HERO.tall))),
   ];
   const marks: MarkBox[] = [];
   const shifted = (b: Rect, dx: number, dy = 0): Rect => ({ x0: b.x0 + dx, y0: b.y0 + dy, x1: b.x1 + dx, y1: b.y1 + dy });
   const groups: MarkBox[][] = [
-    ...TABLE_DEFS.map((d) => {
+    ...tables.map((d) => {
       const p = at(d.x - 35, d.y - 35, GROUP_UI.seated);
       return groupUiParts(GROUP_UI.seatedShift, 0, true).map((box) => ({ ...p, box }));
     }),
-    ...QUEUE_SPOTS.map((s) => {
-      const p = at(s.x, s.y, STREET_Z + GROUP_UI.queue);
+    ...line.spots.map((s) => {
+      const p = at(s.x, s.y, ground(s.x, s.y) + GROUP_UI.queue);
       return groupUiParts(0, 0, false).map((box) => ({ ...p, box }));
     }),
   ];
@@ -317,13 +326,13 @@ function stallParts(): { world: Rect[]; marks: MarkBox[]; crowd: number; focus: 
   });
   const row = { x: plates.reduce((sum, p) => sum + p.x, 0) / plates.length, y: Math.min(...plates.map((p) => p.y)) };
   plates.forEach((_, i) => marks.push({ ...row, box: shifted(MARK.tag.box, (i - (plates.length - 1) / 2) * MARK.tag.gapTouch, -MARK.tag.lift) }));
-  const slip = at(MARK.slip.x, MARK.slip.y, MARK.slip.h);
+  const slip = at(slips.x, slips.y, MARK.slip.h);
   for (let i = 0; i < MOST.slips; i++) marks.push({ ...slip, box: shifted(MARK.slip.box, i * MARK.slip.step.x, i * MARK.slip.step.y) });
-  for (const s of [...TABLE_DEFS.map((d) => tableSpot(d.id)), KITCHEN_SPOT, TUB_SPOT]) {
+  for (const s of [...tables.map(tableSpot), kitchen, tub]) {
     const p = at(s.x, s.y, 0);
     for (let n = 0; n < MOST.markers; n++) marks.push({ ...p, box: shifted(MARK.marker.box, n * MARK.marker.step, 6) });
   }
-  for (const n of PATH_NODES) marks.push({ ...at(n.x, n.y, MARK.badge.h), box: shifted(MARK.badge.box, MARK.badge.x) });
+  for (const n of walkways.nodes) marks.push({ ...at(n.x, n.y, MARK.badge.h), box: shifted(MARK.badge.box, MARK.badge.x) });
   return { world, marks, crowd: crowding(groups), focus };
 }
 
@@ -357,7 +366,7 @@ function crowding(groups: MarkBox[][]): number {
 let parts: ReturnType<typeof stallParts> | null = null;
 
 /**
- * How a screen shows the stall. A point that `GAME_VIEW` puts at (x, y) on a 16:9 screen shows at
+ * How a screen shows the stall. A point that `gameView` puts at (x, y) on a 16:9 screen shows at
  * (x·z + tx, y·z + ty) here: zoomed by `z` and moved, a window of the same picture, so the look
  * never changes. `hud` and `marks` are how much larger than design size the HUD cards and the
  * marks over the world are drawn.
@@ -445,7 +454,7 @@ function frameAt(s: Screen, z: number, k: number, want: number, hudWant: number)
   const hi = e.right - EDGE - b.x1;
   const centred = Math.min(hi, Math.max(lo, (e.left + e.right) / 2 - parts.focus * z));
   let best: { tx: number; room: number } | null = null;
-  for (const tx of [centred, ...Array.from({ length: PLACES + 1 }, (_, i) => lo + ((hi - lo) * i) / PLACES)]) {
+  for (const tx of [centred, ...Array.from({ length: TRIES + 1 }, (_, i) => lo + ((hi - lo) * i) / TRIES)]) {
     const room = hudRoom(e, boxes, tx, ty);
     const better = !best || (room >= hudWant ? best.room < hudWant || Math.abs(tx - centred) < Math.abs(best.tx - centred) : room > best.room);
     if (better) best = { tx, room };
@@ -455,7 +464,7 @@ function frameAt(s: Screen, z: number, k: number, want: number, hudWant: number)
 }
 
 /** How many places across the screen `frameAt` tries for the stall, besides the centred one. */
-const PLACES = 12;
+const TRIES = 12;
 
 /**
  * How large the HUD cards can be before one covers a box moved by (tx, ty). A card grown to h

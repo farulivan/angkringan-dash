@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { ACROSS, benches, clusterOffsets, seats, type TableDef, type Vec } from '../src/sim/layout';
 import {
   BIRDCAGE_ARM,
   DECOR,
   HELPER_TURN,
   LINE_MOUTH,
-  PATH_NODES,
   PERK_SPOTS,
   POLES,
   QUEUE_ROPE,
@@ -14,18 +14,13 @@ import {
   STOOL,
   STOOL_ACROSS,
   STOVE_OFF,
-  TABLE_DEFS,
+  TABLES,
   TIP_BOX,
-  ACROSS,
+  WALKWAYS,
   arrival,
-  benches,
-  clusterOffsets,
   dropExit,
   lineEntry,
   lineExit,
-  nodePos,
-  route,
-  seats,
   stoolEntry,
   stoolExit,
   stoolFor,
@@ -37,13 +32,12 @@ import {
   tableExit,
   tipExit,
   turnBack,
-  type Vec,
-} from '../src/sim/layout';
+} from '../src/sim/places/townLayout';
 
 /**
- * Guests walk round what stands on the floor, never through it. Every route a guest takes into
- * the line, out of it, up from a seat, or down from the player's hand is walked against the
- * furniture, the decor and the other guests, with the house full. Footprints are measured from
+ * In Town Park, guests walk round what stands on the floor, never through it. Every route a guest
+ * takes into the line, out of it, up from a seat, or down from the player's hand is walked against
+ * the furniture, the decor and the other guests, with the house full. Footprints are measured from
  * the props' builders, in centimetres.
  */
 
@@ -76,16 +70,15 @@ function box(name: string, c: Vec, hu: number, hv: number, turn = 0): Shape {
   };
 }
 
-function benchesOf(id: number): Shape[] {
-  const t = TABLE_DEFS[id];
+function benchesOf(t: TableDef): Shape[] {
   // buildBench: 50 cm a guest plus 6, and 30 deep.
   const half = (50 * (t.seats / 2) + 6) / 2;
-  return benches(id).map((b, i) => box(`table ${id}'s ${i ? 'back' : 'side'} bench`, b, b.alongX ? half : 15, b.alongX ? 15 : half));
+  return benches(t).map((b, i) => box(`table ${t.id}'s ${i ? 'back' : 'side'} bench`, b, b.alongX ? half : 15, b.alongX ? 15 : half));
 }
 
 /** Everything solid on the floor, met at the hips. */
 const SOLID: Shape[] = [
-  ...TABLE_DEFS.flatMap((t) => [box(`table ${t.id}`, t, t.size / 2, t.size / 2), ...benchesOf(t.id)]),
+  ...TABLES.flatMap((t) => [box(`table ${t.id}`, t, t.size / 2, t.size / 2), ...benchesOf(t)]),
   // stall.ts: the cart body from 26 cm behind its centre to its top's overhang in front.
   box('the cart', { x: STALL_AT.x + 24, y: STALL_AT.y - 15 }, 50, 140),
   ...[-202, 202].map((dy) => circle('a tent pole', { x: STALL_AT.x + 91, y: STALL_AT.y + dy }, 5)),
@@ -173,10 +166,10 @@ const SIZES = [1, 2, 3, 4];
 
 describe('guest routes', () => {
   it('leaves every seat along the aisles, clear of the tables, the decor and the other diners', () => {
-    for (const t of TABLE_DEFS) {
-      const others = TABLE_DEFS.filter((o) => o.id !== t.id).flatMap((o) => seats(o.id));
-      const own = new Set(benchesOf(t.id).map((b) => b.name));
-      seats(t.id).forEach((s, i) => {
+    for (const t of TABLES) {
+      const others = TABLES.filter((o) => o.id !== t.id).flatMap((o) => seats(o));
+      const own = new Set(benchesOf(t).map((b) => b.name));
+      seats(t).forEach((s, i) => {
         // Standing up, the first step backs off the guest's own bench.
         const path = [s, ...tableExit(s)];
         expect(bumps(path.slice(0, 2), others, (b) => own.has(b.name)), `table ${t.id} seat ${i}, standing up`).toEqual([]);
@@ -186,9 +179,9 @@ describe('guest routes', () => {
   });
 
   it('walks every diner out past the tip box, and the one with the tip to it and on out', () => {
-    for (const t of TABLE_DEFS) {
-      const others = TABLE_DEFS.filter((o) => o.id !== t.id).flatMap((o) => seats(o.id));
-      seats(t.id).forEach((s, i) => {
+    for (const t of TABLES) {
+      const others = TABLES.filter((o) => o.id !== t.id).flatMap((o) => seats(o));
+      seats(t).forEach((s, i) => {
         const at = `table ${t.id} seat ${i}`;
         expect(bumpsPastBox(tableExit(s), others), at).toEqual([]);
         const { toBox, away } = tipExit(s);
@@ -356,8 +349,8 @@ describe('guest routes', () => {
   });
 
   it('sets a group carried from anywhere down on an aisle, and walks it out like a diner', () => {
-    const diners = TABLE_DEFS.flatMap((t) => seats(t.id));
-    const held: Vec[] = [...TABLE_DEFS, ...QUEUE_SPOTS, STALL_AT, { x: 560, y: 650 }];
+    const diners = TABLES.flatMap((t) => seats(t));
+    const held: Vec[] = [...TABLES, ...QUEUE_SPOTS, STALL_AT, { x: 560, y: 650 }];
     for (const h of held) {
       const path = dropExit(h);
       expect(bumps(path, diners), `carried at (${h.x}, ${h.y})`).toEqual([]);
@@ -367,13 +360,14 @@ describe('guest routes', () => {
 
 describe("Rabbit's walkways", () => {
   it('runs every walkway clear of the furniture, the decor and the perks', () => {
-    for (let a = 0; a < PATH_NODES.length; a++) {
-      for (let b = 0; b < PATH_NODES.length; b++) {
+    const { nodes, nodePos, route } = WALKWAYS;
+    for (let a = 0; a < nodes.length; a++) {
+      for (let b = 0; b < nodes.length; b++) {
         if (a === b) continue;
         const path = [nodePos(a), ...route(a, b).map(nodePos)];
         const hit = new Set<string>();
         for (const p of along(path)) for (const s of [...SOLID, TIP_STAND]) if (s.edge(p) < BODY) hit.add(s.name);
-        const [from, to] = [PATH_NODES[a], PATH_NODES[b]];
+        const [from, to] = [nodes[a], nodes[b]];
         expect([...hit], `from (${from.x}, ${from.y}) to (${to.x}, ${to.y})`).toEqual([]);
       }
     }

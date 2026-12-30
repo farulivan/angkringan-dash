@@ -1,7 +1,8 @@
 /**
- * All tunable game content lives here: menu, guest traits, nights, perks, night events.
- * Balance by editing numbers in this file, then run `pnpm balance` to let the bot
- * replay every night and print how winnable it is.
+ * What the game is made of, wherever the stall stands: dishes, guest traits, perks, night events
+ * and the rules' numbers. Each place picks from these and adds its own nights (`places/town.ts`).
+ * Balance by editing the numbers in either, then run `pnpm balance` to let the bot replay every
+ * night and print how winnable it is.
  *
  * Names and descriptions shown to the player live in the view's string tables
  * (`src/view/i18n`), keyed by the ids below, so the sim never depends on a language.
@@ -12,7 +13,6 @@ export type Mood = 'sunny' | 'plain' | 'grumpy';
 /** Personality on top of mood. Changes patience, timing, tips and how a group affects neighbors. */
 export type Trait = 'none' | 'rushed' | 'chatty' | 'star' | 'critic';
 
-/** The angkringan's menu, from the first night's three dishes to the fifth night's kopi joss. */
 export type DishId =
   | 'sate'
   | 'jagungBakar'
@@ -89,18 +89,6 @@ export const TRAITS: Record<Trait, TraitDef> = {
   },
 };
 
-/** Customer species. The rabbit is the player and the panda is the cook, so they're left out. */
-export const CUSTOMER_ANIMALS = [
-  'bear', 'buffalo', 'cat', 'chick', 'chicken', 'cow', 'crocodile', 'duck', 'elephant', 'frog',
-  'giraffe', 'goat', 'gorilla', 'hippo', 'horse', 'kancil', 'monkey', 'moose', 'narwhal', 'owl',
-  'parrot', 'penguin', 'rhino', 'sheep', 'sloth', 'snake', 'walrus', 'whale', 'zebra',
-] as const;
-
-/** Guest outfits, by id; the 3D view decides what each looks like (see `view3d/world.ts`). */
-export const OUTFITS = [
-  'hoodie', 'stripes', 'overalls', 'sweater', 'scarf', 'dress', 'vest', 'jacket', 'tee', 'cardigan',
-] as const;
-
 /** Stats the player improves with perks. Modifiers multiply on top of these for one night. */
 export interface RunStats {
   /** Walking speed along the aisles, in centimetres per second. */
@@ -139,13 +127,6 @@ export const BASE_STATS: RunStats = {
   sunnyBonus: 0,
 };
 
-/**
- * A run starts with two tables, a small one and a big one. The rest are built with the New Table
- * perk, in this order: big, small, small, big, the order the nights used to open them in.
- */
-export const BASE_TABLES = [0, 1];
-export const TABLE_ORDER = [3, 4, 2, 5];
-
 export interface NightDef {
   groups: number;
   spawn: [number, number];
@@ -168,65 +149,18 @@ export interface NightDef {
   maxGroups?: number;
 }
 
-const MENU: DishId[] = ['sate', 'nasiKucing', 'jagungBakar', 'gorengan', 'rotiBakar', 'bakmiGodhog', 'bakmiGoreng', 'kopiJoss'];
-/** The first `n` dishes of the menu, in the order the nights bring them in. */
-const menu = (n: number) => MENU.slice(0, n);
-
-/**
- * Night 0 is the tutorial; a classic run is nights 1 to 15 after it. The curve is long and
- * gentle: the first nights are small and forgiving, and each night after brings one more group,
- * a little sooner and a little less patient, and now and then one new thing: a dish, grumpy
- * guests, then guests with a personality. Events start on night 3 (see `minNight` on the events).
- * Tables aren't part of a night: the player builds them between nights, so the crowd is sized for
- * a player who adds one every couple of nights. Goals and stars come from the balance report, read
- * for the 2-second bot, which plays at about a person's pace: night 1 should give it three stars
- * nearly every time, and the last night should still let it clear about three runs in four, with
- * three stars only on its best nights. From night 11, three stars are also read for the 1-second
- * bot, a practised player, so they get a little harder to earn each night for it too.
- */
-export const NIGHTS: NightDef[] = [
-  {
-    // The tutorial: three small groups, one at a time, one dish, guests in no hurry.
-    groups: 3,
-    spawn: [2.5, 3.5],
-    goal: 20,
-    stars: [35, 50],
-    menu: menu(1),
-    moods: { sunny: 0, plain: 1, grumpy: 0 },
-    sizes: [0.5, 0.5, 0, 0],
-    traits: {},
-    drain: 0.2,
-    maxGroups: 1,
-  },
-  { groups: 7, spawn: [12.8, 16.2], goal: 60, stars: [100, 120], menu: menu(2), moods: { sunny: 0.2, plain: 0.8, grumpy: 0 }, sizes: [0.45, 0.45, 0.1, 0], traits: {}, drain: 0.6 },
-  { groups: 8, spawn: [12, 15.2], goal: 95, stars: [140, 165], menu: menu(3), moods: { sunny: 0.25, plain: 0.75, grumpy: 0 }, sizes: [0.4, 0.45, 0.15, 0], traits: {}, drain: 0.64 },
-  { groups: 9, spawn: [11.2, 14.3], goal: 135, stars: [185, 215], menu: menu(3), moods: { sunny: 0.25, plain: 0.65, grumpy: 0.1 }, sizes: [0.35, 0.45, 0.15, 0.05], traits: {}, drain: 0.69 },
-  { groups: 10, spawn: [10.6, 13.4], goal: 175, stars: [230, 265], menu: menu(4), moods: { sunny: 0.25, plain: 0.6, grumpy: 0.15 }, sizes: [0.33, 0.45, 0.15, 0.07], traits: {}, drain: 0.73 },
-  { groups: 11, spawn: [9.9, 12.6], goal: 215, stars: [275, 295], menu: menu(4), moods: { sunny: 0.25, plain: 0.57, grumpy: 0.18 }, sizes: [0.3, 0.45, 0.15, 0.1], traits: { chatty: 0.1 }, drain: 0.77 },
-  { groups: 12, spawn: [9.3, 11.9], goal: 260, stars: [325, 365], menu: menu(5), moods: { sunny: 0.25, plain: 0.55, grumpy: 0.2 }, sizes: [0.28, 0.45, 0.17, 0.1], traits: { chatty: 0.1 }, drain: 0.81 },
-  { groups: 13, spawn: [8.7, 11.1], goal: 305, stars: [370, 410], menu: menu(5), moods: { sunny: 0.25, plain: 0.52, grumpy: 0.23 }, sizes: [0.26, 0.45, 0.17, 0.12], traits: { chatty: 0.1, rushed: 0.1 }, drain: 0.86 },
-  { groups: 14, spawn: [8.2, 10.4], goal: 350, stars: [425, 480], menu: menu(6), moods: { sunny: 0.25, plain: 0.5, grumpy: 0.25 }, sizes: [0.25, 0.44, 0.18, 0.13], traits: { chatty: 0.1, rushed: 0.12 }, drain: 0.9 },
-  { groups: 15, spawn: [7.7, 9.8], goal: 395, stars: [480, 535], menu: menu(6), moods: { sunny: 0.25, plain: 0.47, grumpy: 0.28 }, sizes: [0.23, 0.43, 0.19, 0.15], traits: { chatty: 0.12, rushed: 0.12, star: 0.04 }, drain: 0.94 },
-  { groups: 16, spawn: [7.2, 9.2], goal: 440, stars: [530, 595], menu: menu(7), moods: { sunny: 0.25, plain: 0.44, grumpy: 0.31 }, sizes: [0.22, 0.41, 0.2, 0.17], traits: { chatty: 0.12, rushed: 0.13, star: 0.04 }, drain: 0.99 },
-  { groups: 17, spawn: [6.8, 8.6], goal: 485, stars: [580, 680], menu: menu(7), moods: { sunny: 0.25, plain: 0.41, grumpy: 0.34 }, sizes: [0.2, 0.4, 0.21, 0.19], traits: { chatty: 0.12, rushed: 0.14, star: 0.05 }, drain: 1.03 },
-  { groups: 18, spawn: [6.4, 8.1], goal: 530, stars: [625, 750], menu: menu(8), moods: { sunny: 0.24, plain: 0.39, grumpy: 0.37 }, sizes: [0.19, 0.38, 0.22, 0.21], traits: { chatty: 0.12, rushed: 0.15, star: 0.05 }, drain: 1.07 },
-  { groups: 19, spawn: [6, 7.6], goal: 570, stars: [665, 800], menu: menu(8), moods: { sunny: 0.24, plain: 0.37, grumpy: 0.39 }, sizes: [0.18, 0.37, 0.23, 0.22], traits: { chatty: 0.12, rushed: 0.16, star: 0.05 }, drain: 1.11 },
-  { groups: 20, spawn: [5.6, 7.2], goal: 600, stars: [700, 860], menu: menu(8), moods: { sunny: 0.23, plain: 0.36, grumpy: 0.41 }, sizes: [0.18, 0.36, 0.23, 0.23], traits: { chatty: 0.12, rushed: 0.17, star: 0.05 }, drain: 1.16 },
-  { groups: 21, spawn: [5.3, 6.7], goal: 625, stars: [740, 900], menu: menu(8), moods: { sunny: 0.23, plain: 0.35, grumpy: 0.42 }, sizes: [0.18, 0.35, 0.24, 0.23], traits: { chatty: 0.12, rushed: 0.18, star: 0.05 }, drain: 1.2 },
-];
-
 /** The number of nights in a classic run, after the tutorial. */
-export const CLASSIC_NIGHTS = NIGHTS.length - 1;
+export const CLASSIC_NIGHTS = 15;
 
 /**
- * Classic runs are the nights above. Endless keeps going past the last one: one more group a
- * night, guests a little sooner and a little less patient, and a goal 85 coins higher each night,
- * about twice as steep as the last classic nights climb.
+ * Night `night` of a place with these `nights`, the tutorial first. Endless keeps going past the
+ * last one: one more group a night, guests a little sooner and a little less patient, and a goal
+ * 85 coins higher each night, about twice as steep as the last classic nights climb.
  */
-export function nightDef(night: number): NightDef {
-  if (night < NIGHTS.length) return NIGHTS[night];
-  const last = NIGHTS[NIGHTS.length - 1];
-  const k = night - NIGHTS.length + 1;
+export function nightDef(nights: readonly NightDef[], night: number): NightDef {
+  if (night < nights.length) return nights[night];
+  const last = nights[nights.length - 1];
+  const k = night - nights.length + 1;
   const goal = last.goal + 85 * k;
   const sooner = (gap: number, min: number) => Math.max(min, Math.round(gap * 0.94 ** k * 10) / 10);
   return {
@@ -275,45 +209,36 @@ export interface UpgradeDef {
 }
 
 /**
- * The perks, one picked after each night. Each level stands for one thing added to the stall: a
- * table and its benches, a second grill and then a helper at a clay stove, a jar for tips and
- * then a rooster bank beside it. A perk goes only as high as it has things to add. New Table
- * adds no stats: the run counts its stacks to know which tables are built (`Run.tables`).
+ * Every perk there is, one picked after each night; a place says which of them its stall can
+ * have. Each level stands for one thing added to the stall: a table and its benches, a second
+ * grill and then a helper at a clay stove, a jar for tips and then a rooster bank beside it. A
+ * perk goes only as high as it has things to add. New Table adds no stats: the run counts its
+ * stacks to know which tables are built (`Run.tables`).
  */
-export const UPGRADES: UpgradeDef[] = [
-  { id: 'table', icon: 'perk_table', max: TABLE_ORDER.length, apply: () => {} },
-  { id: 'sandals', icon: 'perk_sandals', max: 2, apply: (s) => { s.heroSpeed *= 1.2; } },
-  { id: 'tray', icon: 'perk_tray', max: 2, apply: (s) => { s.capacity += 1; } },
-  { id: 'burner', icon: 'perk_burner', max: 2, apply: (s) => { s.burners += 1; } },
-  { id: 'fan', icon: 'perk_fan', max: 1, apply: (s) => { s.cookMult *= 0.75; } },
-  { id: 'radio', icon: 'perk_radio', max: 2, apply: (s) => { s.drainMult *= 0.85; } },
-  { id: 'tipjar', icon: 'perk_tipjar', max: 2, apply: (s) => { s.tipMult *= 1.15; } },
-  { id: 'tea', icon: 'perk_tea', max: 1, apply: (s) => { s.grumpyAura *= 0.5; } },
-  { id: 'busker', icon: 'perk_busker', max: 1, apply: (s) => { s.sunnyAura *= 2; } },
-  { id: 'stools', icon: 'perk_stools', max: 1, apply: (s) => { s.queueDrainMult *= 0.6; } },
-  { id: 'peanuts', icon: 'perk_peanuts', max: 1, apply: (s) => { s.waitFoodDrainMult *= 0.65; } },
-  { id: 'bell', icon: 'perk_bell', max: 1, apply: (s) => { s.serviceBonus += 0.75; } },
-  { id: 'cat', icon: 'perk_cat', max: 1, apply: (s) => { s.promptWindow *= 1.25; s.streakMax += 2; } },
-  { id: 'lights', icon: 'perk_lights', max: 2, apply: (s) => { s.sunnyBonus += 0.1; } },
-];
+export const UPGRADES: Record<PerkId, UpgradeDef> = {
+  table: { id: 'table', icon: 'perk_table', max: 4, apply: () => {} },
+  sandals: { id: 'sandals', icon: 'perk_sandals', max: 2, apply: (s) => { s.heroSpeed *= 1.2; } },
+  tray: { id: 'tray', icon: 'perk_tray', max: 2, apply: (s) => { s.capacity += 1; } },
+  burner: { id: 'burner', icon: 'perk_burner', max: 2, apply: (s) => { s.burners += 1; } },
+  fan: { id: 'fan', icon: 'perk_fan', max: 1, apply: (s) => { s.cookMult *= 0.75; } },
+  radio: { id: 'radio', icon: 'perk_radio', max: 2, apply: (s) => { s.drainMult *= 0.85; } },
+  tipjar: { id: 'tipjar', icon: 'perk_tipjar', max: 2, apply: (s) => { s.tipMult *= 1.15; } },
+  tea: { id: 'tea', icon: 'perk_tea', max: 1, apply: (s) => { s.grumpyAura *= 0.5; } },
+  busker: { id: 'busker', icon: 'perk_busker', max: 1, apply: (s) => { s.sunnyAura *= 2; } },
+  stools: { id: 'stools', icon: 'perk_stools', max: 1, apply: (s) => { s.queueDrainMult *= 0.6; } },
+  peanuts: { id: 'peanuts', icon: 'perk_peanuts', max: 1, apply: (s) => { s.waitFoodDrainMult *= 0.65; } },
+  bell: { id: 'bell', icon: 'perk_bell', max: 1, apply: (s) => { s.serviceBonus += 0.75; } },
+  cat: { id: 'cat', icon: 'perk_cat', max: 1, apply: (s) => { s.promptWindow *= 1.25; s.streakMax += 2; } },
+  lights: { id: 'lights', icon: 'perk_lights', max: 2, apply: (s) => { s.sunnyBonus += 0.1; } },
+};
 
 export type DecorId = 'snakePlant' | 'banana' | 'flowers' | 'birdcage' | 'becak' | 'shopLights' | 'flags';
 
-/**
- * Decor nobody picks: each piece comes when the run's total stars reach `stars` (the tutorial
- * doesn't count), so good nights dress the stall up sooner. The night report names what the
- * night's stars brought, or how many more the next piece takes, and the piece shows itself on
- * the night after. The balance report prints the night a run reaches each one.
- */
-export const STAR_DECOR: { id: DecorId; stars: number }[] = [
-  { id: 'snakePlant', stars: 4 },
-  { id: 'banana', stars: 8 },
-  { id: 'flowers', stars: 12 },
-  { id: 'birdcage', stars: 17 },
-  { id: 'becak', stars: 22 },
-  { id: 'shopLights', stars: 27 },
-  { id: 'flags', stars: 32 },
-];
+/** A piece of decor, and the run's total stars it comes at. */
+export interface StarDecor {
+  id: DecorId;
+  stars: number;
+}
 
 export type EventId = 'clear' | 'drizzle' | 'newYear' | 'critic' | 'dampCharcoal' | 'moon' | 'rush' | 'tour' | 'celebrity';
 
@@ -341,17 +266,18 @@ export interface ModifierDef {
   fireworks?: boolean;
 }
 
-export const MODIFIERS: ModifierDef[] = [
-  { id: 'clear', icon: 'event_clear', minNight: 0 },
-  { id: 'drizzle', icon: 'event_drizzle', minNight: 3, grumpyBonus: 0.15, tipMult: 1.25, rain: true },
-  { id: 'newYear', icon: 'event_newyear', minNight: 6, groupsMult: 1.3, spawnMult: 0.85, sunnyBonus: 0.15, goalMult: 1.2, fireworks: true },
-  { id: 'critic', icon: 'event_critic', minNight: 10, critic: true },
-  { id: 'dampCharcoal', icon: 'event_dampcharcoal', minNight: 4, cookMult: 1.25 },
-  { id: 'moon', icon: 'event_moon', minNight: 3, drainMult: 0.85 },
-  { id: 'rush', icon: 'event_rush', minNight: 8, waves: true, tipMult: 1.15 },
-  { id: 'tour', icon: 'event_tour', minNight: 9, bigGroups: 2.4, goalMult: 1.12 },
-  { id: 'celebrity', icon: 'event_star', minNight: 7, celebrity: true },
-];
+/** Every event a night can bring; a place says which of them happen there. */
+export const MODIFIERS: Record<EventId, ModifierDef> = {
+  clear: { id: 'clear', icon: 'event_clear', minNight: 0 },
+  drizzle: { id: 'drizzle', icon: 'event_drizzle', minNight: 3, grumpyBonus: 0.15, tipMult: 1.25, rain: true },
+  newYear: { id: 'newYear', icon: 'event_newyear', minNight: 6, groupsMult: 1.3, spawnMult: 0.85, sunnyBonus: 0.15, goalMult: 1.2, fireworks: true },
+  critic: { id: 'critic', icon: 'event_critic', minNight: 10, critic: true },
+  dampCharcoal: { id: 'dampCharcoal', icon: 'event_dampcharcoal', minNight: 4, cookMult: 1.25 },
+  moon: { id: 'moon', icon: 'event_moon', minNight: 3, drainMult: 0.85 },
+  rush: { id: 'rush', icon: 'event_rush', minNight: 8, waves: true, tipMult: 1.15 },
+  tour: { id: 'tour', icon: 'event_tour', minNight: 9, bigGroups: 2.4, goalMult: 1.12 },
+  celebrity: { id: 'celebrity', icon: 'event_star', minNight: 7, celebrity: true },
+};
 
 /** Nights before this one are always calm, so a new player learns the stall first. */
 export const EVENTS_FROM = 3;

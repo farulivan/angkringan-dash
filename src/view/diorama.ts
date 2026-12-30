@@ -1,12 +1,13 @@
 import Phaser from 'phaser';
 import * as THREE from 'three';
-import { World3D, HEIGHT, type Actor } from '../view3d/world';
-import { GAME_VIEW, passPoint } from '../view3d/plan';
+import { World3D, HEIGHT, at, type Actor } from '../view3d/world';
+import { gameView, passPoint } from '../view3d/plan';
 import type { IsoView, Zoom } from '../view3d/camera';
 import type { Food } from '../view3d/env/props';
-import { KITCHEN_SPOT, QUEUE_SPOTS, TABLE_DEFS, TUB_SPOT, WASH_AT, clusterOffsets, seats, stoolOffsets, tableSpot, tabletop, walkway, type Vec } from '../sim/layout';
+import { clusterOffsets, seats, tableSpot, tabletop, type Layout, type Vec } from '../sim/layout';
+import { PLACES, type Place } from '../sim/places';
 import { DEPTH } from './theme';
-import { FULL_STALL, type StallBuild } from '../sim/stall';
+import { fullStall, type StallBuild } from '../sim/stall';
 import { shownStall } from './devStall';
 import { visible, type Screen } from './size';
 import { t } from './i18n';
@@ -32,9 +33,6 @@ const LINE: [string, string][][] = [
   [['giraffe', 'jacket'], ['monkey', 'tee']],
   [['frog', 'hoodie']],
 ];
-const QUEUE_FACE = Math.PI / 2 - 0.35;
-const FACE_CART = -Math.PI / 2;
-const FACE_TABLE = Math.PI;
 const WALK_SPEED = 230;
 
 type Step = { walk: Vec; from: Vec } | { act: 'take' | 'give' | 'wait' | 'bus' | 'wash'; secs: number; face: number };
@@ -48,10 +46,9 @@ interface Flight {
   done?: () => void;
 }
 
-const at = (x: number, y: number, h: number) => new THREE.Vector3(x / 100, h / 100, y / 100);
-
 export class Diorama {
   readonly world: World3D;
+  private readonly plan: Layout;
   private readonly view: IsoView;
   private readonly drift: boolean;
   private readonly served: Actor[] = [];
@@ -66,24 +63,31 @@ export class Diorama {
   private readonly bubbles: Phaser.GameObjects.Particles.ParticleEmitter;
 
   /**
-   * `view` is the camera, the game's own unless given. A view of its own is composed for a 16:9
-   * screen; `frame` says how other screens show it, or else they show it at design size.
+   * `place` is where the stall stands (Town Park by default) and `build` what it has built (every
+   * perk and piece of decor by default). `view` is the camera, the game's own unless given. A view
+   * of its own is composed for a 16:9 screen; `frame` says how other screens show it, or else they
+   * show it at design size.
    * `diners` names the tables where guests eat (all three by default), so a screen can keep the
    * one under its buttons empty.
    */
-  constructor(scene: Phaser.Scene, opts: { view?: IsoView; frame?: (s: Screen) => Zoom; drift?: boolean; diners?: number[]; build?: StallBuild } = {}) {
-    this.view = opts.view ?? GAME_VIEW;
+  constructor(
+    scene: Phaser.Scene,
+    opts: { place?: Place; build?: StallBuild; view?: IsoView; frame?: (s: Screen) => Zoom; drift?: boolean; diners?: number[] } = {},
+  ) {
+    const place = opts.place ?? PLACES.town;
+    const { tables, line, kitchen, tub } = (this.plan = place.layout);
     this.drift = opts.drift ?? true;
-    const build = shownStall(opts.build ?? FULL_STALL);
-    this.world = new World3D(scene.game, { name: t().brand.stall, build });
-    if (this.view !== GAME_VIEW || opts.frame) this.world.iso.frame = opts.frame;
+    const build = shownStall(place, opts.build ?? fullStall(place));
+    this.world = new World3D(scene.game, { place, name: t().brand.stall, build });
+    this.view = opts.view ?? gameView();
+    if (opts.view || opts.frame) this.world.iso.frame = opts.frame;
     this.world.iso.set(this.view);
     this.world.cooking = true;
 
     // Guests at their tables, eating.
     for (const d of DINERS) {
       if ((opts.diners && !opts.diners.includes(d.table)) || !build.tables.includes(d.table)) continue;
-      const ss = seats(d.table);
+      const ss = seats(tables[d.table]);
       d.guests.forEach(([animal, outfit], i) => {
         const a = this.world.addGuest(animal, outfit, ss[i].x, ss[i].y);
         a.seat = ss[i];
@@ -93,7 +97,7 @@ export class Diorama {
       this.setMeal(d.table, d.food);
     }
     // The table Rabbit serves, waiting for its food.
-    const ss = seats(SERVED.table);
+    const ss = seats(tables[SERVED.table]);
     SERVED.guests.forEach(([animal, outfit], i) => {
       const a = this.world.addGuest(animal, outfit, ss[i].x, ss[i].y);
       a.seat = ss[i];
@@ -101,34 +105,34 @@ export class Diorama {
       this.served.push(a);
     });
     // A group waiting on the mat, and one more joining, on the stools once the stall has them.
+    const stools = build.perks.stools ? line.stools : undefined;
     LINE.forEach((group, gi) => {
-      const spot = QUEUE_SPOTS[gi];
-      const offs = build.perks.stools ? stoolOffsets(group.length, gi) : clusterOffsets(group.length);
+      const spot = line.spots[gi];
+      const offs = stools?.offsets(group.length, gi) ?? clusterOffsets(group.length);
       group.forEach(([animal, outfit], i) => {
         const x = spot.x + offs[i].x;
         const y = spot.y + offs[i].y;
         const a = this.world.addGuest(animal, outfit, x, y);
-        a.rest = QUEUE_FACE;
-        a.face = QUEUE_FACE;
-        if (build.perks.stools) a.seat = { x, y, face: QUEUE_FACE, h: HEIGHT.onStool };
+        a.rest = a.face = line.face;
+        if (stools) a.seat = { x, y, face: line.face, h: HEIGHT.onStool };
       });
     });
 
     const hero = this.world.hero;
-    hero.place(KITCHEN_SPOT.x, KITCHEN_SPOT.y);
-    hero.face = hero.rest = FACE_CART;
-    const spot = tableSpot(SERVED.table);
+    hero.place(kitchen.x, kitchen.y);
+    hero.face = hero.rest = kitchen.face;
+    const spot = tableSpot(tables[SERVED.table]);
     this.round = [
-      { act: 'take', secs: 0.8, face: FACE_CART },
-      { walk: spot, from: KITCHEN_SPOT },
-      { act: 'give', secs: 0.8, face: FACE_TABLE },
-      { walk: KITCHEN_SPOT, from: spot },
-      { act: 'wait', secs: 5.5, face: FACE_CART },
-      { walk: spot, from: KITCHEN_SPOT },
-      { act: 'bus', secs: 0.7, face: FACE_TABLE },
-      { walk: TUB_SPOT, from: spot },
-      { act: 'wash', secs: 1.1, face: FACE_CART },
-      { walk: KITCHEN_SPOT, from: TUB_SPOT },
+      { act: 'take', secs: 0.8, face: kitchen.face },
+      { walk: spot, from: kitchen },
+      { act: 'give', secs: 0.8, face: spot.face },
+      { walk: kitchen, from: spot },
+      { act: 'wait', secs: 5.5, face: kitchen.face },
+      { walk: spot, from: kitchen },
+      { act: 'bus', secs: 0.7, face: spot.face },
+      { walk: tub, from: spot },
+      { act: 'wash', secs: 1.1, face: tub.face },
+      { walk: kitchen, from: tub },
     ];
 
     // Steam off the kettles and smoke off the grill, kept on their spots as the camera drifts.
@@ -194,7 +198,7 @@ export class Diorama {
   }
 
   private mealPoint(table: number): THREE.Vector3 {
-    const d = TABLE_DEFS[table];
+    const d = this.plan.tables[table];
     const meal = tabletop(d.size).meal;
     return at(d.x + meal.x, d.y + meal.y, HEIGHT.tableTop);
   }
@@ -229,7 +233,7 @@ export class Diorama {
     if ('walk' in s) {
       if (!this.walking) {
         this.walking = true;
-        hero.walk(walkway(s.from, s.walk), WALK_SPEED, () => this.next());
+        hero.walk(this.plan.walkways.walkway(s.from, s.walk), WALK_SPEED, () => this.next());
       }
     } else {
       hero.rest = s.face;
@@ -305,7 +309,8 @@ export class Diorama {
       const plate = this.plate;
       this.plate = null;
       hero.char.hold([]);
-      const basin = at(WASH_AT.x + 10, WASH_AT.y, 60);
+      const { wash } = this.plan;
+      const basin = at(wash.x + 10, wash.y, 60);
       this.fly(plate, (out) => out.copy(basin), 0.3, () => {
         this.world.drop(plate);
         const b = this.world.iso.projectWorld(basin);

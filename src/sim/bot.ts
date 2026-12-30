@@ -1,4 +1,4 @@
-import { TABLE_DEFS, nodeAt, routeLength, tableNeighbors, tableSpot, KITCHEN_SPOT, TUB_SPOT } from './layout';
+import { tableSpot } from './layout';
 import { LONG_LINE, type Group, type ShiftSim, type Target } from './shift';
 import type { PerkId, UpgradeDef } from './content';
 import type { Run } from './run';
@@ -37,11 +37,11 @@ export class Bot {
       const g = sim.groups.get(gid)!;
       let best = -1;
       let bestScore = -Infinity;
-      for (const t of TABLE_DEFS) {
+      for (const t of sim.layout.tables) {
         if (!sim.canSeat(gid, t.id)) continue;
         let score = -(t.seats - g.size) * 2;
         if (this.useMoods) {
-          for (const nid of tableNeighbors(t.id)) {
+          for (const nid of t.near) {
             const n = sim.groupAtTable(nid);
             if (!n) continue;
             if (g.mood === 'grumpy' && n.mood === 'sunny') score += 3;
@@ -68,13 +68,14 @@ export class Bot {
     if (h.task || h.queue.length) return;
     const free = sim.stats.capacity - h.hands.length;
     const candidates: { target: Target; urgency: number; dist: number }[] = [];
-    const distTo = (p: { x: number; y: number }) => routeLength(h.node, nodeAt(p));
+    const { walkways, tables, kitchen, tub } = sim.layout;
+    const distTo = (p: { x: number; y: number }) => walkways.routeLength(h.node, walkways.nodeAt(p));
 
     const seated = [...sim.groups.values()].filter((g) => g.tableId !== null && g.state !== 'leaving');
     const byTable = (g: Group) => ({ kind: 'table', tableId: g.tableId! }) as Target;
 
     for (const g of seated) {
-      const spot = tableSpot(g.tableId!);
+      const spot = tableSpot(tables[g.tableId!]);
       // Impatient guests (and big tippers) jump the line.
       const vip = g.trait === 'rushed' || g.trait === 'critic' || g.trait === 'star' ? 1 : 0;
       const urgency = 6 - g.patience + vip;
@@ -92,17 +93,17 @@ export class Bot {
       return g?.state === 'waitingFood';
     });
     if (h.tickets.length || (free > 0 && wantedReady.length)) {
-      candidates.push({ target: { kind: 'kitchen' }, urgency: 2 + h.tickets.length, dist: distTo(KITCHEN_SPOT) });
+      candidates.push({ target: { kind: 'kitchen' }, urgency: 2 + h.tickets.length, dist: distTo(kitchen) });
     }
 
     const holdingDirty = h.hands.some((it) => it.kind === 'dirty');
     if (holdingDirty) {
-      candidates.push({ target: { kind: 'tub' }, urgency: free <= 0 ? 4 : 0.5, dist: distTo(TUB_SPOT) });
+      candidates.push({ target: { kind: 'tub' }, urgency: free <= 0 ? 4 : 0.5, dist: distTo(tub) });
     }
     if (free > 0) {
       for (const t of sim.tables) {
         if (t.dirty && t.groupId === null) {
-          candidates.push({ target: { kind: 'table', tableId: t.id }, urgency: sim.queue.length ? 2.5 : 1, dist: distTo(tableSpot(t.id)) });
+          candidates.push({ target: { kind: 'table', tableId: t.id }, urgency: sim.queue.length ? 2.5 : 1, dist: distTo(tableSpot(tables[t.id])) });
         }
       }
     }

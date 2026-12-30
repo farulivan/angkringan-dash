@@ -31,8 +31,8 @@ export const SVG_ASSETS: SvgAsset[] = [
   ...EMOTES.map((k) => ({ key: k, path: `art/fx/${k}.svg` })),
   ...Object.values(TRAITS).filter((t) => t.icon).map((t) => ({ key: t.icon, path: `art/fx/${t.icon}.svg` })),
   ...UI.map((k) => ({ key: k, path: `art/ui/${k}.svg`, scale: k === 'star' || k === 'logo' ? 1.5 : 1 })),
-  ...UPGRADES.map((u) => ({ key: u.icon, path: `art/perk/${u.icon}.svg`, scale: 1.5 })),
-  ...MODIFIERS.map((m) => ({ key: m.icon, path: `art/event/${m.icon}.svg`, scale: 1.5 })),
+  ...Object.values(UPGRADES).map((u) => ({ key: u.icon, path: `art/perk/${u.icon}.svg`, scale: 1.5 })),
+  ...Object.values(MODIFIERS).map((m) => ({ key: m.icon, path: `art/event/${m.icon}.svg`, scale: 1.5 })),
 ];
 
 /** Queue every asset on the scene's loader. */

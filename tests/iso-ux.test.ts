@@ -2,15 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { IsoCamera } from '../src/view3d/camera';
 import { rayPick, screenRect, snapPick, type Rect } from '../src/view3d/picking';
 import {
-  GAME_VIEW,
   GROUP_UI,
   MARK_MAX,
   PLAN_H,
   SEATED_Z,
-  STREET_Z,
   colliders,
   frameFor,
   fullHouse,
+  gameView,
   groupUiParts,
   hitKey,
   hudLayout,
@@ -22,7 +21,8 @@ import {
   type HitTarget,
   type PickState,
 } from '../src/view3d/plan';
-import { ACROSS, BIRDCAGE_ARM, DECOR, EXIT, HELPER_TURN, PERK_SPOTS, QUEUE_ROPE, QUEUE_SPOTS, ROOM, SPEAKER_OFF, STALL_AT, STOVE_OFF, TABLE_DEFS, TIP_BOX, WASH_AT, arrival, lineExit, seats, tableExit, tabletop, turnBack, type Vec } from '../src/sim/layout';
+import { ACROSS, seats, tabletop, type Vec } from '../src/sim/layout';
+import { BIRDCAGE_ARM, DECOR, EXIT, HELPER_TURN, PERK_SPOTS, QUEUE_ROPE, QUEUE_SPOTS, ROOM, SPEAKER_OFF, STALL_AT, STOVE_OFF, STREET_DROP, TABLES, TIP_BOX, WASH_AT, arrival, lineExit, tableExit, turnBack } from '../src/sim/places/townLayout';
 import { H, W, safe, setScreen, textScale, visible, type Screen } from '../src/view/size';
 
 /**
@@ -30,6 +30,10 @@ import { H, W, safe, setScreen, textScale, visible, type Screen } from '../src/v
  * box, and the picking rules run over the whole frame with the room as full as it gets. Each
  * screen frames the stall its own way (`frameFor`), so most checks run on each screen in turn.
  */
+
+/** The game camera's view of Town Park, and the feet of a guest on the street, in cm. */
+const VIEW = gameView();
+const STREET_Z = -STREET_DROP;
 
 /** The game's screen for a viewport of this many CSS pixels, as Phaser's EXPAND mode sizes it. */
 function screenFor(cssW: number, cssH: number, inset = { left: 0, right: 0, top: 0, bottom: 0 }, text = 1): Screen {
@@ -68,7 +72,7 @@ function on<T>(s: Screen, fn: () => T): T {
 
 /** The game camera, zoomed for whichever screen is current. */
 function gameCamera() {
-  const cam = new IsoCamera(GAME_VIEW);
+  const cam = new IsoCamera(VIEW);
   cam.frame = frameFor;
   return cam;
 }
@@ -89,7 +93,7 @@ describe('iso layout', () => {
     const ends = [
       ...[0, 1, 2, 3].map((i) => ({ name: `arrival ${i}`, at: arrival(i, 4) })),
       { name: 'exit', at: EXIT[EXIT.length - 1] },
-      { name: 'table exit', at: tableExit(seats(0)[0]).at(-1)! },
+      { name: 'table exit', at: tableExit(seats(TABLES[0])[0]).at(-1)! },
       { name: 'line exit', at: lineExit(QUEUE_SPOTS[0]).at(-1)! },
       ...[0, 1, 2, 3].map((i) => ({ name: `turn back ${i}`, at: turnBack(i, 4).away.at(-1)! })),
     ];
@@ -112,8 +116,8 @@ describe('iso layout', () => {
   });
 
   it('zooms each screen into a window of the same picture, and unprojects back to the floor', () => {
-    const points: [number, number, number][] = [[GAME_VIEW.target.x, GAME_VIEW.target.y, 0], [STALL_AT.x, STALL_AT.y, 90], ...TABLE_DEFS.map((d): [number, number, number] => [d.x, d.y, PLAN_H.tableTop])];
-    const base = new IsoCamera(GAME_VIEW);
+    const points: [number, number, number][] = [[VIEW.target.x, VIEW.target.y, 0], [STALL_AT.x, STALL_AT.y, 90], ...TABLES.map((d): [number, number, number] => [d.x, d.y, PLAN_H.tableTop])];
+    const base = new IsoCamera(VIEW);
     const before = points.map(([x, y, h]) => ({ ...base.project(x, y, h) }));
     for (const [name, s] of Object.entries(SCREENS)) {
       on(s, () => {
@@ -132,7 +136,7 @@ describe('iso layout', () => {
   });
 
   it('projects the design frame the same on any screen shape when not zoomed', () => {
-    const cam = new IsoCamera(GAME_VIEW);
+    const cam = new IsoCamera(VIEW);
     const before = { ...cam.project(STALL_AT.x, STALL_AT.y, 90) };
     for (const [name, s] of Object.entries(SCREENS)) {
       on(s, () => {
@@ -275,7 +279,7 @@ describe('iso layout', () => {
       on(s, () => {
         const cam = gameCamera();
         const k = markScale();
-        const groups: Rect[][] = TABLE_DEFS.map((d) => {
+        const groups: Rect[][] = TABLES.map((d) => {
           const a = cam.project(d.x - 35, d.y - 35, GROUP_UI.seated);
           return groupUiParts(a.x + GROUP_UI.seatedShift * k, a.y, true, k);
         });
@@ -300,10 +304,10 @@ describe('iso layout', () => {
         const p = (x: number, y: number, h: number) => cam.project(x, y, h);
         for (const coarse of [false, true]) {
           const at = `${name}${coarse ? ' (touch)' : ''}`;
-          for (const d of TABLE_DEFS) {
+          for (const d of TABLES) {
             const top = p(d.x, d.y, PLAN_H.tableTop);
             expect(pick(cam, state, top.x, top.y, coarse), at).toEqual({ kind: 'table', tableId: d.id });
-            for (const s of seats(d.id)) {
+            for (const s of seats(d)) {
               const head = p(s.x, s.y, SEATED_Z + 100);
               expect(pick(cam, state, head.x, head.y, coarse), `guest at table ${d.id}, ${at}`).toEqual({ kind: 'table', tableId: d.id });
             }
@@ -344,14 +348,14 @@ describe('iso layout', () => {
           }
         }
         const min = 44 / s.css;
-        const keys = [...TABLE_DEFS.map((d) => `t${d.id}`), ...state.queue.map((g) => `q${g.groupId}`), 'kitchen', 'tub'];
+        const keys = [...TABLES.map((d) => `t${d.id}`), ...state.queue.map((g) => `q${g.groupId}`), 'kitchen', 'tub'];
         for (const k of keys) expect(area.get(k) ?? 0, `${k} on ${name}`).toBeGreaterThanOrEqual(min * min);
       });
     }
   });
 
   it('keeps what stands on a table on its top, apart, and off the half the guests sit at', () => {
-    for (const size of new Set(TABLE_DEFS.map((t) => t.size))) {
+    for (const size of new Set(TABLES.map((t) => t.size))) {
       const spots = Object.entries(tabletop(size));
       for (const [name, s] of spots) {
         expect(Math.abs(s.x) + s.r, `${name} on a ${size} cm table`).toBeLessThanOrEqual(size / 2 - 1);

@@ -26,7 +26,7 @@ export class RunEndScene extends Phaser.Scene {
     fitScene(this);
     this.cameras.main.fadeIn(400, 18, 10, 30);
     this.input.enabled = true;
-    new Diorama(this, { build: run.stall() });
+    new Diorama(this, { place: run.place, build: run.stall() });
     music(this)?.setIntensity(won ? 0.45 : 0.15);
     const root = this.add.container(0, 0).setDepth(DEPTH.overlay);
     root.add(dimmer(this, 0.5));
@@ -74,7 +74,7 @@ export class RunEndScene extends Phaser.Scene {
     this.chart(root, { left: chartX - chartW / 2, right: chartX + chartW / 2, top, bottom: top + cardH }, run);
     this.summary(root, { left: sumX - sumW / 2, right: sumX + sumW / 2, top, bottom: top + cardH, x: sumX }, run, maxStars);
 
-    root.add(button(this, W / 2 - 200, f.bottom, s.playAgain, () => goTo(this, 'Shift', { run: new Run({ mode: run.mode, difficulty: run.difficulty }) }), { w: 380, icon: 'ui_retry' }));
+    root.add(button(this, W / 2 - 200, f.bottom, s.playAgain, () => goTo(this, 'Shift', { run: new Run({ place: run.place.id, mode: run.mode, difficulty: run.difficulty }) }), { w: 380, icon: 'ui_retry' }));
     root.add(button(this, W / 2 + 200, f.bottom, s.title, () => goTo(this, 'Title'), { w: 340, variant: 'secondary', icon: 'ui_home' }));
 
     if (won || data.record) {
@@ -243,8 +243,7 @@ export class RunEndScene extends Phaser.Scene {
     const room = b.right - b.left - 68;
     const perRow = Math.max(1, Math.floor((room + 6) / (d + 6)));
     run.perks.forEach((id, i) => {
-      const u = UPGRADES.find((p) => p.id === id);
-      if (!u) return;
+      const u = UPGRADES[id];
       const col = i % perRow;
       const r = Math.floor(i / perRow);
       root.add(iconWell(this, b.left + 34 + d / 2 + col * (d + 6), dy + 70 + r * (d + 6), u.icon, d, { face: PLATES.inset.face, fill: 0.8 }));

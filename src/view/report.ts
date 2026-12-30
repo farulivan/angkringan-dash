@@ -145,7 +145,7 @@ type DecorNews = { id: DecorId; fresh: true } | { id: DecorId; fresh: false; sta
 function decorNews(o: ReportOpts): DecorNews | null {
   const [fresh] = o.run.decorFrom(o.run.night);
   if (fresh) return { id: fresh, fresh: true };
-  const next = nextDecor(o.run.totalStars);
+  const next = nextDecor(o.run.place, o.run.totalStars);
   return next ? { id: next.id, fresh: false, stars: next.stars - o.run.totalStars } : null;
 }
 

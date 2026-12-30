@@ -3,35 +3,7 @@ import * as THREE from 'three';
 import { ShiftSim, FIXED_DT, lineBackedUp, type Group, type GroupState, type Member, type SimEvent, type Target } from '../../sim/shift';
 import type { Run } from '../../sim/run';
 import { DISHES, TRAITS, TUNING, UPGRADES, nightDef, type DecorId, type DishId, type Mood, type PerkId, type Trait } from '../../sim/content';
-import {
-  KITCHEN_SPOT,
-  LINE_MOUTH,
-  QUEUE_SPOTS,
-  STALL_AT,
-  TABLE_DEFS,
-  TUB_SPOT,
-  WASH_AT,
-  arrival,
-  clusterOffsets,
-  dropExit,
-  lineEntry,
-  lineExit,
-  seats,
-  stoolFor,
-  stoolLeave,
-  stoolOffsets,
-  stoolSpot,
-  stoolUnder,
-  stoolUp,
-  stoolWay,
-  tableExit,
-  tableSpot,
-  tabletop,
-  tipExit,
-  turnBack,
-  type Seat,
-  type Vec,
-} from '../../sim/layout';
+import { clusterOffsets, seats, tableSpot, tabletop, type Layout, type Seat, type Stand, type StoolLine, type Vec } from '../../sim/layout';
 import { nextDecor, type StallBuild } from '../../sim/stall';
 import { HEIGHT, POP_S, World3D, groundAt, type Actor, type NewThing, type RevealBeat, type TableHandle } from '../../view3d/world';
 import { rayPick, snapPick, type Rect } from '../../view3d/picking';
@@ -130,8 +102,6 @@ const sameHit = (a: HitTarget | null, b: HitTarget | null) => (a === null || b =
 
 /** Walking speeds, in cm/s. */
 const WALK = { arrive: 170, shuffle: 150, leave: 150, storm: 240 };
-/** Guests in line look toward the dining area, turned a little toward the camera. */
-const QUEUE_FACE = Math.PI / 2 - 0.35;
 /** Carried guests look at the camera. */
 const CARRIED_FACE = Math.PI / 4;
 /** How often a puff of smoke leaves the helper's stove, in ms: idle, and with a dish on it. */
@@ -176,7 +146,9 @@ export class ShiftScene extends Phaser.Scene {
   private pinned: { obj: { setPosition(x: number, y: number): unknown; setScale?(k: number): unknown }; at: () => Vec; grows: boolean }[] = [];
   private ticketBadge!: Chip;
   private ticketCount = -1;
-  private heroRest = -Math.PI / 2;
+  /** The way Rabbit faces standing still, set by the last of these they stopped at: the pass, the sink, a table. */
+  private heroRest = 0;
+  private stands: Stand[] = [];
   private hud!: Hud;
   private hints!: HintBanner;
   private fx!: Fx;
@@ -250,11 +222,12 @@ export class ShiftScene extends Phaser.Scene {
     this.run.ensureModifier();
     saveRun(this.run);
     const cfg = this.run.shiftConfig();
-    const build = shownStall(this.run.stall());
+    const { place } = this.run;
+    const build = shownStall(place, this.run.stall());
     this.build = build;
     const firstTry = !this.run.results[this.run.night];
     this.reveal = shownReveal(firstTry ? (this.run.perks.at(-1) as PerkId | undefined) : undefined);
-    this.newDecor = shownDecor(firstTry ? this.run.decorFrom(this.run.night - 1) : []);
+    this.newDecor = shownDecor(place, firstTry ? this.run.decorFrom(this.run.night - 1) : []);
     this.unseen = this.reveal;
     this.waiting = [];
     // A dev view of another stall seats guests at its tables.
@@ -269,6 +242,7 @@ export class ShiftScene extends Phaser.Scene {
 
     const mod = this.run.modifier;
     this.world = new World3D(this.game, {
+      place,
       name: t().brand.stall,
       build,
       rain: !!mod.rain,
@@ -281,7 +255,7 @@ export class ShiftScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.world.dispose());
     // Whatever tonight's stars do, the night report pictures the first piece of decor past the
     // stars so far. Its picture is drawn now, while the night loads, so the report opens smoothly.
-    const coming = nextDecor(this.run.totalStars);
+    const coming = nextDecor(place, this.run.totalStars);
     if (coming && !this.run.isTutorial) decorTexture(this, coming.id);
 
     this.buildTables();
@@ -333,9 +307,25 @@ export class ShiftScene extends Phaser.Scene {
     this.showIntro();
   }
 
+  /** The floor plan of the place this run is played in. */
+  private get plan(): Layout {
+    return this.run.place.layout;
+  }
+
+  /** The line's stools, once the stall has them out. */
+  private get stools(): StoolLine | undefined {
+    return this.build.perks.stools ? this.plan.line.stools : undefined;
+  }
+
   /** A floor point at a height, on screen. */
   private sp(x: number, y: number, h = 0): Vec {
     return this.world.project(x, y, h);
+  }
+
+  /** A point over the cart, `out` toward the guests and `along` the counter (`Layout.onCart`), on screen. */
+  private overCart(out: number, along: number, h: number): Vec {
+    const p = this.plan.onCart(out, along);
+    return this.sp(p.x, p.y, h);
   }
 
   /** Keep `obj` over a point of the world; `grows` marks it as a mark, drawn `markScale` larger. */
@@ -361,7 +351,7 @@ export class ShiftScene extends Phaser.Scene {
   // ---------------------------------------------------------------------------
 
   private buildTables() {
-    for (const def of TABLE_DEFS) {
+    for (const def of this.plan.tables) {
       const handle = this.world.tables[def.id];
       const open = handle.open;
       const check = this.add.image(0, 0, 'ui_check').setDepth(DEPTH.groupUi - 5).setVisible(false).setTint(PAL.mintDeep);
@@ -374,6 +364,9 @@ export class ShiftScene extends Phaser.Scene {
 
   private buildHero() {
     const h = this.sim.hero;
+    const { kitchen, tub, tables } = this.plan;
+    this.stands = [kitchen, tub, ...tables.map(tableSpot)];
+    this.heroRest = kitchen.face;
     this.world.hero.place(h.x, h.y);
     this.heroWas.x = this.heroDrawn.x = h.x;
     this.heroWas.y = this.heroDrawn.y = h.y;
@@ -538,7 +531,8 @@ export class ShiftScene extends Phaser.Scene {
         emitting: false,
       })
       .setDepth(DEPTH.fx);
-    this.pin(this.washBubbles, () => this.sp(WASH_AT.x + 10, WASH_AT.y, 70));
+    const { wash } = this.plan;
+    this.pin(this.washBubbles, () => this.sp(wash.x + 10, wash.y, 70));
     const v = visible();
     this.add
       .particles(0, 0, 'spark', {
@@ -577,8 +571,9 @@ export class ShiftScene extends Phaser.Scene {
   private showIntro() {
     const run = this.run;
     const cfg = this.sim.cfg;
-    const def = nightDef(run.night);
-    const prev = run.night > 0 ? nightDef(run.night - 1) : null;
+    const { nights } = run.place;
+    const def = nightDef(nights, run.night);
+    const prev = run.night > 0 ? nightDef(nights, run.night - 1) : null;
     const newDishes = def.menu.filter((d) => !prev || !prev.menu.includes(d));
     const newTraits = (Object.keys(def.traits) as Trait[]).filter((tr) => !prev || !(tr in prev.traits));
     const first = run.isTutorial;
@@ -880,7 +875,7 @@ export class ShiftScene extends Phaser.Scene {
 
   /** The point over a table where its floating text and coins come from. */
   private overTable(tableId: number, h = 210): Vec {
-    const d = TABLE_DEFS[tableId];
+    const d = this.plan.tables[tableId];
     return this.sp(d.x - 20, d.y - 20, h);
   }
 
@@ -1082,10 +1077,11 @@ export class ShiftScene extends Phaser.Scene {
   // ---------------------------------------------------------------------------
 
   private createGroupView(g: Group): GroupView {
+    const { line } = this.plan;
     const members = g.members.map((m, i) => {
-      const from = arrival(i, g.size);
+      const from = line.arrival(i, g.size);
       const a = this.world.addGuest(m.animal, m.outfit, from.x, from.y);
-      a.rest = QUEUE_FACE;
+      a.rest = line.face;
       return a;
     });
     // A celebrity stands in a golden ring.
@@ -1161,18 +1157,18 @@ export class ShiftScene extends Phaser.Scene {
   /** Where a waiting group's members stand, or sit with the stools out. */
   private queueSpots(g: Group, idx: number): Vec[] {
     const row = this.lineRow(idx);
-    const spot = QUEUE_SPOTS[row];
-    const offs = this.build.perks.stools ? stoolOffsets(g.size, row) : clusterOffsets(g.size);
+    const spot = this.plan.line.spots[row];
+    const offs = this.stools?.offsets(g.size, row) ?? clusterOffsets(g.size);
     return offs.map((o) => ({ x: spot.x + o.x, y: spot.y + o.y }));
   }
 
   private lineRow(idx: number): number {
-    return Math.max(0, Math.min(idx, QUEUE_SPOTS.length - 1));
+    return Math.max(0, Math.min(idx, this.plan.line.spots.length - 1));
   }
 
   /** The stool at a place in line, as a seat. */
   private stoolSeat(at: Vec): Seat {
-    return { x: at.x, y: at.y, face: QUEUE_FACE, h: HEIGHT.onStool };
+    return { x: at.x, y: at.y, face: this.plan.line.face, h: HEIGHT.onStool };
   }
 
   /**
@@ -1181,22 +1177,22 @@ export class ShiftScene extends Phaser.Scene {
    * on, or on from the gap they're walking along. Each leg ends on a stool, and from there they
    * look again, so a group the line moves on twice while it walks in still ends up in its place.
    */
-  private toStool(m: Actor, v: GroupView, member: number) {
+  private toStool(stools: StoolLine, m: Actor, v: GroupView, member: number) {
     const g = this.sim.groups.get(v.id);
     if (!g || g.state !== 'queue' || v.placement !== 'queue') return;
     // In mid-hop: wherever it lands leads on to a stool, and they look again from there.
     if (m.hopping) return;
     const row = this.lineRow(this.sim.queue.indexOf(g.id));
-    const i = stoolFor(g.size, member);
-    const sit = (on: number) => this.sitOnStool(m, stoolSpot(on, i), () => this.toStool(m, v, member));
-    const under = m.seat ? stoolUnder(m) : null;
+    const i = stools.taken(g.size, member);
+    const sit = (on: number) => this.sitOnStool(m, stools.spot(on, i), () => this.toStool(stools, m, v, member));
+    const under = m.seat ? stools.under(m) : null;
     if (under) {
       if (under.row <= row) return;
-      const way = stoolUp(under.row, i);
+      const way = stools.up(under.row, i);
       m.hopTo(way[0], { dur: 0.28, arc: 14 }, () => m.walk(way.slice(1), WALK.shuffle, () => sit(under.row - 1)));
       return;
     }
-    const { way, on } = stoolWay(m, row, i);
+    const { way, on } = stools.way(m, row, i);
     m.walk(way, WALK.arrive, () => sit(on));
   }
 
@@ -1204,13 +1200,13 @@ export class ShiftScene extends Phaser.Scene {
   private sitOnStool(m: Actor, to: Vec, done: () => void) {
     const reach = Math.hypot(to.x - m.x, to.y - m.y);
     const back = m.x > to.x;
-    m.hopTo(to, { dur: 0.32 * Math.max(1, reach / 50), arc: 16, seat: this.stoolSeat(to), face: back ? QUEUE_FACE : undefined }, done);
+    m.hopTo(to, { dur: 0.32 * Math.max(1, reach / 50), arc: 16, seat: this.stoolSeat(to), face: back ? this.plan.line.face : undefined }, done);
   }
 
   /** The point the hearts float over: above a table's back corner, or over the middle of a group. */
   private uiAnchor(v: GroupView): { x: number; y: number; h: number } {
     if (v.placement === 'table' && v.tableId !== null) {
-      const d = TABLE_DEFS[v.tableId];
+      const d = this.plan.tables[v.tableId];
       return { x: d.x - 35, y: d.y - 35, h: GROUP_UI.seated };
     }
     let x = 0;
@@ -1229,7 +1225,7 @@ export class ShiftScene extends Phaser.Scene {
 
   /** Into the seats, in a little hop each, from wherever they are now. */
   private seatMembers(v: GroupView, tableId: number) {
-    const ss = seats(tableId);
+    const ss = seats(this.plan.tables[tableId]);
     v.members.forEach((m, i) => {
       m.setRing(null);
       m.lift = 0;
@@ -1260,15 +1256,17 @@ export class ShiftScene extends Phaser.Scene {
         const idx = this.sim.queue.indexOf(g.id);
         if (v.placement !== 'queue' || v.queueIndex !== idx) {
           const spots = this.queueSpots(g, idx);
+          const { line } = this.plan;
+          const { stools } = this;
           v.placement = 'queue';
           v.queueIndex = idx;
           v.members.forEach((m, i) => {
             m.lift = 0;
-            m.rest = QUEUE_FACE;
-            if (this.build.perks.stools) return this.toStool(m, v, i);
-            // Anyone not yet in through the mat's open end comes in by it; the rest step along.
-            if (m.x < LINE_MOUTH.x) m.walk(lineEntry(spots[i]), WALK.arrive);
-            else m.walk([{ x: m.x + 0.01, y: spots[i].y }, spots[i]], WALK.shuffle);
+            m.rest = line.face;
+            if (stools) return this.toStool(stools, m, v, i);
+            // Anyone still outside comes in by the line's open end; the rest step along.
+            if (line.outside(m)) m.walk(line.entry(spots[i]), WALK.arrive);
+            else m.walk(line.up(m, spots[i]), WALK.shuffle);
           });
         }
       } else if (g.state === 'leaving') {
@@ -1430,11 +1428,12 @@ export class ShiftScene extends Phaser.Scene {
    * full, and walk back the way they came. The group itself comes back once the line has room.
    */
   private turnBack(members: Member[]) {
+    const { line } = this.plan;
     const size = members.length;
     const actors = members.map((m, i) => {
-      const from = arrival(i, size);
+      const from = line.arrival(i, size);
       const a = this.world.addGuest(m.animal, m.outfit, from.x, from.y);
-      a.rest = QUEUE_FACE;
+      a.rest = line.face;
       return a;
     });
     let waiting = size;
@@ -1446,10 +1445,10 @@ export class ShiftScene extends Phaser.Scene {
       this.lineWords(p.x, p.y - 30, t().float.lineFull);
       this.hints.show('walkedBy', () => t().hints.walkedBy, 9000);
       this.time.delayedCall(700, () => {
-        actors.forEach((a, i) => a.walk(turnBack(i, size).away, WALK.leave, () => this.world.removeActor(a)));
+        actors.forEach((a, i) => a.walk(line.turnBack(i, size).away, WALK.leave, () => this.world.removeActor(a)));
       });
     };
-    actors.forEach((a, i) => a.walk([turnBack(i, size).look], WALK.arrive, looked));
+    actors.forEach((a, i) => a.walk([line.turnBack(i, size).look], WALK.arrive, looked));
   }
 
   /** Words over the back of the line, which can be at the frame's left edge: they stay whole inside it. */
@@ -1473,7 +1472,9 @@ export class ShiftScene extends Phaser.Scene {
     this.tweens.add({ targets: v.ui, alpha: 0, duration: 300 });
     if (g.happyLeave) this.fx.emote(v.uiAt.x, v.uiAt.y, 'emote_happy', 56);
     const speed = g.happyLeave ? WALK.leave : WALK.storm;
-    const ss = v.tableId !== null ? seats(v.tableId) : [];
+    const { tables, line, tableExit, dropExit } = this.plan;
+    const { stools } = this;
+    const ss = v.tableId !== null ? seats(tables[v.tableId]) : [];
     const drop = carried ? dropExit(this.uiAnchor(v)) : [];
     let left = v.members.length;
     const gone = () => {
@@ -1498,7 +1499,7 @@ export class ShiftScene extends Phaser.Scene {
         // All at once: in the gap they file out one behind the other. Off a stool, they hop down
         // into the gap first. Anyone in mid-hop lands before they go.
         const leave = () => {
-          const out = this.build.perks.stools ? stoolLeave(m) : lineExit(m);
+          const out = stools ? stools.leave(m) : line.exit(m);
           if (m.seat) m.hopTo(out[0], { dur: 0.3, arc: 14 }, () => m.walk(out.slice(1), speed, gone));
           else m.walk(out, speed, gone);
         };
@@ -1513,7 +1514,7 @@ export class ShiftScene extends Phaser.Scene {
    * their hand into the slot, and the tip flies from the box to the coins on the HUD.
    */
   private tipOnTheWay(m: Actor, s: Seat, groupId: number, speed: number, gone: () => void) {
-    const { toBox, away } = tipExit(s);
+    const { toBox, away } = this.plan.tipExit!(s);
     m.walk(toBox, speed, () => {
       m.rest = 0;
       this.tweens.add({ targets: m.char, reach: 0.8, duration: 170, yoyo: true, hold: 120, ease: 'Sine.easeOut' });
@@ -1622,7 +1623,7 @@ export class ShiftScene extends Phaser.Scene {
    */
   private revealLabel(id: NewThing, beat: RevealBeat) {
     const k = markScale();
-    const perk = UPGRADES.find((u) => u.id === id);
+    const perk = id in UPGRADES ? UPGRADES[id as PerkId] : undefined;
     const n = perk ? this.build.perks[perk.id] : 0;
     const name = () => (perk ? (n > 1 ? `${t().perk[perk.id].name} ×${n}` : t().perk[perk.id].name) : t().decor[id as DecorId].name);
     const icon = perk?.icon ?? 'star';
@@ -1735,7 +1736,7 @@ export class ShiftScene extends Phaser.Scene {
   }
 
   private mealPoint(tableId: number): [number, number, number] {
-    const d = TABLE_DEFS[tableId];
+    const d = this.plan.tables[tableId];
     const meal = tabletop(d.size).meal;
     return [d.x + meal.x, d.y + meal.y, HEIGHT.tableTop];
   }
@@ -1887,7 +1888,8 @@ export class ShiftScene extends Phaser.Scene {
       this.ticketViews.push(c);
     }
     // They hang in a row along the awning, toward the room and away from the HUD.
-    const rail = this.sp(MARK.slip.x, MARK.slip.y, MARK.slip.h);
+    const { slips } = this.plan;
+    const rail = this.sp(slips.x, slips.y, MARK.slip.h);
     this.ticketViews.forEach((c, i) => {
       const tk = tickets[i];
       c.setVisible(!!tk);
@@ -1934,11 +1936,10 @@ export class ShiftScene extends Phaser.Scene {
       this.dust.emitting = h.moving && this.started && !this.paused;
     }
     hero.char.cadence = THREE.MathUtils.clamp(this.sim.stats.heroSpeed / 150, 1, 3.4);
-    // Turn to face what's being done: the cart and the sink are toward -x, a table toward -y.
+    // Turn to face what's being done: the cart, the sink or a table.
     if (!h.moving) {
-      const near = (p: Vec) => Math.hypot(p.x - h.x, p.y - h.y) < 4;
-      if (near(KITCHEN_SPOT) || near(TUB_SPOT)) this.heroRest = -Math.PI / 2;
-      else if (TABLE_DEFS.some((d) => near(tableSpot(d.id)))) this.heroRest = Math.PI;
+      const stand = this.stands.find((s) => Math.hypot(s.x - h.x, s.y - h.y) < 4);
+      if (stand) this.heroRest = stand.face;
       hero.rest = this.heroRest;
     }
     this.syncHands();
@@ -2034,7 +2035,8 @@ export class ShiftScene extends Phaser.Scene {
       this.world.drop(o);
       return;
     }
-    const basin = new THREE.Vector3((WASH_AT.x + 10) / 100, 0.6, WASH_AT.y / 100);
+    const { wash } = this.plan;
+    const basin = new THREE.Vector3((wash.x + 10) / 100, 0.6, wash.y / 100);
     this.fly(o, (out) => out.copy(basin), 0.3, 0.15, () => this.world.drop(o));
   }
 
@@ -2092,13 +2094,14 @@ export class ShiftScene extends Phaser.Scene {
   // ---------------------------------------------------------------------------
 
   private markerSpot(target: Target): Vec {
+    const { tables, tub, kitchen } = this.plan;
     switch (target.kind) {
       case 'table':
-        return tableSpot(target.tableId);
+        return tableSpot(tables[target.tableId]);
       case 'tub':
-        return TUB_SPOT;
+        return tub;
       default:
-        return KITCHEN_SPOT;
+        return kitchen;
     }
   }
 
@@ -2153,9 +2156,10 @@ export class ShiftScene extends Phaser.Scene {
     for (const v of this.groupViews.values()) {
       if (v.placement === 'table' && v.tableId !== null) seated.push({ tableId: v.tableId, members: v.members });
     }
+    const { spots } = this.plan.line;
     this.sim.queue.forEach((gid, i) => {
       const v = this.groupViews.get(gid);
-      if (v && v.placement === 'queue') queue.push({ groupId: gid, spot: QUEUE_SPOTS[i] ?? QUEUE_SPOTS[0], members: v.members });
+      if (v && v.placement === 'queue') queue.push({ groupId: gid, spot: spots[i] ?? spots[0], members: v.members });
     });
     return {
       open: this.tableViews.filter((tv) => tv.open).map((tv) => tv.id),
@@ -2322,13 +2326,13 @@ export class ShiftScene extends Phaser.Scene {
     const idx = this.sim.queue.indexOf(g.id);
     v.queueIndex = idx;
     const spots = this.queueSpots(g, idx);
-    const stools = this.build.perks.stools > 0;
+    const { stools } = this;
     v.members.forEach((m, i) => {
       m.setRing(null);
       m.lift = 0;
-      m.rest = QUEUE_FACE;
+      m.rest = this.plan.line.face;
       // On a stool they look again once down, in case the line has moved on meanwhile.
-      m.hopTo(spots[i], { dur: 0.38, arc: 36, seat: stools ? this.stoolSeat(spots[i]) : undefined }, stools ? () => this.toStool(m, v, i) : undefined);
+      m.hopTo(spots[i], { dur: 0.38, arc: 36, seat: stools ? this.stoolSeat(spots[i]) : undefined }, stools ? () => this.toStool(stools, m, v, i) : undefined);
     });
   }
 
@@ -2357,7 +2361,7 @@ export class ShiftScene extends Phaser.Scene {
       sfx(this, 'error', { volume: 0.7 });
       const g = this.sim.groups.get(groupId);
       const tb = this.sim.tables[tableId];
-      const def = TABLE_DEFS[tableId];
+      const def = this.plan.tables[tableId];
       let why = tr().float.tableBusy;
       if (tb.dirty) why = tr().float.clearFirst;
       else if (g && def.seats < g.size) why = tr().float.needsSeats(g.size);
@@ -2434,7 +2438,7 @@ export class ShiftScene extends Phaser.Scene {
     const v = t().verb;
     if (placing !== null && h.kind === 'table') {
       const g = sim.groups.get(placing);
-      const def = TABLE_DEFS[h.tableId];
+      const def = this.plan.tables[h.tableId];
       const tb = sim.tables[h.tableId];
       if (!g) return null;
       if (!sim.canSeat(placing, h.tableId)) {
@@ -2489,7 +2493,7 @@ export class ShiftScene extends Phaser.Scene {
       case 'table': {
         const v = [...this.groupViews.values()].find((g) => g.placement === 'table' && g.tableId === h.tableId);
         if (v) return { x: v.uiAt.x + 40 * markScale(), y: v.uiAt.y - 62 * markScale() };
-        const d = TABLE_DEFS[h.tableId];
+        const d = this.plan.tables[h.tableId];
         return this.sp(d.x - 20, d.y - 20, 175);
       }
       case 'queueGroup': {
@@ -2498,12 +2502,14 @@ export class ShiftScene extends Phaser.Scene {
       }
       case 'dish': {
         const p = this.passPlates.get(h.dishId);
-        return p ? { x: p.tag.x, y: p.tag.y - 58 * markScale() } : this.sp(STALL_AT.x + 40, STALL_AT.y, 200);
+        return p ? { x: p.tag.x, y: p.tag.y - 58 * markScale() } : this.overCart(40, 0, 200);
       }
       case 'kitchen':
-        return this.sp(STALL_AT.x + 60, STALL_AT.y + 40, 215);
-      case 'tub':
-        return this.sp(WASH_AT.x + 20, WASH_AT.y + 20, 150);
+        return this.overCart(60, 40, 215);
+      case 'tub': {
+        const { wash } = this.plan;
+        return this.sp(wash.x + 20, wash.y + 20, 150);
+      }
       default:
         return { x: W / 2, y: H / 2 };
     }
@@ -2627,13 +2633,14 @@ export class ShiftScene extends Phaser.Scene {
     if (paying) return { ...overTable(paying.tableId!), text: t().coach.bill };
     const ordering = groups.find((g) => g.state === 'ordering');
     if (ordering) return { ...overTable(ordering.tableId!), text: t().coach.order };
-    if (h.tickets.length) return { ...this.sp(STALL_AT.x + 10, STALL_AT.y + 10, 200), text: t().coach.ticket };
+    if (h.tickets.length) return { ...this.overCart(10, 10, 200), text: t().coach.ticket };
     const ready = sim.ready.find((d) => sim.groups.get(d.groupId)?.state === 'waitingFood');
     if (ready && freeHands > 0) {
       const p = this.passPlates.get(ready.id);
       if (p) return { x: p.tag.x, y: p.tag.y - 34, text: t().coach.grab };
     }
-    if (h.hands.some((it) => it.kind === 'dirty')) return { ...this.sp(WASH_AT.x, WASH_AT.y, 120), text: t().coach.wash };
+    const { wash } = this.plan;
+    if (h.hands.some((it) => it.kind === 'dirty')) return { ...this.sp(wash.x, wash.y, 120), text: t().coach.wash };
     const dirty = sim.tables.find((tb) => tb.dirty && tb.groupId === null);
     if (dirty && freeHands > 0) return { ...this.overTable(dirty.id, 130), text: t().coach.clear };
     const front = sim.queue[0];

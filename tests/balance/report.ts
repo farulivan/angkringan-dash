@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { Bot, pickPerk, type PerkPolicy } from '../../src/sim/bot';
-import { CLASSIC_NIGHTS, STAR_DECOR, nightDef, starThresholds } from '../../src/sim/content';
+import { CLASSIC_NIGHTS, nightDef, starThresholds } from '../../src/sim/content';
+import type { Place } from '../../src/sim/places';
 import { Run, type RunMode } from '../../src/sim/run';
 import { ShiftSim, type ShiftResult } from '../../src/sim/shift';
 import { runFor } from '../night';
@@ -12,13 +13,19 @@ interface Played {
   length: number;
 }
 
+interface Player {
+  place: Place;
+  /** Seconds the bot takes between two things it does. */
+  reaction: number;
+}
+
 /**
  * A run from night 1, as a player would play it: tonight's event, the perks the run offers, one
  * picked by `policy` after each night. A failed night counts as failed and the run carries on,
  * as if the player had retried it. A classic run plays to its end, an endless one to `until`.
  */
-function playRun(seed: number, reaction: number, policy: PerkPolicy, mode: RunMode = 'classic', until = CLASSIC_NIGHTS): Played[] {
-  const run = new Run({ seed, mode });
+function playRun({ place, reaction }: Player, seed: number, policy: PerkPolicy, mode: RunMode = 'classic', until = CLASSIC_NIGHTS): Played[] {
+  const run = new Run({ place: place.id, seed, mode });
   const out: Played[] = [];
   for (;;) {
     run.ensureModifier();
@@ -37,11 +44,11 @@ const RUNS = 30;
 const pct = (xs: number[], p: number) => [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(p * xs.length))];
 const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
-function nightRow(reaction: number, night: number, nights: Played[]): string {
+function nightRow({ place, reaction }: Player, night: number, nights: Played[]): string {
   const coins = nights.map((p) => p.result.coins);
   const stars = [0, 0, 0, 0];
   for (const p of nights) stars[p.result.stars]++;
-  const def = nightDef(night);
+  const def = nightDef(place.nights, night);
   const [, s2, s3] = starThresholds(def);
   return (
     `bot ${reaction}s night ${night}: goal ${def.goal}/${s2}/${s3} | p20/50/80 ${pct(coins, 0.2)}/${pct(coins, 0.5)}/${pct(coins, 0.8)}` +
@@ -53,33 +60,34 @@ function nightRow(reaction: number, night: number, nights: Played[]): string {
 }
 
 /** What each night pays a bot, how often it clears it, and when each piece of decor comes. */
-function balance(reaction: number): string[] {
+function balance(player: Player): string[] {
+  const { place, reaction } = player;
   const rows: string[] = [];
   for (const policy of ['balanced', 'tablesFirst', 'noTables'] as PerkPolicy[]) {
-    const runs = Array.from({ length: RUNS }, (_, i) => playRun(i * 101 + 7, reaction, policy));
+    const runs = Array.from({ length: RUNS }, (_, i) => playRun(player, i * 101 + 7, policy));
     if (policy !== 'balanced') {
       const wins = runs[0].map((_, n) => runs.filter((r) => r[n].result.passed).length);
       rows.push(`bot ${reaction}s ${policy}: wins by night ${wins.join(' ')} (of ${RUNS})`);
       continue;
     }
-    for (let n = 0; n < CLASSIC_NIGHTS; n++) rows.push(nightRow(reaction, n + 1, runs.map((r) => r[n])));
+    for (let n = 0; n < CLASSIC_NIGHTS; n++) rows.push(nightRow(player, n + 1, runs.map((r) => r[n])));
     // The night each piece of decor arrives, on average, for runs that reach it.
-    const arrivals = STAR_DECOR.map((d) => {
+    const arrivals = place.decor.map((d) => {
       const at = runs.map((r) => r.findIndex((p) => p.stars >= d.stars)).filter((i) => i >= 0);
       return `${d.id} ${d.stars}★ ${at.length ? `night ${(avg(at) + 1).toFixed(1)}` : 'never'} (${at.length}/${RUNS})`;
     });
     rows.push(`bot ${reaction}s decor: ${arrivals.join(' | ')}`);
   }
   // Endless carries on from the last classic night's crowd.
-  const endless = Array.from({ length: RUNS }, (_, i) => playRun(i * 101 + 7, reaction, 'balanced', 'endless', 20));
-  for (const night of [16, 18, 20]) rows.push(nightRow(reaction, night, endless.map((r) => r[night - 1])));
+  const endless = Array.from({ length: RUNS }, (_, i) => playRun(player, i * 101 + 7, 'balanced', 'endless', 20));
+  for (const night of [16, 18, 20]) rows.push(nightRow(player, night, endless.map((r) => r[night - 1])));
   return rows;
 }
 
-/** The balance report for one bot, by its reaction in seconds. Each bot has a test file of its own, so they play side by side. */
-export function reportOn(reaction: number) {
-  it(`prints the balance report for the ${reaction} s bot`, () => {
-    const rows = balance(reaction);
+/** The balance report for one place and one bot. Each bot has a test file of its own, so they play side by side. */
+export function reportOn(place: Place, reaction: number) {
+  it(`prints the ${place.id}'s balance report for the ${reaction} s bot`, () => {
+    const rows = balance({ place, reaction });
     console.log(`\n${rows.join('\n')}`);
     expect(rows.length).toBeGreaterThan(0);
   }, 600000);

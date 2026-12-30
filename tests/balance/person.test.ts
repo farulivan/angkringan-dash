@@ -1,3 +1,4 @@
+import { PLACES } from '../../src/sim/places';
 import { reportOn } from './report';
 
-reportOn(2);
+reportOn(PLACES.town, 2);

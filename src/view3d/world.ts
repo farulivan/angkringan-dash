@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import * as THREE from 'three';
 import { IsoCamera, M, type ScreenPoint } from './camera';
-import { GAME_VIEW, PLAN_H, frameFor, passPoint } from './plan';
+import { PLAN_H, frameFor, gameView, passPoint, plan, setPlace } from './plan';
 import { Stage } from './stage';
 import { STALL, bambooFan, buildStall, type StallParts } from './env/stall';
 import {
@@ -32,8 +32,10 @@ import { nightRig, warmLight } from './lighting';
 import { Character, OUTFITS, SPECIES, seatOffset, type OutfitSpec } from './actors/character';
 import { G, Kit, batchStatic } from './geom';
 import { PAL, poolTexture, ringTexture } from './materials';
-import { BOH, DECOR, HELPER_TURN, PERK_SPOTS, POLES, QUEUE_MAT, QUEUE_ROPE, QUEUE_SPOTS, ROOM, STALL_AT, STOOL_ACROSS, STREET_DROP, TABLE_DEFS, TIP_BOX, WASH_AT, benches, stoolSpot, stoolTurn, tabletop, type Seat, type Vec } from '../sim/layout';
-import { TABLE_ORDER, type DecorId, type PerkId } from '../sim/content';
+import { benches, tabletop, type Seat, type Vec } from '../sim/layout';
+import { BOH, DECOR, HELPER_TURN, PERK_SPOTS, POLES, QUEUE_MAT, QUEUE_ROPE, QUEUE_SPOTS, ROOM, STALL_AT, STOOL_ACROSS, STREET_DROP, TIP_BOX, WASH_AT, stoolSpot, stoolTurn } from '../sim/places/townLayout';
+import type { Place } from '../sim/places';
+import type { DecorId, PerkId } from '../sim/content';
 import type { StallBuild } from '../sim/stall';
 import {
   SHELLS,
@@ -58,8 +60,6 @@ import {
 } from './env/upgrades';
 import { buildBirdcage, buildDecorationFlags, buildFlowerPots } from './env/decor';
 
-export { GAME_VIEW };
-
 /** Heights in centimetres, for setting things down and anchoring UI. */
 export const HEIGHT = {
   ...PLAN_H,
@@ -74,10 +74,9 @@ export const HEIGHT = {
   head: 128,
 };
 
-/** Floor height under a point: the deck inside the room, the street a step below outside it. */
+/** The floor's height under a point, in cm. */
 export function groundAt(x: number, y: number): number {
-  const outside = Math.max(x - ROOM.w, -x, y - ROOM.d, -y);
-  return -STREET_DROP * THREE.MathUtils.smoothstep(outside, 0, 18);
+  return plan().ground(x, y);
 }
 
 /** A floor point at a height, in world metres. */
@@ -330,6 +329,8 @@ export class Actor {
 // ---------------------------------------------------------------------------
 
 export interface WorldOptions {
+  /** Where the stall stands. */
+  place: Place;
   /** The cart banner's second line. */
   name: string;
   /** What the stall has built: which tables stand, the perks' things, the decor. */
@@ -424,7 +425,7 @@ function floorDecal(size: number, map: THREE.Texture, blending: THREE.Blending =
  */
 export class World3D {
   readonly scene = new THREE.Scene();
-  readonly iso = new IsoCamera(GAME_VIEW);
+  readonly iso: IsoCamera;
   readonly stage: Stage;
   readonly stall: StallParts;
   readonly cook: Character;
@@ -487,7 +488,10 @@ export class World3D {
   private lit: 'kitchen' | 'tub' | null = null;
 
   constructor(game: Phaser.Game, opts: WorldOptions) {
+    // Everything below asks the plan for its points, so it has to know the place first.
+    setPlace(opts.place);
     this.stage = Stage.get(game);
+    this.iso = new IsoCamera(gameView());
     this.revealing = new Set([...(opts.newDecor ?? []), ...(opts.reveal ? [opts.reveal] : [])]);
     const scene = this.scene;
     // A perk's things, and the decor's, are batched with the scenery, except on their first
@@ -528,7 +532,7 @@ export class World3D {
         rig.moon.intensity = moon * lerp((0.5 + was / 2) / (0.5 + dim / 2), 1, k);
       });
     }
-    this.baseTarget = { ...GAME_VIEW.target };
+    this.baseTarget = gameView().target;
     this.iso.frame = frameFor;
     const statics = new THREE.Group();
 
@@ -664,12 +668,12 @@ export class World3D {
     // put a warm pool over each table; before them, the lone bulb lights the first two.
     const lights = build.perks.lights;
     const onTable = HEIGHT.tableTop;
-    for (const def of TABLE_DEFS) {
+    for (const def of plan().tables) {
       const open = build.tables.includes(def.id);
       const group = new THREE.Group();
       if (open) {
         group.add(put(buildTable(def.size * M), def.x, def.y));
-        for (const b of benches(def.id)) {
+        for (const b of benches(def)) {
           const bench = put(buildBench(def.seats / 2), b.x, b.y);
           bench.rotation.y = b.alongX ? 0 : Math.PI / 2;
           group.add(bench);
@@ -699,7 +703,7 @@ export class World3D {
       this.tables.push({ id: def.id, open, object, ring, aura });
       if (!open) continue;
       // New Table: the newest one grows up out of the deck, its benches and all.
-      if (this.revealing.has('table') && def.id === TABLE_ORDER[build.perks.table - 1]) this.piece('table', object, at(def.x, def.y));
+      if (this.revealing.has('table') && def.id === opts.place.tableOrder[build.perks.table - 1]) this.piece('table', object, at(def.x, def.y));
       const bright = [0, 1.6, 1.9];
       if (lights) {
         const bulb = warmLight(rig, scene, at(def.x, def.y, 230), '#ffd6b0', bright[lights], 4);
