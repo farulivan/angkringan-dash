@@ -26,8 +26,13 @@ export type RunMode = 'classic' | 'endless';
 
 /** Plain JSON shape of a run between nights, for localStorage. */
 export interface RunSave {
-  /** Version 3 counts built tables as New Table perks. A version 2 save still loads (see `fromSave`). */
-  v: 2 | 3;
+  /**
+   * Version 3 counts built tables as New Table perks, and version 4 says where the stall stands.
+   * Older saves still load (see `fromSave`).
+   */
+  v: 2 | 3 | 4;
+  /** Missing before version 4, when Town Park was the only place. */
+  place?: PlaceId;
   seed: number;
   rng: number;
   mode: RunMode;
@@ -256,7 +261,8 @@ export class Run {
 
   toSave(): RunSave {
     return {
-      v: 3,
+      v: 4,
+      place: this.place.id,
       seed: this.seed,
       rng: this.rng.snapshot,
       mode: this.mode,
@@ -271,8 +277,10 @@ export class Run {
   }
 
   static fromSave(save: RunSave): Run | null {
-    if (!save || (save.v !== 2 && save.v !== 3)) return null;
-    const run = new Run({ seed: save.seed, mode: save.mode, difficulty: save.difficulty });
+    if (!save || ![2, 3, 4].includes(save.v)) return null;
+    const place = save.place ?? 'town';
+    if (!(place in PLACES)) return null;
+    const run = new Run({ place, seed: save.seed, mode: save.mode, difficulty: save.difficulty });
     run.rng.snapshot = save.rng;
     run.night = save.night;
     // A version 2 run keeps the tables its night already had. Perks that now go less high than

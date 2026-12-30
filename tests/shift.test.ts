@@ -417,7 +417,14 @@ describe('stars and runs', () => {
     // Sandals go to two now, not three.
     expect(run.stacksOf('sandals')).toBe(2);
     expect(run.stacksOf('tea')).toBe(1);
-    expect(run.toSave().v).toBe(3);
+    expect(run.place).toBe(town);
+    expect(run.toSave().v).toBe(4);
+  });
+
+  it('carries on a version 3 save in Town Park, and turns down a save from a place it has never heard of', () => {
+    const { v: _, place: __, ...rest } = new Run({ seed: 8 }).toSave();
+    expect(Run.fromSave({ ...rest, v: 3 })?.place).toBe(town);
+    expect(Run.fromSave({ ...rest, v: 4, place: 'moon' } as unknown as RunSave)).toBeNull();
   });
 
   it('saves and resumes a run exactly', () => {
@@ -428,6 +435,7 @@ describe('stars and runs', () => {
     run.advance();
     run.ensureModifier();
     const copy = Run.fromSave(JSON.parse(JSON.stringify(run.toSave())))!;
+    expect(copy.place).toBe(run.place);
     expect(copy.night).toBe(2);
     expect(copy.perks).toEqual(run.perks);
     expect(copy.stats).toEqual(run.stats);
