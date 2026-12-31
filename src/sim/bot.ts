@@ -5,6 +5,8 @@ import type { Run } from './run';
 
 /** A walk this long, in centimetres, weighs as much as one point of urgency. */
 const WALK_PER_URGENCY = 400;
+/** The bot thinks of the campfire once this little of it is left. */
+const FEED_AT = 0.35;
 
 /**
  * A simple greedy player used for balancing. It reacts every `reaction` seconds,
@@ -12,7 +14,8 @@ const WALK_PER_URGENCY = 400;
  * The balance report plays it at three speeds: 0.45 s is quicker than anyone keeps
  * up for a whole night, 1 s is a practised player, and 2 s plays about as fast as a
  * person does, so the goals are read for that one. Three stars on the last nights are
- * read for the 1 s one as well.
+ * read for the 1 s one as well. With `feedsFire` off it lets the campfire go out, which shows
+ * what the fire is worth.
  */
 export class Bot {
   private cooldown = 0;
@@ -21,6 +24,7 @@ export class Bot {
     private sim: ShiftSim,
     private reaction = 0.45,
     private useMoods = true,
+    private feedsFire = true,
   ) {}
 
   update(dt: number) {
@@ -50,6 +54,8 @@ export class Bot {
             if (g.mood === 'sunny' && n.mood === 'grumpy') score += 3;
           }
         }
+        // The warm seats go to whoever runs out of patience first.
+        if (sim.isWarm(t.id)) score += g.trait === 'rushed' || g.trait === 'critic' || g.mood === 'grumpy' ? 1.5 : 0.6;
         if (score > bestScore) {
           bestScore = score;
           best = t.id;
@@ -68,7 +74,7 @@ export class Bot {
     if (h.task || h.queue.length) return;
     const free = sim.stats.capacity - h.hands.length;
     const candidates: { target: Target; urgency: number; dist: number }[] = [];
-    const { walkways, tables, kitchen, tub } = sim.layout;
+    const { walkways, tables, kitchen, tub, fire } = sim.layout;
     const distTo = (p: { x: number; y: number }) => walkways.routeLength(h.node, walkways.nodeAt(p));
 
     const seated = [...sim.groups.values()].filter((g) => g.tableId !== null && g.state !== 'leaving');
@@ -106,6 +112,10 @@ export class Bot {
           candidates.push({ target: { kind: 'table', tableId: t.id }, urgency: sim.queue.length ? 2.5 : 1, dist: distTo(tableSpot(tables[t.id])) });
         }
       }
+    }
+
+    if (fire && this.feedsFire && free > 0 && sim.fuel < FEED_AT) {
+      candidates.push({ target: { kind: 'fire' }, urgency: sim.fuel <= 0 ? 4.5 : 2 + 3 * (1 - sim.fuel / FEED_AT), dist: distTo(fire.spot) });
     }
 
     if (!candidates.length) return;

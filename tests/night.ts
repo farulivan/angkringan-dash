@@ -25,6 +25,7 @@ export function config(overrides: Partial<ShiftConfig> = {}, n: NightDef = PLACE
     celebrity: false,
     waves: false,
     maxGroups: n.maxGroups,
+    burn: n.burn,
     ...overrides,
   };
 }

@@ -147,6 +147,8 @@ export interface NightDef {
   drain?: number;
   /** At most this many groups in at once; the tutorial brings them one by one. */
   maxGroups?: number;
+  /** Seconds the campfire takes to burn out from full, in a place that has one. */
+  burn?: number;
 }
 
 /** The number of nights in a classic run, after the tutorial. */
@@ -154,8 +156,9 @@ export const CLASSIC_NIGHTS = 15;
 
 /**
  * Night `night` of a place with these `nights`, the tutorial first. Endless keeps going past the
- * last one: one more group a night, guests a little sooner and a little less patient, and a goal
- * 85 coins higher each night, about twice as steep as the last classic nights climb.
+ * last one: one more group a night, guests a little sooner and a little less patient, a campfire
+ * that burns out a second sooner, and a goal 85 coins higher each night, about twice as steep as
+ * the last classic nights climb.
  */
 export function nightDef(nights: readonly NightDef[], night: number): NightDef {
   if (night < nights.length) return nights[night];
@@ -170,6 +173,7 @@ export function nightDef(nights: readonly NightDef[], night: number): NightDef {
     goal,
     stars: [Math.round((goal * 1.17) / 10) * 10, Math.round((goal * 1.39) / 10) * 10],
     drain: Math.min(1.6, (last.drain ?? 1) + 0.04 * k),
+    burn: last.burn && Math.max(30, last.burn - k),
     moods: {
       sunny: 0.24,
       plain: Math.max(0.2, last.moods.plain - 0.03 * k),
@@ -310,7 +314,9 @@ export const TUNING = {
   eat: [5, 7] as [number, number],
   seatingTime: 0.8,
   leaveTime: 1.2,
+  /** How long Rabbit stands still after each task, and after feeding the campfire: a log to pick up and toss. */
   actionPause: 0.2,
+  feedPause: 0.5,
   tipMood: { sunny: 1.5, plain: 1, grumpy: 0.6 } as Record<Mood, number>,
   criticPriceMult: 3,
   /** Each streak step (a guest served promptly) adds this much to the tip multiplier. */
@@ -321,6 +327,11 @@ export const TUNING = {
   awayTime: 20,
   /** Hearts a group comes back with after finding the line full: one short, so a full line still costs. */
   backPatience: 4,
+  /** How fast patience drains at a table a burning campfire warms, and everywhere once it's out. */
+  warmDrain: 0.7,
+  coldDrain: 1.2,
+  /** The campfire is low once less than this much of it is left. */
+  lowFire: 1 / 3,
   taskCap: 6,
 };
 
