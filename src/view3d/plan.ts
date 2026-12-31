@@ -292,11 +292,12 @@ interface MarkBox {
 
 /**
  * Everything that must stay in view and uncovered with the house full, as `gameView` shows it
- * on a 16:9 screen: the boxes of whatever can be clicked and of Rabbit at every stop, which grow
- * with the zoom, and the marks, which grow with the mark scale round their points.
+ * on a 16:9 screen: the boxes of whatever can be clicked, of Rabbit at every stop and of what else
+ * the plan keeps in view, which grow with the zoom, and the marks, which grow with the mark scale
+ * round their points.
  */
 function stallParts(): { world: Rect[]; marks: MarkBox[]; crowd: number; focus: number } {
-  const { tables, line, ground, walkways, kitchen, tub, slips } = plan();
+  const { tables, line, ground, walkways, kitchen, tub, slips, keep } = plan();
   const cam = new IsoCamera(gameView());
   const at = (x: number, y: number, h: number) => ({ ...cam.project(x, y, h) });
   const clickable = colliders(fullHouse()).parts;
@@ -306,6 +307,7 @@ function stallParts(): { world: Rect[]; marks: MarkBox[]; crowd: number; focus: 
   const world = [
     ...clickable.map((p) => screenRect(cam, p)),
     ...walkways.nodes.map((n) => screenRect(cam, boxAt(null, n.x, n.y, HERO.wide, 0, HERO.tall))),
+    ...keep.map((b) => screenRect(cam, b)),
   ];
   const marks: MarkBox[] = [];
   const shifted = (b: Rect, dx: number, dy = 0): Rect => ({ x0: b.x0 + dx, y0: b.y0 + dy, x1: b.x1 + dx, y1: b.y1 + dy });
