@@ -6,7 +6,7 @@ import { Stage } from './stage';
 import { buildDish, type Food } from './env/props';
 import { SHELLS, buildWovenTray } from './env/upgrades';
 import { Character, OUTFITS, SPECIES, type OutfitSpec } from './actors/character';
-import { batchStatic } from './geom';
+import { batchStatic, disposeGeometry } from './geom';
 import { PAL, ringTexture } from './materials';
 import { buildTown } from './places/town';
 import { Reveals, type NewThing, type RevealBeat } from './reveal';
@@ -517,26 +517,19 @@ export class World3D {
   dispose() {
     this.stage.clear();
     disposeTree(this.scene);
-    this.scene.environment?.dispose();
   }
 }
 
 /**
- * Free the geometry under a node. Materials are left alone: characters and dishes share them,
- * and freeing one in use would make the renderer recompile its shader mid-shift.
- */
-function disposeGeometry(root: THREE.Object3D) {
-  root.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
-}
-
-/**
- * Free the geometries, materials and textures under a node, except the materials every world
- * shares (marked `userData.shared`), which stay compiled for the next screen's world.
+ * Free everything under a node, except the materials every world shares (marked
+ * `userData.shared`), which stay compiled for the next screen's world.
  */
 function disposeTree(root: THREE.Object3D) {
+  disposeGeometry(root);
   root.traverse((o) => {
+    // What an object holds itself: a light's shadow map, an instanced mesh's matrices.
+    o.dispose();
     const m = o as THREE.Mesh;
-    m.geometry?.dispose();
     const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
     for (const mat of mats) {
       if (mat.userData.shared) continue;

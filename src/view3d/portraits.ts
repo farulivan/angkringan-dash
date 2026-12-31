@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import * as THREE from 'three';
 import { BODY, Character, OUTFITS } from './actors/character';
 import { decorModel } from './env/decor';
+import { disposeGeometry } from './geom';
 import { Stage } from './stage';
 import type { DecorId } from '../sim/content';
 
@@ -95,5 +96,5 @@ function snapshot(scene: Phaser.Scene, key: string, subject: THREE.Object3D, cam
   scene.textures.addCanvas(key, canvas);
 
   target.dispose();
-  subject.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+  disposeGeometry(subject);
 }

@@ -7,6 +7,20 @@ export interface NightRig {
   moon: THREE.DirectionalLight;
 }
 
+/** Set by the first world to be lit, and kept: every world reflects the same room. */
+let room: THREE.Texture | null = null;
+
+/** A faint room reflection gives lacquer, glaze and metal something to catch. */
+function roomReflection(renderer: THREE.WebGLRenderer): THREE.Texture {
+  if (room) return room;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const scene = new RoomEnvironment();
+  room = pmrem.fromScene(scene, 0.04).texture;
+  scene.dispose();
+  pmrem.dispose();
+  return room;
+}
+
 /**
  * Pastel night lighting: a generous lavender sky fill so nothing sinks into black, a soft moon
  * that casts the shadows, and gentle peach point lights for the lamps. Contrast stays low on
@@ -36,11 +50,8 @@ export function nightRig(scene: THREE.Scene, renderer: THREE.WebGLRenderer, cent
     moon.shadow.normalBias = 0.025;
   }
 
-  // A faint room reflection gives lacquer, glaze and metal something to catch.
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = roomReflection(renderer);
   scene.environmentIntensity = 0.16;
-  pmrem.dispose();
 
   scene.fog = new THREE.Fog('#4a4366', 34, 62);
   return { hemi, moon };
