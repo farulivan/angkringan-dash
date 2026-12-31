@@ -264,6 +264,57 @@ export function needlesTexture(): THREE.CanvasTexture {
 }
 
 /**
+ * Pine bark: long flakes with cracks running up between them, tiling round the trunk and up it.
+ * 256 px covers half a metre round and 512 px a metre up. Nearly white, so a trunk's colour comes
+ * from its vertices.
+ */
+export function barkTexture(): THREE.CanvasTexture {
+  const [w, h] = [256, 512];
+  const cols = 7;
+  const cw = w / cols;
+  const c = canvas(w, h);
+  const ctx = c.getContext('2d')!;
+  const rand = seeded(61);
+  ctx.fillStyle = '#b5a4a6';
+  ctx.fillRect(0, 0, w, h);
+  /** A flake: a long sliver from (x, y0) to (x + lean, y1), widest in the middle, drawn again past each edge it crosses. */
+  const flake = (x: number, y0: number, y1: number, half: number, lean: number, bulge: number, color: string) => {
+    ctx.fillStyle = color;
+    const at = (t: number) => y0 + (y1 - y0) * t;
+    for (const ox of [-w, 0, w]) {
+      for (const oy of [-h, 0, h]) {
+        const [cx, d] = [x + ox, oy];
+        ctx.beginPath();
+        ctx.moveTo(cx, at(0) + d);
+        ctx.bezierCurveTo(cx - half * bulge, at(0.12) + d, cx - half * 1.1 + lean * 0.4, at(0.4) + d, cx - half + lean * 0.7, at(0.7) + d);
+        ctx.quadraticCurveTo(cx - half * 0.7 + lean, at(0.94) + d, cx + lean, at(1) + d);
+        ctx.quadraticCurveTo(cx + half * 0.8 + lean, at(0.9) + d, cx + half + lean * 0.7, at(0.62) + d);
+        ctx.bezierCurveTo(cx + half * 1.15 + lean * 0.3, at(0.34) + d, cx + half * bulge, at(0.1) + d, cx, at(0) + d);
+        ctx.fill();
+      }
+    }
+  };
+  for (let i = 0; i < cols; i++) {
+    let y = rand() * h;
+    const end = y + h;
+    while (y < end - 40) {
+      const len = Math.min(end - y, 96 + rand() * 120);
+      const x = (i + 0.5) * cw + (rand() - 0.5) * 9;
+      const half = cw * (0.44 + rand() * 0.1);
+      const lean = (rand() - 0.5) * 12;
+      const bulge = 0.7 + rand() * 0.5;
+      const tone = 0.93 + rand() * 0.07;
+      flake(x, y - 10, y + len + 10, half, lean, bulge, shade('#dccfcb', tone));
+      // Its face, narrower and a little to the light.
+      flake(x - 1.5, y - 2, y + len - 4, half * 0.72, lean, bulge, shade('#f2e8e2', tone));
+      if (rand() < 0.75) flake(x + half * 0.12, y + len * 0.2, y + len * 0.72, half * 0.34, lean * 0.4, bulge, shade('#fcf6f0', tone));
+      y += len;
+    }
+  }
+  return texture(c, true);
+}
+
+/**
  * The cart's cloth banner (spanduk): cream cotton with woven lurik bands along the top and bottom
  * edges, the kind of stall the name says first, and the stall's own name under it.
  */
