@@ -153,6 +153,8 @@ export class ShiftScene extends Phaser.Scene {
   private stands: Stand[] = [];
   private hud!: Hud;
   private hints!: HintBanner;
+  /** The side of the screen the guests line up on. */
+  private lineSide: 'left' | 'right' = 'left';
   private fx!: Fx;
   private reviews!: Reviews;
   private washBubbles!: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -270,7 +272,9 @@ export class ShiftScene extends Phaser.Scene {
     this.fx = new Fx(this, () => markScale());
     this.reviews = new Reviews(this);
     this.hud = new Hud(this, this.run, this.sim, () => this.togglePause());
-    this.hints = new HintBanner(this);
+    const front = this.plan.line.spots[0];
+    this.lineSide = this.sp(front.x, front.y).x < W / 2 ? 'left' : 'right';
+    this.hints = new HintBanner(this, this.lineSide === 'right' ? () => this.overCart(0, 155, 0).x : undefined);
     this.buildPreview();
     this.buildArrow();
     this.events.on('hud-star', (n: number, x: number, y: number) => {
@@ -1292,11 +1296,11 @@ export class ShiftScene extends Phaser.Scene {
       v.ui.setScale(w);
       if (!v.uiShown) {
         v.uiAt = { x: p.x, y: p.y };
-        if (p.x > visible().left + 40) {
+        if (this.inSight(p)) {
           v.uiShown = true;
           this.tweens.add({ targets: v.ui, alpha: 1, duration: 300 });
           // A group that found the line full earlier says so as it comes back into sight.
-          if (g.back) this.lineWords(p.x, p.y - 30, t().float.backAgain);
+          if (g.back) this.lineWords(p, t().float.backAgain, true);
         }
       }
       const k = v.placement === 'drag' ? 1 : Math.min(1, dt * 12);
@@ -1384,6 +1388,12 @@ export class ShiftScene extends Phaser.Scene {
     }
   }
 
+  /** Far enough into the picture for a group's marks to come up. */
+  private inSight(p: Vec): boolean {
+    const v = visible();
+    return p.x > v.left + 40 && p.x < v.right - 40 && p.y < v.bottom - 40;
+  }
+
   private removeGroupView(v: GroupView) {
     v.ui.destroy();
     for (const m of v.members) this.world.removeActor(m);
@@ -1443,8 +1453,8 @@ export class ShiftScene extends Phaser.Scene {
       if (--waiting > 0) return;
       const lead = actors[size - 1];
       const p = this.sp(lead.x, lead.y, groundAt(lead.x, lead.y) + lead.lift + GROUP_UI.queue);
-      this.fx.emote(p.x + 24, p.y, 'emote_sweat', 40);
-      this.lineWords(p.x, p.y - 30, t().float.lineFull);
+      this.fx.emote(p.x + 24, p.y + (this.lineSide === 'right' ? 42 * markScale() : 0), 'emote_sweat', 40);
+      this.lineWords(p, t().float.lineFull);
       this.hints.show('walkedBy', () => t().hints.walkedBy, 9000);
       this.time.delayedCall(700, () => {
         actors.forEach((a, i) => a.walk(line.turnBack(i, size).away, WALK.leave, () => this.world.removeActor(a)));
@@ -1453,10 +1463,19 @@ export class ShiftScene extends Phaser.Scene {
     actors.forEach((a, i) => a.walk([line.turnBack(i, size).look], WALK.arrive, looked));
   }
 
-  /** Words over the back of the line, which can be at the frame's left edge: they stay whole inside it. */
-  private lineWords(x: number, y: number, text: string) {
-    const f = this.fx.floatText(x, y, text, FLOAT.paper, 30);
-    f.x = Math.max(f.x, safe().left + f.width / 2 + 16);
+  /**
+   * Words over a group at the back of the line, kept whole inside the frame, which can end right
+   * beside it. `p` is where the group's marks float. A line on the right climbs the screen, so the
+   * next row's hearts are just above: there the words hardly rise, and a group that is `marked`
+   * walks up past them, so they go on the stall's side of its marks.
+   */
+  private lineWords(p: Vec, text: string, marked = false) {
+    const climbs = this.lineSide === 'right';
+    const f = climbs ? this.fx.floatText(p.x, p.y, text, FLOAT.paper, 30, 0, 25) : this.fx.floatText(p.x, p.y - 30, text, FLOAT.paper, 30);
+    if (climbs && marked) f.x += (GROUP_UI.hearts.mood - 28) * markScale() - f.width / 2;
+    const e = safe();
+    const half = f.width / 2 + 16;
+    f.x = Phaser.Math.Clamp(f.x, e.left + half, e.right - half);
   }
 
   /**

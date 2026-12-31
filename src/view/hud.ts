@@ -214,11 +214,12 @@ export class Hud {
 }
 
 /**
- * Where coaching tips appear, in game pixels at design size: the centre of the card, its gap to
- * the bottom of the screen, and its widest and narrowest. A card drawn larger keeps its left
- * edge, so it grows away from the line of guests.
+ * Where coaching tips appear, in game pixels at design size, and the card's widest and narrowest.
+ * With the line of guests on the left, the card is centred on `x`, `gap` above the bottom of the
+ * screen, and one drawn larger keeps its left edge, so it grows away from them. Guests who line up
+ * on the right come in at the bottom, so there it hangs `under` the night's card, beside the cart.
  */
-const HINT = { x: 1110, gap: 24, maxW: 820, minW: 440 };
+const HINT = { x: 1110, gap: 24, maxW: 820, minW: 440, under: 14 };
 
 /** Hints already shown this session, so the same tip doesn't nag every night. */
 const shownHints = new Set<string>();
@@ -245,13 +246,17 @@ function hintIcon(id: string): string {
   return icons[id] ?? 'arrow';
 }
 
-/** Coaching tips: a tip card at the bottom of the screen, right of the line of guests. */
+/** Coaching tips: a tip card out of the way of the line of guests. */
 export class HintBanner {
   private card?: TipCard;
   private hideTimer?: Phaser.Time.TimerEvent;
   private seen = shownHints;
 
-  constructor(private scene: Phaser.Scene) {}
+  /** `beside` says where the room beside the cart starts, in a place whose guests line up on the right. */
+  constructor(
+    private scene: Phaser.Scene,
+    private beside?: () => number,
+  ) {}
 
   /** Show a message once per id (unless `force`). */
   show(id: string, message: Text, ms = 7000, force = false) {
@@ -263,14 +268,19 @@ export class HintBanner {
     const probe = label(this.scene, 0, 0, resolve(message), 24, { weight: '500' });
     const want = probe.width + 150;
     probe.destroy();
-    const width = Phaser.Math.Clamp(want, HINT.minW, HINT.maxW);
-    // The same size as the HUD's text, and never wider than the screen.
     const e = safe();
-    const k = Math.min(hudLayout().scale, (e.right - e.left - 2 * HINT.gap) / width);
-    const c = tipCard(this.scene, HINT.x - width / 2 + (k * width) / 2, 0, hintIcon(id), message, { width, role: 'world' });
+    const { scale, rects } = hudLayout();
+    const { beside } = this;
+    const most = beside ? (e.right - HINT.gap - beside()) / scale : HINT.maxW;
+    const width = Phaser.Math.Clamp(want, HINT.minW, Math.max(HINT.minW, most));
+    // The same size as the HUD's text, and never wider than the screen.
+    const k = Math.min(scale, (e.right - e.left - 2 * HINT.gap) / width);
+    const half = (k * width) / 2;
+    const c = tipCard(this.scene, beside ? e.right - HINT.gap - half : HINT.x - width / 2 + half, 0, hintIcon(id), message, { width, role: 'world' });
     c.setDepth(DEPTH.hud).setScale(k);
-    const restY = safe().bottom - HINT.gap - (k * c.cardH) / 2;
-    c.setY(restY + 26).setAlpha(0);
+    const tall = (k * c.cardH) / 2;
+    const restY = beside ? rects[1].y1 + HINT.under + tall : e.bottom - HINT.gap - tall;
+    c.setY(restY + (beside ? -26 : 26)).setAlpha(0);
     this.scene.tweens.add({ targets: c, alpha: 1, y: restY, duration: 280, ease: 'Back.easeOut' });
     this.card = c;
     this.hideTimer?.remove();
@@ -282,7 +292,7 @@ export class HintBanner {
     const c = this.card;
     if (!c) return;
     this.card = undefined;
-    this.scene.tweens.add({ targets: c, alpha: 0, y: c.y + 16, duration: 260, onComplete: () => c.destroy() });
+    this.scene.tweens.add({ targets: c, alpha: 0, y: c.y + (this.beside ? -16 : 16), duration: 260, onComplete: () => c.destroy() });
   }
 }
 
