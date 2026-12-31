@@ -8,6 +8,7 @@ import { SHELLS, buildWovenTray } from './env/upgrades';
 import { Character, OUTFITS, SPECIES, type OutfitSpec } from './actors/character';
 import { batchStatic } from './geom';
 import { PAL, ringTexture } from './materials';
+import { buildForest } from './places/forest';
 import { buildTown } from './places/town';
 import { Reveals, type NewThing, type RevealBeat } from './reveal';
 import { HEIGHT, at, floorDecal, groundAt, put, type Site, type Things, type WorldOptions } from './site';
@@ -249,7 +250,7 @@ export class Actor {
 // ---------------------------------------------------------------------------
 
 /** What puts up each place's scenery, its cart and its tables. */
-const BUILDERS: Record<PlaceId, (site: Site) => Things> = { town: buildTown };
+const BUILDERS: Record<PlaceId, (site: Site) => Things> = { town: buildTown, forest: buildForest };
 
 /**
  * The 3D stall the game is played in: the place it stands in, and the people. The shift scene

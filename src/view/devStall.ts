@@ -1,11 +1,46 @@
-import { UPGRADES, type DecorId, type PerkId } from '../sim/content';
-import type { Place, PlaceId } from '../sim/places';
+import { Bot, pickPerk } from '../sim/bot';
+import { UPGRADES, type DecorId, type Difficulty, type PerkId } from '../sim/content';
+import { PLACES, type Place, type PlaceId } from '../sim/places';
+import { Run, type RunMode } from '../sim/run';
+import { FIXED_DT, ShiftSim } from '../sim/shift';
 import { bareStall, fullStall, stallFrom, type StallBuild } from '../sim/stall';
 
 /** Halfway through a run: four tables, some lights and comforts, and a plant. */
 const MID: Record<PlaceId, { perks: PerkId[]; stars: number }> = {
   town: { perks: ['table', 'lights', 'burner', 'table', 'radio', 'tea', 'stools', 'tipjar'], stars: 7 },
+  forest: { perks: ['table', 'burner', 'table', 'sandals', 'tray'], stars: 7 },
 };
+
+/** Where a new run starts: Town Park, or in development the place named in the address, like `?place=forest`. */
+export function startPlace(): PlaceId {
+  const pick = import.meta.env.DEV ? new URLSearchParams(location.search).get('place') : null;
+  return pick && pick in PLACES ? (pick as PlaceId) : 'town';
+}
+
+/**
+ * A new run. In development, `?night=8` in the address starts it at night 8: the balance bot plays
+ * the nights before it and picks a perk after each, so the stall has grown the way a run's would.
+ */
+export function newRun(opts: { mode: RunMode; difficulty: Difficulty; tutorial: boolean }): Run {
+  if (!import.meta.env.DEV) return new Run(opts);
+  const place = startPlace();
+  const from = Number(new URLSearchParams(location.search).get('night')) || 0;
+  const run = new Run({ ...opts, place, tutorial: opts.tutorial && place === 'town' && !from });
+  while (run.night < from && !run.isLastNight) {
+    run.ensureModifier();
+    const sim = new ShiftSim(run.shiftConfig());
+    const bot = new Bot(sim, 1);
+    while (!sim.finished) {
+      bot.update(FIXED_DT);
+      sim.step(FIXED_DT);
+    }
+    run.record(sim.result());
+    const perk = pickPerk(run, run.offerPerks(), 'balanced');
+    if (perk) run.takePerk(perk);
+    run.advance();
+  }
+  return run;
+}
 
 /**
  * The stall to show. In development, `?stall=bare`, `mid` or `full` in the address shows that

@@ -1,3 +1,4 @@
+import type { PlaceId } from '../sim/places';
 import { Run, type RunMode, type RunSave } from '../sim/run';
 
 /** Records and the run in progress, in localStorage. All reads survive corrupt or blocked storage. */
@@ -19,6 +20,9 @@ export interface Best {
 
 const EMPTY: Best = { nights: 0, stars: 0, coins: 0, endless: 0, wins: 0 };
 
+/** Every place's records as they're stored. Town Park's are at the top level, where saves from before the other places have them. */
+type Records = Partial<Best> & Partial<Record<Exclude<PlaceId, 'town'>, Best>>;
+
 function read<T>(key: string): T | null {
   try {
     const raw = localStorage.getItem(key);
@@ -37,13 +41,20 @@ function write(key: string, value: unknown) {
   }
 }
 
-export function loadBest(): Best {
-  return { ...EMPTY, ...read<Partial<Best>>(BEST_KEY) };
+/** The records set in one place. */
+export function loadBest(place: PlaceId): Best {
+  const all = read<Records>(BEST_KEY);
+  const { nights, stars, coins, endless, wins } = { ...EMPTY, ...(place === 'town' ? all : all?.[place]) };
+  return { nights, stars, coins, endless, wins };
 }
 
-/** Records a finished run. Returns which records it beat. */
+function saveBest(place: PlaceId, best: Best) {
+  write(BEST_KEY, { ...read<Records>(BEST_KEY), ...(place === 'town' ? best : { [place]: best }) });
+}
+
+/** Records a finished run with the others from its place. Returns which records it beat. */
 export function recordRun(run: Run, won: boolean): { best: boolean } {
-  const best = loadBest();
+  const best = loadBest(run.place.id);
   let improved = false;
   if (run.mode === 'endless') {
     const reached = run.nightsCleared;
@@ -65,7 +76,7 @@ export function recordRun(run: Run, won: boolean): { best: boolean } {
     }
     if (won) best.wins++;
   }
-  write(BEST_KEY, best);
+  saveBest(run.place.id, best);
   return { best: improved };
 }
 

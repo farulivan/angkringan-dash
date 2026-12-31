@@ -24,6 +24,7 @@ import {
 } from '../src/view3d/plan';
 import { ACROSS, TABLE_SIZE, blockAt, seats, tabletop, type Block, type Vec } from '../src/sim/layout';
 import { PLACES, type PlaceId } from '../src/sim/places';
+import { DECOR_ROOM, PERK_ROOM } from '../src/sim/places/forestLayout';
 import { BIRDCAGE_ARM, DECOR, HELPER_TURN, PERK_SPOTS, QUEUE_ROPE, ROOM, SPEAKER_OFF, STOVE_OFF, STREET_DROP, TIP_BOX } from '../src/sim/places/townLayout';
 import { H, W, safe, setScreen, textScale, visible, type Screen } from '../src/view/size';
 
@@ -134,6 +135,14 @@ const FLOOR: Record<PlaceId, Floor> = {
     // They stand in single file up the street, and only the first two are in view on a wide monitor.
     lookers: 2,
     tvHud: 1.3,
+  },
+  forest: {
+    perks: PERK_ROOM,
+    decor: DECOR_ROOM,
+    // The valley past the photo spot, the trees behind the line, and the ground in front of table 5.
+    far: [{ x: -636, y: 42 }, { x: 127, y: -721 }, { x: 397, y: -27 }],
+    lookers: 4,
+    tvHud: 1.28,
   },
 };
 

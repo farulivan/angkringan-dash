@@ -447,18 +447,20 @@ describe('stars and runs', () => {
 });
 
 describe('the first nights', () => {
-  it('the tutorial and night one are cleared by a slow, mood-blind player every time', () => {
-    for (const night of [0, 1]) {
-      let wins = 0;
-      for (let seed = 1; seed <= 20; seed++) {
-        const stats = { ...BASE_STATS, drainMult: town.nights[night].drain ?? 1 };
-        const sim = new ShiftSim(config({ seed, stats }, town.nights[night]));
-        runFor(sim, 900, new Bot(sim, 1.2, false));
-        if (sim.result().passed) wins++;
+  for (const place of Object.values(PLACES)) {
+    it(`${place.id}: the tutorial and night one are cleared by a slow, mood-blind player every time`, () => {
+      for (const night of [0, 1]) {
+        let wins = 0;
+        for (let seed = 1; seed <= 20; seed++) {
+          const stats = { ...BASE_STATS, drainMult: place.nights[night].drain ?? 1 };
+          const sim = new ShiftSim(config({ seed, stats }, place.nights[night], place));
+          runFor(sim, 900, new Bot(sim, 1.2, false));
+          if (sim.result().passed) wins++;
+        }
+        expect(wins, `night ${night}`).toBe(20);
       }
-      expect(wins, `night ${night}`).toBe(20);
-    }
-  });
+    });
+  }
 
   it('night one gives three stars to a player at about a person\'s pace', () => {
     let three = 0;

@@ -268,6 +268,18 @@ export function blockAt(x: number, y: number, hx: number, hy: number, h0: number
   return { x0: x - hx, x1: x + hx, y0: y - hy, y1: y + hy, h0, h1 };
 }
 
+/** A campfire the hero keeps lit. It warms the tables beside it. */
+export interface Campfire extends Vec {
+  /** Out to the edge of its ring of stones. */
+  r: number;
+  /** Where the hero stands to put a log on. */
+  spot: Stand;
+  /** The middle of the woodpile, and the way its logs' ends face. */
+  wood: Stand;
+  /** The tables it warms while it burns, by id. */
+  warms: readonly number[];
+}
+
 export interface Layout {
   /** The floor point the game camera looks at. */
   view: Vec;
@@ -283,6 +295,8 @@ export interface Layout {
   slips: Vec;
   /** The wash station's middle. */
   wash: Vec;
+  /** The campfire, in a place that has one. */
+  fire?: Campfire;
   /** Where the hero stands at the pass (and starts the night), and at the wash station. */
   kitchen: Stand;
   tub: Stand;

@@ -226,6 +226,44 @@ export function tilesTexture(): THREE.CanvasTexture {
 }
 
 /**
+ * The forest floor: long pine needles lying every which way, in pairs, tiling in both directions.
+ * 1024 px covers 3 m. Rust brown and low in contrast, so guests and greenery stand out on it.
+ */
+export function needlesTexture(): THREE.CanvasTexture {
+  const S = 1024;
+  const c = canvas(S, S);
+  const ctx = c.getContext('2d')!;
+  const rand = seeded(53);
+  ctx.fillStyle = '#a57d6f';
+  ctx.fillRect(0, 0, S, S);
+  const tones = ['#bb9280', '#8d665f', '#c8a38c', '#97706a', '#b18470'];
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 5200; i++) {
+    const x = rand() * S;
+    const y = rand() * S;
+    const a = rand() * Math.PI * 2;
+    const len = 34 + rand() * 30;
+    const spread = 0.12 + rand() * 0.2;
+    ctx.strokeStyle = tones[Math.floor(rand() * tones.length)];
+    ctx.globalAlpha = 0.28 + rand() * 0.3;
+    ctx.lineWidth = 1.6 + rand() * 1.2;
+    // Drawn again past each edge it crosses, so the tiles meet without a seam.
+    for (const ox of [-S, 0, S]) {
+      for (const oy of [-S, 0, S]) {
+        if (x + ox < -70 || x + ox > S + 70 || y + oy < -70 || y + oy > S + 70) continue;
+        ctx.beginPath();
+        for (const t of [a, a + spread]) {
+          ctx.moveTo(x + ox, y + oy);
+          ctx.lineTo(x + ox + Math.cos(t) * len, y + oy + Math.sin(t) * len);
+        }
+        ctx.stroke();
+      }
+    }
+  }
+  return texture(c, true);
+}
+
+/**
  * The cart's cloth banner (spanduk): cream cotton with woven lurik bands along the top and bottom
  * edges, the kind of stall the name says first, and the stall's own name under it.
  */

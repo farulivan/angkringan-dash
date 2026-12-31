@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ACROSS, benches, clusterOffsets, seats, type TableDef, type Vec } from '../src/sim/layout';
+import { ACROSS, benches, clusterOffsets, seats, type Block, type TableDef, type Vec } from '../src/sim/layout';
 import { PLACES, type PlaceId } from '../src/sim/places';
+import { DECOR_ROOM, FIRE, PERK_ROOM, RAILING, SPRING_AT } from '../src/sim/places/forestLayout';
 import {
   BIRDCAGE_ARM,
   DECOR,
@@ -63,13 +64,15 @@ function box(name: string, c: Vec, hu: number, hv: number, turn = 0): Shape {
   };
 }
 
+const block = (name: string, b: Block): Shape => box(name, { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }, (b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2);
+
 function benchesOf(t: TableDef): Shape[] {
   // buildBench: 50 cm a guest plus 6, and 30 deep.
   const half = (50 * (t.seats / 2) + 6) / 2;
   return benches(t).map((b, i) => box(`table ${t.id}'s ${i ? 'back' : 'side'} bench`, b, b.alongX ? half : 15, b.alongX ? 15 : half));
 }
 
-const { town } = PLACES;
+const { town, forest } = PLACES;
 
 /** What stands on each place's floor besides the tables and their benches, met at the hips. */
 const STANDING: Record<PlaceId, Shape[]> = {
@@ -108,6 +111,18 @@ const STANDING: Record<PlaceId, Shape[]> = {
     ),
     // The tip box and the crate under it (`buildTipBox`), all of it below head height.
     box('the tip box', TIP_BOX, 24, 12),
+  ],
+  forest: [
+    // The same cart, mirrored.
+    box('the cart', forest.layout.onCart(24, -15), 140, 50),
+    ...[-202, 202].map((along) => circle('a tent pole', forest.layout.onCart(91, along), 5)),
+    box('the spring', SPRING_AT, 34, 95),
+    // The stones, and room for the heat.
+    circle('the campfire', FIRE, FIRE.r + 8),
+    // Logs 60 long stacked 40 deep, their ends to the camera.
+    box('the woodpile', FIRE.wood, 30, 20, -Math.PI / 4),
+    box('the railing', { x: RAILING.x, y: (RAILING.y0 + RAILING.y1) / 2 }, 6, (RAILING.y1 - RAILING.y0) / 2),
+    ...Object.entries({ ...PERK_ROOM, ...DECOR_ROOM }).map(([name, b]) => block(name, b)),
   ],
 };
 
