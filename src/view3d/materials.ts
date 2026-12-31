@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { rr, seeded, shade } from '../view/art';
+import { radial, rr, seeded, shade } from '../view/art';
 
 /**
  * Angkringan Dash's 3D palette: pastel night at a Javanese angkringan. Colours are light and low in
@@ -431,6 +431,37 @@ export function ringTexture(): THREE.CanvasTexture {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 256, 256);
   return new THREE.CanvasTexture(c);
+}
+
+let mist: THREE.CanvasTexture | null = null;
+
+/**
+ * Soft clouds in grey, tiling both ways. Two of these sliding over each other make drifting mist.
+ * One is drawn and kept, because the valley, the air and the forest floor all use it.
+ */
+export function mistTexture(): THREE.CanvasTexture {
+  if (mist) return mist;
+  const S = 256;
+  const c = canvas(S, S);
+  const ctx = c.getContext('2d')!;
+  const rand = seeded(83);
+  ctx.fillStyle = '#5a5a5a';
+  ctx.fillRect(0, 0, S, S);
+  for (let i = 0; i < 150; i++) {
+    const [x, y, r] = [rand() * S, rand() * S, 14 + rand() * 44];
+    const tone = i % 2 ? 255 : 0;
+    for (const ox of [-S, 0, S]) {
+      for (const oy of [-S, 0, S]) {
+        const [cx, cy] = [x + ox, y + oy];
+        if (cx < -r || cx > S + r || cy < -r || cy > S + r) continue;
+        ctx.fillStyle = radial(ctx, cx, cy, r, [[0, `rgba(${tone},${tone},${tone},0.34)`], [0.5, `rgba(${tone},${tone},${tone},0.17)`], [1, `rgba(${tone},${tone},${tone},0)`]]);
+        ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+      }
+    }
+  }
+  mist = new THREE.CanvasTexture(c);
+  mist.wrapS = mist.wrapT = THREE.RepeatWrapping;
+  return mist;
 }
 
 /** Soft additive pool of light on the floor. */
