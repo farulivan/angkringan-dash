@@ -88,9 +88,8 @@ export function loadRun(): Run | null {
 }
 
 export function savedRunSummary(): { mode: RunMode; night: number; pickPerk: boolean } | null {
-  const save = read<RunSave>(RUN_KEY);
-  if (!save || (save.v !== 2 && save.v !== 3)) return null;
-  return { mode: save.mode, night: save.night, pickPerk: !!save.results?.[save.night]?.passed };
+  const run = loadRun();
+  return run && { mode: run.mode, night: run.night, pickPerk: !!run.results[run.night]?.passed };
 }
 
 /** One-time flags, e.g. whether the tutorial coach has been completed. */

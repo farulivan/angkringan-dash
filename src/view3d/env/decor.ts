@@ -4,11 +4,11 @@ import { propEyes } from '../actors/character';
 import { G, Kit, paintGradient, xform } from '../geom';
 import { PAL } from '../materials';
 import { buildBananaPlant, buildBecak, buildPlant, buildShopOpen, buildShopfront, ropeSpan } from './props';
-import { BIRDCAGE_ARM } from '../../sim/layout';
+import { BIRDCAGE_ARM } from '../../sim/places/townLayout';
 import type { DecorId } from '../../sim/content';
 
 /**
- * Decor the run's stars bring: nobody picks it, it comes as the nights go well (`STAR_DECOR`).
+ * Decor the run's stars bring: nobody picks it, it comes as the nights go well (`Place.decor`).
  * Each builder returns a group standing on its own origin, in metres, facing +Z, and what keeps
  * it alive between frames. Where it stands is the world's business (`DECOR` in the layout).
  */

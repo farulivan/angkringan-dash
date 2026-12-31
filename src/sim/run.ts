@@ -1,17 +1,16 @@
 import { Rng, randomSeed } from './rng';
 import {
   BASE_STATS,
-  BASE_TABLES,
   CLASSIC_NIGHTS,
   DIFFICULTY,
   EVENTS_FROM,
   MODIFIERS,
-  TABLE_ORDER,
   UPGRADES,
   nightDef,
   starThresholds,
   type DecorId,
   type Difficulty,
+  type EventId,
   type ModifierDef,
   type Mood,
   type NightDef,
@@ -19,6 +18,7 @@ import {
   type RunStats,
   type UpgradeDef,
 } from './content';
+import { PLACES, type Place, type PlaceId } from './places';
 import type { ShiftConfig, ShiftResult } from './shift';
 import { decorBetween, stallFrom, type StallBuild } from './stall';
 
@@ -26,8 +26,13 @@ export type RunMode = 'classic' | 'endless';
 
 /** Plain JSON shape of a run between nights, for localStorage. */
 export interface RunSave {
-  /** Version 3 counts built tables as New Table perks. A version 2 save still loads (see `fromSave`). */
-  v: 2 | 3;
+  /**
+   * Version 3 counts built tables as New Table perks, and version 4 says where the stall stands.
+   * Older saves still load (see `fromSave`).
+   */
+  v: 2 | 3 | 4;
+  /** Missing before version 4, when Town Park was the only place. */
+  place?: PlaceId;
   seed: number;
   rng: number;
   mode: RunMode;
@@ -49,26 +54,28 @@ function v2Tables(night: number): number {
 }
 
 /**
- * A run is a string of nights. Night 0 is the tutorial, which a classic run starts with until
- * the player has finished it once. Classic then runs nights 1 to 15; endless starts at night 1
- * and goes until a night is failed. Between nights the player keeps a perk, and from night 3
- * each night rolls a random event. The stall starts with two tables and grows with the perks.
- * Everything derives from one seed, so a run can be replayed.
+ * A run is a string of nights in one place. Night 0 is the tutorial, which a classic run starts
+ * with until the player has finished it once. Classic then runs nights 1 to 15; endless starts at
+ * night 1 and goes until a night is failed. Between nights the player keeps a perk, and from
+ * night 3 each night rolls a random event. The stall starts with two tables and grows with the
+ * perks. Everything derives from one seed, so a run can be replayed.
  */
 export class Run {
+  readonly place: Place;
   readonly seed: number;
   readonly mode: RunMode;
   readonly difficulty: Difficulty;
   night = 0;
   stats: RunStats = { ...BASE_STATS };
-  perks: string[] = [];
+  perks: PerkId[] = [];
   results: (ShiftResult | null)[] = [];
-  modifier: ModifierDef = MODIFIERS[0];
+  modifier: ModifierDef = MODIFIERS.clear;
   private modifierNight = -1;
   private lastModifier: string | null = null;
   private rng: Rng;
 
-  constructor(opts: { seed?: number; mode?: RunMode; difficulty?: Difficulty; tutorial?: boolean } = {}) {
+  constructor(opts: { place?: PlaceId; seed?: number; mode?: RunMode; difficulty?: Difficulty; tutorial?: boolean } = {}) {
+    this.place = PLACES[opts.place ?? 'town'];
     this.seed = opts.seed ?? randomSeed();
     this.mode = opts.mode ?? 'classic';
     this.difficulty = opts.difficulty ?? 'normal';
@@ -95,17 +102,17 @@ export class Run {
   }
 
   get def(): NightDef {
-    return nightDef(this.night);
+    return nightDef(this.place.nights, this.night);
   }
 
   /** The tables built so far: the two the stall starts with, then one per New Table. */
   tables(): number[] {
-    return [...BASE_TABLES, ...TABLE_ORDER.slice(0, this.stacksOf('table'))];
+    return [...this.place.firstTables, ...this.place.tableOrder.slice(0, this.stacksOf('table'))];
   }
 
   /** What the stall has built so far, for the 3D view: tables, perks and the decor the stars have earned. */
   stall(): StallBuild {
-    return stallFrom(this.perks, this.totalStars);
+    return stallFrom(this.place, this.perks, this.totalStars);
   }
 
   get totalCoins(): number {
@@ -124,7 +131,7 @@ export class Run {
   /** The decor a night's stars brought: what they took the run's total past. */
   decorFrom(night: number): DecorId[] {
     if (night < 1 || !this.results[night]?.passed) return [];
-    return decorBetween(this.starsThrough(night - 1), this.starsThrough(night));
+    return decorBetween(this.place, this.starsThrough(night - 1), this.starsThrough(night));
   }
 
   get totalServed(): number {
@@ -155,9 +162,9 @@ export class Run {
   ensureModifier(): ModifierDef {
     if (this.modifierNight === this.night) return this.modifier;
     if (this.night < EVENTS_FROM) {
-      this.modifier = MODIFIERS[0];
+      this.modifier = MODIFIERS.clear;
     } else {
-      const pool = MODIFIERS.filter((m) => m.minNight <= this.night && m.id !== this.lastModifier);
+      const pool = this.place.events.map((id) => MODIFIERS[id]).filter((m) => m.minNight <= this.night && m.id !== this.lastModifier);
       this.modifier = this.rng.pick(pool);
     }
     this.lastModifier = this.modifier.id;
@@ -199,6 +206,7 @@ export class Run {
     const sizes: [number, number, number, number] = [def.sizes[0], def.sizes[1], def.sizes[2] * big, def.sizes[3] * big];
     const spawnMult = m.spawnMult ?? 1;
     return {
+      place: this.place.id,
       seed: (this.seed + this.night * 7919) >>> 0,
       groups: Math.round(def.groups * (m.groupsMult ?? 1)),
       spawn: [def.spawn[0] * spawnMult, def.spawn[1] * spawnMult],
@@ -221,14 +229,13 @@ export class Run {
     this.results[this.night] = result;
   }
 
-  stacksOf(id: string): number {
+  stacksOf(id: PerkId): number {
     return this.perks.filter((p) => p === id).length;
   }
 
   /** Whether a perk can still be taken, so it can come up in an offer. */
   canTake(id: PerkId): boolean {
-    const perk = UPGRADES.find((u) => u.id === id);
-    return !!perk && this.stacksOf(id) < perk.max;
+    return this.place.perks.includes(id) && this.stacksOf(id) < UPGRADES[id].max;
   }
 
   /**
@@ -236,7 +243,7 @@ export class Run {
    * them, so a full line is never down to luck; the rest are drawn at random.
    */
   offerPerks(count = 3): UpgradeDef[] {
-    const available = UPGRADES.filter((u) => this.canTake(u.id));
+    const available = this.place.perks.filter((id) => this.canTake(id)).map((id) => UPGRADES[id]);
     const table = available.find((u) => u.id === 'table');
     const others = this.rng.shuffle(available.filter((u) => u !== table));
     if (!table) return others.slice(0, count);
@@ -254,7 +261,8 @@ export class Run {
 
   toSave(): RunSave {
     return {
-      v: 3,
+      v: 4,
+      place: this.place.id,
       seed: this.seed,
       rng: this.rng.snapshot,
       mode: this.mode,
@@ -269,19 +277,18 @@ export class Run {
   }
 
   static fromSave(save: RunSave): Run | null {
-    if (!save || (save.v !== 2 && save.v !== 3)) return null;
-    const run = new Run({ seed: save.seed, mode: save.mode, difficulty: save.difficulty });
+    if (!save || ![2, 3, 4].includes(save.v)) return null;
+    const place = save.place ?? 'town';
+    if (!(place in PLACES)) return null;
+    const run = new Run({ place, seed: save.seed, mode: save.mode, difficulty: save.difficulty });
     run.rng.snapshot = save.rng;
     run.night = save.night;
     // A version 2 run keeps the tables its night already had. Perks that now go less high than
     // they used to stop at their new max.
     const perks = save.v === 2 ? [...Array<string>(v2Tables(save.night)).fill('table'), ...save.perks] : save.perks;
-    for (const id of perks) {
-      const perk = UPGRADES.find((u) => u.id === id);
-      if (perk && run.stacksOf(perk.id) < perk.max) run.takePerk(perk);
-    }
+    for (const id of perks as PerkId[]) if (run.canTake(id)) run.takePerk(UPGRADES[id]);
     run.results = save.results ?? [];
-    run.modifier = MODIFIERS.find((m) => m.id === save.modifier) ?? MODIFIERS[0];
+    run.modifier = MODIFIERS[save.modifier as EventId] ?? MODIFIERS.clear;
     run.modifierNight = save.modifierNight;
     run.lastModifier = save.lastModifier;
     return run;

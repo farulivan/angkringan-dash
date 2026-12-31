@@ -11,7 +11,7 @@ import { sfx } from '../audio';
 import { music } from '../music';
 import { saveRun } from '../save';
 import type { Run } from '../../sim/run';
-import { UPGRADES, type UpgradeDef } from '../../sim/content';
+import { UPGRADES, type PerkId, type UpgradeDef } from '../../sim/content';
 import { num, t } from '../i18n';
 
 /**
@@ -50,7 +50,7 @@ export class UpgradeScene extends Phaser.Scene {
     this.cameras.main.fadeIn(350, 18, 10, 30);
     this.input.enabled = true;
     // The run's own stall carries on behind the perk choice, dimmed.
-    new Diorama(this, { build: this.run.stall() });
+    new Diorama(this, { place: this.run.place, build: this.run.stall() });
     music(this)?.setIntensity(0.2);
     this.add.container(0, 0).setDepth(DEPTH.overlay).add(dimmer(this, 0.4));
 
@@ -132,14 +132,13 @@ export class UpgradeScene extends Phaser.Scene {
 
     // The perks already taken, as chips that wrap onto more lines when there are many.
     if (run.perks.length) {
-      const counts = new Map<string, number>();
+      const counts = new Map<PerkId, number>();
       for (const id of run.perks) counts.set(id, (counts.get(id) ?? 0) + 1);
       parts.push(label(this, NIGHT.pad, y, t().upgrade.yourPerks, 22, { color: TXT.soft, align: 'left' }));
       y += 40;
       let x = NIGHT.pad;
       for (const [id, n] of counts) {
-        const u = UPGRADES.find((p) => p.id === id);
-        if (!u) continue;
+        const u = UPGRADES[id];
         const ch = chip(this, 0, y, n > 1 ? `${t().perk[u.id].name} ×${n}` : t().perk[u.id].name, { icon: u.icon, tone: 'well', size: 20 });
         if (x + ch.chipW > W - NIGHT.pad && x > NIGHT.pad) {
           x = NIGHT.pad;

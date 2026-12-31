@@ -3,7 +3,7 @@ import { PAL, TXT, css, label } from './theme';
 import { bake } from './paint';
 import { Bubble, fitImage, iconWell } from './ui';
 import { t } from './i18n';
-import { CLASSIC_NIGHTS, DISHES, TRAITS, nightDef, type Trait } from '../sim/content';
+import { CLASSIC_NIGHTS, DISHES, TRAITS, nightDef, type NightDef, type Trait } from '../sim/content';
 import type { Run } from '../sim/run';
 
 /**
@@ -17,11 +17,11 @@ export interface Unlock {
   text: string;
 }
 
-/** What night `n` adds to the stall, compared with the night before. */
-export function unlocksFor(n: number): Unlock[] {
+/** What night `n` of these `nights` adds to the stall, compared with the night before. */
+function unlocksFor(nights: readonly NightDef[], n: number): Unlock[] {
   if (n <= 1) return [];
-  const cur = nightDef(n);
-  const prev = nightDef(n - 1);
+  const cur = nightDef(nights, n);
+  const prev = nightDef(nights, n - 1);
   const out: Unlock[] = [];
   const dishes = cur.menu.filter((m) => !prev.menu.includes(m));
   for (const d of dishes) out.push({ icon: DISHES[d].icon, text: t().upgrade.newDish([t().dish[d]]) });
@@ -130,7 +130,7 @@ export class NightRoad {
         }
       }
       if (!tags) return;
-      const unlocks = unlocksFor(n);
+      const unlocks = unlocksFor(run.place.nights, n);
       if (!unlocks.length || (endless && n > CLASSIC_NIGHTS)) return;
       const big = opts.focus === n;
       const d = big ? 46 : 36;

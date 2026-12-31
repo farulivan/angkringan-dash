@@ -98,8 +98,9 @@ The owner can still merge a pull request past a failing check, for an emergency 
 src/
   main.ts              Loads the font and starts Phaser.
   sim/                 Pure TypeScript game rules. No Phaser imports.
-    content.ts         Menu, guest traits, nights, perks, events, difficulty, tuning. Balance lives here.
-    layout.ts          Floor plan in centimetres (tables, benches, aisles, the line, the decor), the walkway graph and the routes guests walk.
+    content.ts         Dishes, guest traits, perks, events, difficulty, tuning: what every place shares.
+    places/            Where the stall can stand. town.ts has the nights, menu, perks, decor and guests of Town Park, townLayout.ts its floor plan in centimetres and the routes guests walk.
+    layout.ts          What a floor plan is made of: tables and benches, the line, the walkway graph.
     shift.ts           One night: guests, patience, mood contagion, streak, kitchen, Rabbit's task queue.
     run.ts             Classic/endless runs, perks, events, save/restore. Everything derives from one seed.
     stall.ts           What a run has built: its tables, how far each perk has gone, the decor its stars earned.
@@ -125,12 +126,16 @@ src/
     fatal.ts           The screen for a crash, lost graphics or a browser without WebGL 2.
     scenes/            Boot, Language (first launch), Title, Shift (gameplay), Upgrade (perk pick), RunEnd.
   view3d/              The 3D stall the nights are played in (three.js), drawn under Phaser's canvas.
-    world.ts           Builds the stall the run has built, and the people in it, from the floor plan, and animates them.
+    world.ts           The stall on screen: puts up the place, then animates it, Rabbit and the guests.
+    places/            What each place looks like, built from its floor plan and what the run has built.
+    site.ts            The steps every place shares: the cart, the tables, setting things down on the floor plan.
+    reveal.ts          Pops in tonight's new perk or decor piece by piece.
     plan.ts            The camera, shared heights and the click boxes. No DOM, so tests can load it.
     picking.ts         Turns a click into a target: a ray against boxes, then a careful snap.
     portraits.ts       Guests' 3D heads and the decor rendered to textures, for the tags over waiting plates and the night report.
     actors/, env/      Characters and props built from rounded shapes in code.
-tests/shift.test.ts    Rules tests and the bot balance report.
+tests/shift.test.ts    Rules tests, and what every place has to have.
+tests/balance/         The bot's balance report, a file for each speed so they play side by side.
 tests/iso-ux.test.ts   Layout checks for the diagonal camera: each screen's framing, click sizes, HUD clearance and overlapping marks, from phones to TVs.
 tests/ui-consistency.test.ts  Screens take every colour and font from the UI kit.
 tests/routes.test.ts   Guests walk in, out of line, back from a full line and away from their tables round the furniture, the decor, the perks and each other.
@@ -162,7 +167,7 @@ The music is generated live in `src/view/music.ts`: a lo-fi loop in D major pent
 
 `pnpm balance` plays 30 classic runs from night 1 to the end with three bots: a fast one (0.45 s reaction), a steady one (1 s) and one that plays about as fast as a person does (2 s). Each run goes the way a player's would: tonight's event, the three perks the run offers after each night, and one the bot picks. It builds a table when guests waited long in line or left angry the night before, and otherwise takes the most useful perk on offer, by a fixed ranking. For every night the report prints coin percentiles, win rate, star spread, guests lost, groups that turned back from a full line, how long groups waited in line, how many tables the stall had and how long the night ran. Then it prints the night a run's stars reach each decoration's threshold, and wins by night for a bot that builds every table first and one that never builds any.
 
-The goals are read for the 2 s bot. It clears nights 1 to 5 every time, then a little less often, down to about three runs in four on the last night. It takes three stars on night 1 almost every time and less and less often after it, until only its best runs get them: 4 in 90 over the last three nights. From night 11 the three-star coins are also read for the 1 s bot, which takes three stars on about half of nights 10 to 13 and a third of the last two. The faster bots clear nearly every night, and the fastest still takes three stars on most of them. At 2 s, a stall that never builds a table clears fewer of the nights from night 10 on than one that builds every table first. At the faster speeds both do about as well. Re-run the report after changing anything in `content.ts` or `layout.ts`.
+The goals are read for the 2 s bot. It clears nights 1 to 5 every time, then a little less often, down to about three runs in four on the last night. It takes three stars on night 1 almost every time and less and less often after it, until only its best runs get them: 4 in 90 over the last three nights. From night 11 the three-star coins are also read for the 1 s bot, which takes three stars on about half of nights 10 to 13 and a third of the last two. The faster bots clear nearly every night, and the fastest still takes three stars on most of them. At 2 s, a stall that never builds a table clears fewer of the nights from night 10 on than one that builds every table first. At the faster speeds both do about as well. Re-run the report after changing anything in `content.ts`, `layout.ts` or `places/`.
 
 ## Saved data
 

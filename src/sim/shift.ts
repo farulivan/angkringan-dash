@@ -1,8 +1,6 @@
 import { Rng } from './rng';
 import {
-  CUSTOMER_ANIMALS,
   DISHES,
-  OUTFITS,
   TRAITS,
   TUNING,
   starsFor,
@@ -12,17 +10,8 @@ import {
   type RunStats,
   type Trait,
 } from './content';
-import {
-  HERO_START,
-  KITCHEN_SPOT,
-  TABLE_DEFS,
-  TUB_SPOT,
-  nodeAt,
-  nodePos,
-  route,
-  tableNeighbors,
-  tableSpot,
-} from './layout';
+import { tableSpot, type Layout } from './layout';
+import { PLACES, type Place, type PlaceId } from './places';
 
 /**
  * One night at the stall, as pure data + rules. No Phaser in here.
@@ -174,6 +163,7 @@ export type SimEvent =
   | { type: 'shiftEnd' };
 
 export interface ShiftConfig {
+  place: PlaceId;
   seed: number;
   groups: number;
   spawn: [number, number];
@@ -220,6 +210,7 @@ export function lineBackedUp(r: ShiftResult): boolean {
 
 export class ShiftSim {
   readonly cfg: ShiftConfig;
+  readonly place: Place;
   readonly rng: Rng;
   t = 0;
   coins = 0;
@@ -258,18 +249,20 @@ export class ShiftSim {
 
   constructor(cfg: ShiftConfig) {
     this.cfg = cfg;
+    this.place = PLACES[cfg.place];
     this.rng = new Rng(cfg.seed);
     this.spawnsLeft = cfg.groups;
     this.criticAt = cfg.critic ? Math.floor(cfg.groups / 2) : -1;
     this.celebrityAt = cfg.celebrity ? Math.max(2, Math.floor(cfg.groups * 0.35)) : -1;
-    this.tables = TABLE_DEFS.map((t) => ({
+    this.tables = this.layout.tables.map((t) => ({
       id: t.id,
       open: cfg.tables.includes(t.id),
       groupId: null,
       dirty: false,
     }));
-    const start = nodeAt(HERO_START);
-    const p = nodePos(start);
+    const { walkways, kitchen } = this.layout;
+    const start = walkways.nodeAt(kitchen);
+    const p = walkways.nodePos(start);
     this.hero = {
       x: p.x,
       y: p.y,
@@ -287,6 +280,10 @@ export class ShiftSim {
   // -------------------------------------------------------------------------
   // Queries
   // -------------------------------------------------------------------------
+
+  get layout(): Layout {
+    return this.place.layout;
+  }
 
   get stats(): RunStats {
     return this.cfg.stats;
@@ -341,7 +338,7 @@ export class ShiftSim {
     const g = this.groups.get(groupId);
     const t = this.tables[tableId];
     if (!g || !t || g.state !== 'queue') return false;
-    return t.open && t.groupId === null && !t.dirty && TABLE_DEFS[tableId].seats >= g.size;
+    return t.open && t.groupId === null && !t.dirty && this.layout.tables[tableId].seats >= g.size;
   }
 
   /** Groups whose mood touches this one (line neighbors or adjacent tables). */
@@ -354,14 +351,12 @@ export class ShiftSim {
         .filter(Boolean);
     }
     if (g.tableId === null || !SEATED.has(g.state)) return [];
-    return tableNeighbors(g.tableId)
-      .map((tid) => this.groupAtTable(tid))
-      .filter((n): n is Group => !!n && SEATED.has(n.state));
+    return this.neighborsAtTable(g.tableId);
   }
 
-  /** Seated groups next to a table, for previews. */
+  /** Seated groups next to a table. */
   neighborsAtTable(tableId: number): Group[] {
-    return tableNeighbors(tableId)
+    return this.layout.tables[tableId].near
       .map((tid) => this.groupAtTable(tid))
       .filter((n): n is Group => !!n && SEATED.has(n.state));
   }
@@ -538,16 +533,16 @@ export class ShiftSim {
     else if (spawnIndex === this.celebrityAt && !this.starSpawned) trait = 'star';
     if (trait === 'star') this.starSpawned = true;
 
-    const maxSeats = Math.max(...this.tables.filter((t) => t.open).map((t) => TABLE_DEFS[t.id].seats));
+    const maxSeats = Math.max(...this.tables.filter((t) => t.open).map((t) => this.layout.tables[t.id].seats));
     let size = trait === 'critic' ? 1 : this.rng.weightedIndex(this.cfg.sizes) + 1;
     if (trait === 'star') size = Math.min(size, 2);
     size = Math.min(size, maxSeats);
     let mood: Mood = this.rng.weighted(this.cfg.moods);
     if (trait === 'critic') mood = 'plain';
     if (trait === 'star') mood = 'sunny';
-    const animals = this.rng.shuffle([...CUSTOMER_ANIMALS]).slice(0, size);
+    const animals = this.rng.shuffle([...this.place.guests]).slice(0, size);
     if (trait === 'critic') animals[0] = 'owl';
-    const members = animals.map((animal) => ({ animal, outfit: this.rng.pick(OUTFITS) }));
+    const members = animals.map((animal) => ({ animal, outfit: this.rng.pick(this.place.outfits) }));
     return {
       id: this.nextId++,
       size,
@@ -715,13 +710,14 @@ export class ShiftSim {
   }
 
   private targetNode(target: Target): number {
+    const { walkways, tables, tub, kitchen } = this.layout;
     switch (target.kind) {
       case 'table':
-        return nodeAt(tableSpot(target.tableId));
+        return walkways.nodeAt(tableSpot(tables[target.tableId]));
       case 'tub':
-        return nodeAt(TUB_SPOT);
+        return walkways.nodeAt(tub);
       default:
-        return nodeAt(KITCHEN_SPOT);
+        return walkways.nodeAt(kitchen);
     }
   }
 
@@ -739,13 +735,13 @@ export class ShiftSim {
         return;
       }
       h.task = next;
-      h.path = route(h.node, this.targetNode(next.target));
+      h.path = this.layout.walkways.route(h.node, this.targetNode(next.target));
       this.emit({ type: 'taskStarted', taskId: next.id });
     }
 
     let budget = this.stats.heroSpeed * dt;
     while (budget > 0 && h.path.length) {
-      const p = nodePos(h.path[0]);
+      const p = this.layout.walkways.nodePos(h.path[0]);
       const dx = p.x - h.x;
       const dy = p.y - h.y;
       const d = Math.hypot(dx, dy);
