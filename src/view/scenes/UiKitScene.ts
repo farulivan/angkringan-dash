@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { DEPTH, PAL, TXT, TYPE, W, label, title } from '../theme';
-import { Bubble, Meter, badge, button, card, chip, choice, dimmer, divider, frame, iconButton, iconWell, pager, row, sectionHead, slider, tabs, tag, tipCard, toggle } from '../ui';
+import { Bubble, Gauge, Meter, badge, button, card, chip, choice, dimmer, divider, frame, iconButton, iconWell, pager, row, sectionHead, slider, tabs, tag, tipCard, toggle } from '../ui';
 import { fitScene } from '../screen';
 import { ribbon } from '../deco';
 import { Diorama } from '../diorama';
@@ -55,9 +55,14 @@ export class UiKitScene extends Phaser.Scene {
     root.add(slider(this, L + 900, y, 260, 0.6, () => undefined));
     root.add(toggle(this, L + 1120, y, true, () => undefined));
     root.add(toggle(this, L + 1220, y, false, () => undefined));
-    const m = new Meter(this, L + 1450, y, 240, 20);
+    const m = new Meter(this, L + 1410, y, 220, 20);
     m.set(0.62, false);
     root.add(m.container);
+    [0.8, 0.25, 0].forEach((left, i) => {
+      const g = new Gauge(this, L + 1580 + i * 66, y, 'campfire');
+      g.set(left, left < 0.3);
+      root.add(g.container);
+    });
     y += 86;
 
     // Tags and marks.
