@@ -227,8 +227,8 @@ export function tableExit(s: Seat): Vec[] {
     case 2:
       return [back, { x: LANE_X, y: back.y }, ...OUT];
     case 1:
-      // Behind the bench at the back, round its end first.
-      return [back, ...(rear ? [{ x: -112, y: -333 }] : []), { x: -118, y: -170 }, ...FROM_BACK];
+      // Behind the bench at the back, round the far end: the cart's post and its trays are at the near one.
+      return rear ? [back, { x: 78, y: back.y }, ...FROM_RIGHT] : [back, { x: -118, y: -170 }, ...FROM_BACK];
     case 3:
       return rear ? [back, ...FROM_LEFT] : [back, { x: PATHS.gap.x, y: back.y }, ...THROUGH_GAP];
     case 4:

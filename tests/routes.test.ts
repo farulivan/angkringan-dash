@@ -126,8 +126,11 @@ const STANDING: Record<PlaceId, Shape[]> = {
   ],
 };
 
-/** Town Park's rope along the line, met at head height. */
-const ROPE = box('the rope', { x: (QUEUE_ROPE.posts[0] + QUEUE_ROPE.posts[3]) / 2, y: QUEUE_ROPE.y }, (QUEUE_ROPE.posts[3] - QUEUE_ROPE.posts[0]) / 2, 2);
+/** What hangs at head height: Town Park's rope along the line, and the trays on the cart's front post in the forest (`hangTrays`). */
+const HANGING: Record<PlaceId, Shape> = {
+  town: box('the rope', { x: (QUEUE_ROPE.posts[0] + QUEUE_ROPE.posts[3]) / 2, y: QUEUE_ROPE.y }, (QUEUE_ROPE.posts[3] - QUEUE_ROPE.posts[0]) / 2, 2),
+  forest: box('the trays', { x: forest.layout.onCart(91, 202).x + 5, y: forest.layout.onCart(91, 202).y + 5 }, 20, 2, -Math.PI / 4),
+};
 
 /** Points every 2 cm along a route. */
 function* along(path: Vec[]): Generator<Vec> {
@@ -148,7 +151,7 @@ function bumpsIn(id: PlaceId): Bumps {
     const hit = new Set<string>();
     for (const p of along(path)) {
       for (const s of solid) if (!skip(s) && s.edge(p) < BODY) hit.add(s.name);
-      if (id === 'town' && ROPE.edge(p) < HEAD) hit.add(ROPE.name);
+      if (HANGING[id].edge(p) < HEAD) hit.add(HANGING[id].name);
       for (const g of guests) if (Math.hypot(p.x - g.x, p.y - g.y) < 2 * BODY) hit.add(`a guest at (${Math.round(g.x)}, ${Math.round(g.y)})`);
     }
     return [...hit];
