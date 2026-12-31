@@ -242,6 +242,9 @@ function hintIcon(id: string): string {
     streak: 'flame',
     chain: 'ui_check',
     walkedBy: 'ui_table',
+    warm: 'campfire',
+    fireLow: 'campfire',
+    fireOut: 'campfire',
   };
   return icons[id] ?? 'arrow';
 }
@@ -249,6 +252,8 @@ function hintIcon(id: string): string {
 /** Coaching tips: a tip card out of the way of the line of guests. */
 export class HintBanner {
   private card?: TipCard;
+  /** Which tip the card shows. */
+  private id = '';
   private hideTimer?: Phaser.Time.TimerEvent;
   private seen = shownHints;
 
@@ -258,11 +263,12 @@ export class HintBanner {
     private beside?: () => number,
   ) {}
 
-  /** Show a message once per id (unless `force`). */
-  show(id: string, message: Text, ms = 7000, force = false) {
-    if (!settings().hints && !force) return;
-    if (this.seen.has(id) && !force) return;
+  /** Show a message once per id (unless `force`). False when it was shown before, or tips are off. */
+  show(id: string, message: Text, ms = 7000, force = false): boolean {
+    if (!settings().hints && !force) return false;
+    if (this.seen.has(id) && !force) return false;
     this.seen.add(id);
+    this.id = id;
     this.card?.destroy();
     // As wide as the text needs on one line, up to a limit; longer tips wrap.
     const probe = label(this.scene, 0, 0, resolve(message), 24, { weight: '500' });
@@ -285,6 +291,12 @@ export class HintBanner {
     this.card = c;
     this.hideTimer?.remove();
     this.hideTimer = this.scene.time.delayedCall(ms, () => this.hide());
+    return true;
+  }
+
+  /** Hide these tips early, once what they say is no longer so. */
+  settle(...ids: string[]) {
+    if (ids.includes(this.id)) this.hide();
   }
 
   hide() {

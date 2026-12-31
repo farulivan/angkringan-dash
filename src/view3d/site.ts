@@ -5,6 +5,7 @@ import type { Place } from '../sim/places';
 import type { StallBuild } from '../sim/stall';
 import { Character, OUTFITS, seatOffset } from './actors/character';
 import { M } from './camera';
+import type { CampfireModel } from './env/campfire';
 import { STREET_Y, lightPool } from './env/ground';
 import { MAT_TOP, buildBench, buildTable } from './env/props';
 import { STALL, bambooFan, buildStall } from './env/stall';
@@ -155,6 +156,8 @@ export interface Things {
   cat?: StallCat;
   /** The service bell on the cart, and where its dome is in the world. */
   bell?: { ring(): void; at: THREE.Vector3 };
+  /** The campfire Rabbit feeds, in a place that has one. */
+  fire?: CampfireModel;
 }
 
 // ---------------------------------------------------------------------------

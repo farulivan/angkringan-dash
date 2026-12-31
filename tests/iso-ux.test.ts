@@ -3,6 +3,7 @@ import { IsoCamera } from '../src/view3d/camera';
 import { rayPick, screenRect, snapPick, type Rect } from '../src/view3d/picking';
 import {
   GROUP_UI,
+  MARK,
   MARK_MAX,
   PLAN_H,
   SEATED_Z,
@@ -322,7 +323,7 @@ for (const place of Object.values(PLACES)) {
       }
     });
 
-    it("never lets one group's hearts and bubble cover another's", () => {
+    it("never lets one group's hearts and bubble cover another's, or the campfire's gauge", () => {
       for (const [name, s] of Object.entries(SCREENS)) {
         on(s, () => {
           const cam = gameCamera();
@@ -335,6 +336,11 @@ for (const place of Object.values(PLACES)) {
             const a = cam.project(q.x, q.y, layout.ground(q.x, q.y) + GROUP_UI.queue);
             groups.push(groupUiParts(a.x, a.y, false, k));
           }
+          if (layout.fire) {
+            const a = cam.project(layout.fire.x, layout.fire.y, MARK.fire.h);
+            const { box } = MARK.fire;
+            groups.push([{ x0: a.x + box.x0 * k, y0: a.y + box.y0 * k, x1: a.x + box.x1 * k, y1: a.y + box.y1 * k }]);
+          }
           groups.forEach((g, i) =>
             groups.forEach((o, j) => {
               if (j > i) for (const a of g) for (const b of o) expect(overlaps(a, b), `group UI ${i} and ${j} on ${name}`).toBe(false);
@@ -346,7 +352,7 @@ for (const place of Object.values(PLACES)) {
 
     it('picks the thing under the pointer at the middle of each target', () => {
       const state = fullHouse();
-      const { wash } = layout;
+      const { wash, fire } = layout;
       const counter = layout.onCart(40, 90);
       for (const name of ['laptop', 'phone169', 'notchedPhone', 'ipadMini']) {
         on(SCREENS[name], () => {
@@ -368,12 +374,16 @@ for (const place of Object.values(PLACES)) {
             }
             wants({ kind: 'kitchen' }, counter.x, counter.y, 60);
             wants({ kind: 'tub' }, wash.x, wash.y, 60);
+            if (fire) {
+              wants({ kind: 'fire' }, fire.x, fire.y, 25);
+              wants({ kind: 'fire' }, fire.wood.x, fire.wood.y, 20, 'the woodpile');
+            }
           }
         });
       }
     });
 
-    it('gives every table, group, the cart and the sink a click area of at least a 44 px square on a phone', () => {
+    it('gives every table, group, the cart, the sink and the campfire a click area of at least a 44 px square on a phone', () => {
       const state = fullHouse();
       const step = 8;
       for (const name of ['phone169', 'notchedPhone']) {
@@ -389,7 +399,7 @@ for (const place of Object.values(PLACES)) {
             }
           }
           const min = 44 / s.css;
-          const keys = [...tables.map((d) => `t${d.id}`), ...state.queue.map((g) => `q${g.groupId}`), 'kitchen', 'tub'];
+          const keys = [...tables.map((d) => `t${d.id}`), ...state.queue.map((g) => `q${g.groupId}`), 'kitchen', 'tub', ...(layout.fire ? ['fire'] : [])];
           for (const k of keys) expect(area.get(k) ?? 0, `${k} on ${name}`).toBeGreaterThanOrEqual(min * min);
         });
       }

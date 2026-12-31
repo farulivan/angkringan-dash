@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import type { Block, Vec } from '../../sim/layout';
-import { PERK_ROOM, RAILING, SPRING_AT, onScreen } from '../../sim/places/forestLayout';
+import { FIRE, PERK_ROOM, RAILING, SPRING_AT, onScreen } from '../../sim/places/forestLayout';
 import { radial, seeded } from '../../view/art';
 import { M } from '../camera';
+import { buildCampfire, buildWoodpile } from '../env/campfire';
 import { lightPool } from '../env/ground';
 import { buildWashStation } from '../env/props';
 import { petromax } from '../env/stall';
@@ -38,8 +39,8 @@ const RIDGE: Vec[] = [
 ];
 
 /**
- * The Pine Forest: a clearing on a ridge, the cart at its back edge and the town's lights in the
- * valley below. The trees, the trail and the railing are stand-ins
+ * The Pine Forest: a clearing on a ridge, the cart at its back edge, the campfire in the middle
+ * and the town's lights in the valley below. The trees, the trail and the railing are stand-ins
  * that mark where each thing goes.
  */
 export function buildForest(site: Site): Things {
@@ -51,6 +52,7 @@ export function buildForest(site: Site): Things {
   const wash = buildSpring(site);
   const things: Things = { cart, wash, tables: [], teaSteam: [], shells: new Map(), radioNotes: [] };
   things.tables = buildTables(site, () => {}, () => {});
+  buildFire(site, things);
   buildTrail(site);
   if (site.opts.build.perks.burner > 1) {
     const [helper, stove] = [middle(PERK_ROOM.helper), middle(PERK_ROOM.stove)];
@@ -62,7 +64,7 @@ export function buildForest(site: Site): Things {
 
 const middle = (b: Block): Vec => ({ x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 });
 
-/** A cool, clear night up on the ridge; the cart's lamp brings the warmth. */
+/** A cool, clear night up on the ridge; the fire and the cart's lamp bring the warmth. */
 function lightTheNight({ scene, stage, opts }: Site) {
   const { hemi, moon } = nightRig(scene, stage.renderer, CENTER, stage.quality);
   hemi.color.set('#bcc0f0');
@@ -243,6 +245,18 @@ function buildSpring({ scene }: Site): THREE.Object3D {
   wash.scale.z = -1;
   scene.add(wash);
   return wash;
+}
+
+/** The campfire in the middle of the tables, and the woodpile Rabbit takes logs from. */
+function buildFire({ scene, ticks }: Site, things: Things) {
+  const fire = buildCampfire(FIRE.r * M);
+  scene.add(put(fire.object, FIRE.x, FIRE.y));
+  fire.object.updateMatrixWorld(true);
+  ticks.push((dt, now) => fire.update(dt, now));
+  things.fire = fire;
+  const pile = put(buildWoodpile(), FIRE.wood.x, FIRE.wood.y);
+  pile.rotation.y = FIRE.wood.face;
+  scene.add(pile);
 }
 
 /** Where the trail runs, in `onScreen` terms, and how wide it is trodden. */

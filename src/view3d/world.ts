@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { IsoCamera, M, type ScreenPoint } from './camera';
 import { frameFor, gameView, passPoint, plan, setPlace } from './plan';
 import { Stage } from './stage';
+import { buildLog, type CampfireModel } from './env/campfire';
 import { buildDish, type Food } from './env/props';
 import { SHELLS, buildWovenTray } from './env/upgrades';
 import { Character, OUTFITS, SPECIES, type OutfitSpec } from './actors/character';
@@ -252,6 +253,9 @@ export class Actor {
 /** What puts up each place's scenery, its cart and its tables. */
 const BUILDERS: Record<PlaceId, (site: Site) => Things> = { town: buildTown, forest: buildForest };
 
+/** What has a ring on the floor round it that lights up under the pointer. */
+type Spot = 'kitchen' | 'tub' | 'fire';
+
 /**
  * The 3D stall the game is played in: the place it stands in, and the people. The shift scene
  * drives it from the sim; this only builds things and animates them.
@@ -276,9 +280,9 @@ export class World3D {
   private readonly baseTarget: { x: number; y: number };
   private shakeLeft = 0;
   private shakeAmp = 0;
-  /** Honey rings on the floor round the cart and the wash station, lit while one is hovered. */
-  private readonly spots: Record<'kitchen' | 'tub', THREE.Mesh>;
-  private lit: 'kitchen' | 'tub' | null = null;
+  /** Honey rings on the floor round the cart, the wash station and the campfire, lit while one is hovered. */
+  private readonly spots: Partial<Record<Spot, THREE.Mesh>>;
+  private lit: Spot | null = null;
 
   constructor(game: Phaser.Game, opts: WorldOptions) {
     // Everything below asks the plan for its points, so it has to know the place first.
@@ -293,10 +297,12 @@ export class World3D {
     this.things = BUILDERS[opts.place.id]({ scene, stage: this.stage, opts, statics, reveals: this.reveals, ticks: this.ticks });
 
     // The cart's footprint is too big to outline cleanly, so hovering it lights a ring on the
-    // floor instead; the wash station gets one too, to match.
-    const { onCart, wash } = plan();
+    // floor instead; the wash station gets one too, to match, and so does the campfire, whose
+    // flames have no outline to draw.
+    const { onCart, wash, fire } = plan();
     const cart = onCart(30, 10);
     this.spots = { kitchen: put(floorDecal(3.4, ringTexture()), cart.x, cart.y, 0.7), tub: put(floorDecal(2.6, ringTexture()), wash.x + 25, wash.y, 0.7) };
+    if (fire) this.spots.fire = put(floorDecal(1.75, ringTexture()), fire.x, fire.y, 1.4);
     for (const m of Object.values(this.spots)) {
       (m.material as THREE.MeshBasicMaterial).color.set('#ffd27a');
       m.visible = false;
@@ -407,6 +413,11 @@ export class World3D {
     this.things.tipBox?.fill(full);
   }
 
+  /** The campfire, in a place that has one. */
+  get fire(): CampfireModel | null {
+    return this.things.fire ?? null;
+  }
+
   /** Where the service bell's dome is in the world, if the stall has one. */
   get bellAt(): THREE.Vector3 | null {
     return this.things.bell?.at ?? null;
@@ -452,6 +463,13 @@ export class World3D {
     return g;
   }
 
+  /** A log off the woodpile, added to the scene at the origin. */
+  log(): THREE.Group {
+    const g = buildLog();
+    this.scene.add(g);
+    return g;
+  }
+
   /** A guest at this table eats a peanut: one more shell on its pile. */
   nibble(tableId: number) {
     const pile = this.things.shells.get(tableId);
@@ -478,8 +496,8 @@ export class World3D {
     fx.outline.selection.set(meshes);
   }
 
-  /** Light the floor ring round the cart or the wash station; null puts both out. */
-  highlight(which: 'kitchen' | 'tub' | null) {
+  /** Light the floor ring round the cart, the wash station or the campfire; null puts them all out. */
+  highlight(which: Spot | null) {
     this.lit = which;
   }
 

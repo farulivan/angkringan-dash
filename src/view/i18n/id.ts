@@ -217,6 +217,9 @@ export const id: Strings = {
     streak: 'Layanan yang cepat membangun streak tip. Layani tamu selagi lingkaran gelembungnya masih emas!',
     chain: 'Tips: klik beberapa hal berturut-turut, nanti Kelinci mengerjakannya sesuai urutan. Klik nomornya untuk membatalkan.',
     walkedBy: 'Antreannya penuh, jadi rombongan itu akan mampir lagi kalau sudah ada tempat, tapi sedikit kurang sabar. Dudukkan tamu lebih cepat, atau pilih Meja Baru sebelum malam berikutnya.',
+    warm: 'Meja di dekat api unggun lebih hangat, jadi tamunya lebih sabar menunggu.',
+    fireLow: 'Apinya mulai mengecil. Klik api unggunnya, nanti Kelinci menambah kayu asalkan satu tangannya kosong.',
+    fireOut: 'Apinya padam, jadi semua tamu kedinginan dan kesabarannya lebih cepat habis. Klik api unggun untuk menyalakannya lagi.',
   },
 
   float: {
@@ -234,6 +237,7 @@ export const id: Strings = {
     tableBusy: 'Mejanya sedang dipakai',
     clearFirst: 'Bereskan mejanya dulu',
     needsSeats: (n) => `Butuh ${n} kursi`,
+    fireOut: 'Apinya padam!',
   },
 
   preview: {
@@ -247,6 +251,7 @@ export const id: Strings = {
     goodSpot: (solo) => `Pas: ${solo ? 'ia' : 'mereka'} akan menenangkan meja yang cemberut`,
     grumpyNear: 'Ada meja yang cemberut di dekat sini',
     sunnyNear: 'Bagus, meja sebelahnya ceria',
+    warm: 'hangat di dekat api',
   },
 
   verb: {
@@ -260,6 +265,8 @@ export const id: Strings = {
     pickUpDish: (dish) => `Ambil ${dish}`,
     waitingFor: (dish) => `Menunggu ${dish}`,
     drag: 'Seret ke meja',
+    feedFire: 'Tambah kayu bakar',
+    lightFire: 'Nyalakan lagi api unggunnya',
   },
 
   coach: {

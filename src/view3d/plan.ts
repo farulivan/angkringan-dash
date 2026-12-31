@@ -116,6 +116,8 @@ export const MARK = {
   badge: { h: 165, x: 50, box: { x0: -36, y0: -22, x1: 36, y1: 22 } },
   /** A request bubble takes presses this far round its middle. */
   bubbleHit: 48,
+  /** The gauge over the campfire: how high it floats (cm), its radius, press radius. */
+  fire: { h: 118, r: 26, hit: 30, hitTouch: 40, box: { x0: -29, y0: -29, x1: 29, y1: 31 } },
 };
 
 // ---------------------------------------------------------------------------
@@ -128,10 +130,11 @@ export type HitTarget =
   | { kind: 'dish'; dishId: number }
   | { kind: 'marker'; taskId: number }
   | { kind: 'kitchen' }
-  | { kind: 'tub' };
+  | { kind: 'tub' }
+  | { kind: 'fire' };
 
-/** Ties between boxes met at the same depth go to the lower rank: markers, then groups, plates, tables, the cart, the sink. */
-export const RANK: Record<HitTarget['kind'], number> = { marker: 0, queueGroup: 1, dish: 2, table: 3, kitchen: 4, tub: 5 };
+/** Ties between boxes met at the same depth go to the lower rank: markers, then groups, plates, tables, the cart, the sink, the campfire. */
+export const RANK: Record<HitTarget['kind'], number> = { marker: 0, queueGroup: 1, dish: 2, table: 3, kitchen: 4, tub: 5, fire: 6 };
 
 export function hitKey(h: HitTarget): string {
   switch (h.kind) {
@@ -213,7 +216,7 @@ export function inHud(x: number, y: number, layout: HudLayout = hudLayout()): bo
 export function colliders(s: PickState, opts: { tablesOnly?: boolean } = {}): { parts: Part<HitTarget>[]; anchors: Anchor<HitTarget>[] } {
   const parts: Part<HitTarget>[] = [];
   const anchors: Anchor<HitTarget>[] = [];
-  const { tables, onCart, kitchen: pass, wash } = plan();
+  const { tables, onCart, kitchen: pass, wash, fire } = plan();
   for (const id of s.open) {
     const d = tables[id];
     const target: HitTarget = { kind: 'table', tableId: id };
@@ -253,6 +256,12 @@ export function colliders(s: PickState, opts: { tablesOnly?: boolean } = {}): { 
   const tub: HitTarget = { kind: 'tub' };
   parts.push({ target: tub, x0: wash.x - 32, x1: wash.x + 34, y0: wash.y - 95, y1: wash.y + 95, h0: 0, h1: 92 });
   anchors.push({ target: tub, x: wash.x, y: wash.y, h: 60 });
+  if (fire) {
+    // Flames and stones, and the pile the logs come from.
+    const target: HitTarget = { kind: 'fire' };
+    parts.push(boxAt(target, fire.x, fire.y, fire.r * 2, 0, 62), boxAt(target, fire.wood.x, fire.wood.y, 60, 0, 40));
+    anchors.push({ target, x: fire.x, y: fire.y, h: 30 });
+  }
   return { parts, anchors };
 }
 
@@ -297,7 +306,7 @@ interface MarkBox {
  * round their points.
  */
 function stallParts(): { world: Rect[]; marks: MarkBox[]; crowd: number; focus: number } {
-  const { tables, line, ground, walkways, kitchen, tub, slips, keep } = plan();
+  const { tables, line, ground, walkways, kitchen, tub, slips, fire, keep } = plan();
   const cam = new IsoCamera(gameView());
   const at = (x: number, y: number, h: number) => ({ ...cam.project(x, y, h) });
   const clickable = colliders(fullHouse()).parts;
@@ -320,6 +329,8 @@ function stallParts(): { world: Rect[]; marks: MarkBox[]; crowd: number; focus: 
       const p = at(s.x, s.y, ground(s.x, s.y) + GROUP_UI.queue);
       return groupUiParts(0, 0, false).map((box) => ({ ...p, box }));
     }),
+    // The gauge keeps clear of the groups' marks the way they keep clear of each other.
+    ...(fire ? [[{ ...at(fire.x, fire.y, MARK.fire.h), box: MARK.fire.box }]] : []),
   ];
   for (const g of groups) marks.push(...g);
   const plates = PASS_SLOTS.map((_, i) => {
@@ -330,7 +341,7 @@ function stallParts(): { world: Rect[]; marks: MarkBox[]; crowd: number; focus: 
   plates.forEach((_, i) => marks.push({ ...row, box: shifted(MARK.tag.box, (i - (plates.length - 1) / 2) * MARK.tag.gapTouch, -MARK.tag.lift) }));
   const slip = at(slips.x, slips.y, MARK.slip.h);
   for (let i = 0; i < MOST.slips; i++) marks.push({ ...slip, box: shifted(MARK.slip.box, i * MARK.slip.step.x, i * MARK.slip.step.y) });
-  for (const s of [...tables.map(tableSpot), kitchen, tub]) {
+  for (const s of [...tables.map(tableSpot), kitchen, tub, ...(fire ? [fire.spot] : [])]) {
     const p = at(s.x, s.y, 0);
     for (let n = 0; n < MOST.markers; n++) marks.push({ ...p, box: shifted(MARK.marker.box, n * MARK.marker.step, 6) });
   }

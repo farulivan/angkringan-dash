@@ -19,6 +19,7 @@ import { music } from '../music';
 import { Hud, HintBanner } from '../hud';
 import { newNightLog, showReport, type NightLog, type ReportAction, type ReportOpts } from '../report';
 import { Fx } from '../fx';
+import { FireView } from '../campfire';
 import { fitPanel, fitScene, onResize } from '../screen';
 import { safe, screen, visible } from '../size';
 import { Reviews } from '../review';
@@ -69,7 +70,8 @@ interface TableView {
   mealFor: number | null;
   /** Leftovers, from the moment the guests finish until the table is cleared. */
   mess: THREE.Object3D | null;
-  check: Phaser.GameObjects.Image;
+  /** Over a table the group being placed can take: a tick, and the campfire beside it where it's warm. */
+  check: Phaser.GameObjects.Container;
 }
 
 interface PassPlate {
@@ -156,6 +158,8 @@ export class ShiftScene extends Phaser.Scene {
   /** The side of the screen the guests line up on. */
   private lineSide: 'left' | 'right' = 'left';
   private fx!: Fx;
+  /** The campfire, in a place that has one. */
+  private fire?: FireView;
   private reviews!: Reviews;
   private washBubbles!: Phaser.GameObjects.Particles.ParticleEmitter;
   /** Dust kicked up by Rabbit's sandals, once the stall has bought them. */
@@ -204,6 +208,7 @@ export class ShiftScene extends Phaser.Scene {
     this.held = new Map();
     this.tray = null;
     this.flights = [];
+    this.fire = undefined;
     this.ticketViews = [];
     this.markers = new Map();
     this.pinned = [];
@@ -270,6 +275,7 @@ export class ShiftScene extends Phaser.Scene {
     if (mod.fireworks) addFireworks(this);
 
     this.fx = new Fx(this, () => markScale());
+    if (this.world.fire) this.fire = new FireView(this, this.sim, this.world, this.fx, (...flight) => this.fly(...flight));
     this.reviews = new Reviews(this);
     this.hud = new Hud(this, this.run, this.sim, () => this.togglePause());
     const front = this.plan.line.spots[0];
@@ -360,9 +366,9 @@ export class ShiftScene extends Phaser.Scene {
     for (const def of this.plan.tables) {
       const handle = this.world.tables[def.id];
       const open = handle.open;
-      const check = this.add.image(0, 0, 'ui_check').setDepth(DEPTH.groupUi - 5).setVisible(false).setTint(PAL.mintDeep);
-      fitImage(check, 46);
-      check.setData('base', check.scale);
+      const tick = fitImage(this.add.image(0, 0, 'ui_check').setTint(PAL.mintDeep), 46);
+      const warm = fitImage(this.add.image(24, 0, 'campfire'), 42);
+      const check = this.add.container(0, 0, [tick, warm]).setDepth(DEPTH.groupUi - 5).setVisible(false);
       this.pin(check, () => this.sp(def.x - 10, def.y - 10, 120));
       this.tableViews.push({ id: def.id, open, handle, meal: null, mealFor: null, mess: null, check });
     }
@@ -370,8 +376,8 @@ export class ShiftScene extends Phaser.Scene {
 
   private buildHero() {
     const h = this.sim.hero;
-    const { kitchen, tub, tables } = this.plan;
-    this.stands = [kitchen, tub, ...tables.map(tableSpot)];
+    const { kitchen, tub, tables, fire } = this.plan;
+    this.stands = [kitchen, tub, ...tables.map(tableSpot), ...(fire ? [fire.spot] : [])];
     this.heroRest = kitchen.face;
     this.world.hero.place(h.x, h.y);
     this.heroWas.x = this.heroDrawn.x = h.x;
@@ -662,6 +668,7 @@ export class ShiftScene extends Phaser.Scene {
       this.overlay = undefined;
       this.started = true;
       this.hud.show();
+      this.fire?.show();
       music(this)?.setIntensity(0.3);
       if (this.coaching) this.hints.show('welcome', () => t().hints.welcome, 6000, true);
       this.time.delayedCall(320, () => this.showReveal());
@@ -778,6 +785,7 @@ export class ShiftScene extends Phaser.Scene {
     }
     this.hints.hide();
     this.hud.hide();
+    this.fire?.hide();
     this.arrow.setVisible(false);
     this.preview.container.setVisible(false);
     this.world.outline([]);
@@ -862,6 +870,7 @@ export class ShiftScene extends Phaser.Scene {
     this.syncHero();
     this.syncMarkers();
     this.syncHover();
+    this.fire?.update(dt);
     this.hud.update(this.sim, dt);
     if (live) {
       this.updateCoach(dt);
@@ -896,6 +905,8 @@ export class ShiftScene extends Phaser.Scene {
         const g = this.sim.groups.get(e.groupId);
         if (!g) break;
         if (this.run.night === 0) this.hints.show('arrive', () => t().hints.arrive(g.size === 1));
+        // Where to seat them is the first thing to know by a campfire. The rest can wait a group.
+        if (this.fire && this.hints.show('warm', () => t().hints.warm, 9000)) break;
         if (g.mood === 'grumpy') this.hints.show('grumpy', () => t().hints.grumpy, 9000);
         else if (g.mood === 'sunny' && g.trait === 'none') this.hints.show('sunny', () => t().hints.sunny, 8000);
         if (g.trait !== 'none' && !this.seenTraits.has(g.trait)) {
@@ -1055,6 +1066,18 @@ export class ShiftScene extends Phaser.Scene {
           sfx(this, 'error', { volume: 0.4, rate: 0.8 });
           this.fx.floatText(1600, 160, t().float.streakLost(e.streak), FLOAT.coral, 26, 0, 30);
         }
+        break;
+      case 'fireLow':
+        this.fire?.low();
+        this.hints.show('fireLow', () => t().hints.fireLow, 9000);
+        break;
+      case 'fireOut':
+        this.fire?.out();
+        this.hints.show('fireOut', () => t().hints.fireOut, 9000);
+        break;
+      case 'fireFed':
+        this.fire?.fed(e.relit);
+        this.hints.settle('fireLow', 'fireOut');
         break;
       case 'taskDone':
       case 'taskCancelled':
@@ -1820,7 +1843,12 @@ export class ShiftScene extends Phaser.Scene {
       ring.opacity += (ringAlpha - ring.opacity) * Math.min(1, dt * 14);
       handle.ring.visible = ring.opacity > 0.01;
       tv.check.setVisible(ok);
-      if (ok) tv.check.setScale((tv.check.getData('base') as number) * markScale() * (1 + Math.sin(now / 180) * 0.06));
+      if (ok) {
+        const [tick, warm] = tv.check.list as Phaser.GameObjects.Image[];
+        warm.setVisible(this.sim.isWarm(tv.id));
+        tick.setX(warm.visible ? -24 : 0);
+        tv.check.setScale(markScale() * (1 + Math.sin(now / 180) * 0.06));
+      }
     }
   }
 
@@ -1957,11 +1985,11 @@ export class ShiftScene extends Phaser.Scene {
       this.dust.emitting = h.moving && this.started && !this.paused;
     }
     hero.char.cadence = THREE.MathUtils.clamp(this.sim.stats.heroSpeed / 150, 1, 3.4);
-    // Turn to face what's being done: the cart, the sink or a table.
+    // Turn to face what's being done: the cart, the sink, a table, the fire or its woodpile.
     if (!h.moving) {
       const stand = this.stands.find((s) => Math.hypot(s.x - h.x, s.y - h.y) < 4);
       if (stand) this.heroRest = stand.face;
-      hero.rest = this.heroRest;
+      hero.rest = this.fire?.turned ?? this.heroRest;
     }
     this.syncHands();
 
@@ -2115,12 +2143,14 @@ export class ShiftScene extends Phaser.Scene {
   // ---------------------------------------------------------------------------
 
   private markerSpot(target: Target): Vec {
-    const { tables, tub, kitchen } = this.plan;
+    const { tables, tub, kitchen, fire } = this.plan;
     switch (target.kind) {
       case 'table':
         return tableSpot(tables[target.tableId]);
       case 'tub':
         return tub;
+      case 'fire':
+        return fire!.spot;
       default:
         return kitchen;
     }
@@ -2190,7 +2220,7 @@ export class ShiftScene extends Phaser.Scene {
     };
   }
 
-  /** Phaser's own layer first: task markers, the order bubbles, the tags over ready plates. */
+  /** Phaser's own layer first: task markers, the tags over ready plates, the order bubbles, the campfire's gauge. */
   private uiPick(x: number, y: number): HitTarget | null {
     const w = markScale();
     const r = (coarse ? MARK.marker.hitTouch : MARK.marker.hit) * w;
@@ -2207,6 +2237,7 @@ export class ShiftScene extends Phaser.Scene {
       const by = v.ui.y + (v.bubble.y - 4) * v.ui.scaleY;
       if (Math.hypot(x - bx, y - by) < MARK.bubbleHit * v.ui.scaleX) return { kind: 'table', tableId: v.tableId };
     }
+    if (this.fire?.pressed(x, y, coarse ? MARK.fire.hitTouch : MARK.fire.hit)) return { kind: 'fire' };
     return null;
   }
 
@@ -2399,6 +2430,7 @@ export class ShiftScene extends Phaser.Scene {
     else if (hit.kind === 'dish') target = { kind: 'dish', dishId: hit.dishId };
     else if (hit.kind === 'tub') target = { kind: 'tub' };
     else if (hit.kind === 'kitchen') target = { kind: 'kitchen' };
+    else if (hit.kind === 'fire') target = { kind: 'fire' };
     else return;
     const id = this.sim.enqueue(target);
     if (id === null) {
@@ -2468,7 +2500,8 @@ export class ShiftScene extends Phaser.Scene {
       }
       const mood = this.moodPreview(g, h.tableId);
       const seatsText = t().world.seatHere(def.seats);
-      return mood ? { text: `${seatsText} · ${mood.text}`, tone: mood.good ? 'good' : 'bad' } : { text: seatsText, tone: 'good' };
+      if (mood) return { text: `${seatsText} · ${mood.text}`, tone: mood.good ? 'good' : 'bad' };
+      return { text: sim.isWarm(h.tableId) ? `${seatsText} · ${t().preview.warm}` : seatsText, tone: 'good' };
     }
     switch (h.kind) {
       case 'table': {
@@ -2503,6 +2536,8 @@ export class ShiftScene extends Phaser.Scene {
       }
       case 'tub':
         return sim.hero.hands.some((it) => it.kind === 'dirty') ? { text: v.wash, tone: 'plain' } : null;
+      case 'fire':
+        return { text: sim.fuel > 0 ? v.feedFire : v.lightFire, tone: 'plain' };
       default:
         return null;
     }
@@ -2530,6 +2565,11 @@ export class ShiftScene extends Phaser.Scene {
       case 'tub': {
         const { wash } = this.plan;
         return this.sp(wash.x + 20, wash.y + 20, 150);
+      }
+      case 'fire': {
+        const fire = this.plan.fire!;
+        const p = this.sp(fire.x, fire.y, MARK.fire.h);
+        return { x: p.x, y: p.y - 72 * markScale() };
       }
       default:
         return { x: W / 2, y: H / 2 };
@@ -2560,7 +2600,7 @@ export class ShiftScene extends Phaser.Scene {
       objs.push(this.world.wash);
     }
     this.world.outline(objs);
-    this.world.highlight(h?.kind === 'kitchen' ? 'kitchen' : h?.kind === 'tub' ? 'tub' : null);
+    this.world.highlight(h?.kind === 'kitchen' || h?.kind === 'tub' || h?.kind === 'fire' ? h.kind : null);
   }
 
   private setCursor(c: string) {
