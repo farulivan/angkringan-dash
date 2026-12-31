@@ -87,6 +87,17 @@ export const DECOR_ROOM = {
 /** The railing along the edge of the ridge, from behind the photo spot down to the way out. */
 export const RAILING = { x: -400, y0: 120, y1: 330 };
 
+/** Scenery that stands where guests come past it, or in sight of the line. */
+export const SCENERY = {
+  /** The pine at the head of the trail, with the trail's lamp hung on it. `r` is its trunk's radius. */
+  pine: { ...onScreen(716, -250), r: 21 },
+  /** Hikers' tents, and which way their doors face. */
+  tents: [
+    { ...onScreen(500, -445), face: Math.PI / 4 + 0.42 },
+    { ...onScreen(640, -586), face: Math.PI / 4 - 0.12 },
+  ],
+};
+
 // ---------------------------------------------------------------------------
 // Walkways
 // ---------------------------------------------------------------------------
