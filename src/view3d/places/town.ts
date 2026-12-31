@@ -44,7 +44,6 @@ import {
   buildBusker,
   buildDeskBell,
   buildDeskFan,
-  buildHelperCorner,
   buildPeanutBasket,
   buildPostLamp,
   buildRadioCorner,
@@ -57,7 +56,7 @@ import {
 import { G, Kit } from '../geom';
 import { nightRig, warmLight } from '../lighting';
 import { PAL } from '../materials';
-import { HEIGHT, at, buildCart, buildTables, groundAt, hangTrays, poolGlow, put, type Cart, type Site, type Things } from '../site';
+import { HEIGHT, at, buildCart, buildHelper, buildTables, groundAt, hangTrays, poolGlow, put, type Cart, type Site, type Things } from '../site';
 
 const { lerp } = THREE.MathUtils;
 
@@ -292,7 +291,8 @@ function buildLine({ scene, statics, opts, reveals, ticks }: Site) {
 }
 
 /** The perks with a place of their own round the deck. */
-function buildPerks({ scene, opts, reveals, ticks }: Site, things: Things) {
+function buildPerks(site: Site, things: Things) {
+  const { scene, opts, reveals, ticks } = site;
   const { perks } = opts.build;
   // Tip Box: at the front edge of the deck, where every diner walks out.
   if (perks.tipjar) {
@@ -350,18 +350,8 @@ function buildPerks({ scene, opts, reveals, ticks }: Site, things: Things) {
       cat.update(dt, now, near ? at(hero.x, hero.y, 95, look) : null);
     });
   }
-  // Burner II: the helper at a clay stove on the staff tiles, facing the cart.
-  if (perks.burner > 1) {
-    const corner = buildHelperCorner('kancil');
-    put(corner.object, PERK_SPOTS.helper.x, PERK_SPOTS.helper.y);
-    corner.object.rotation.y = HELPER_TURN;
-    corner.object.name = 'perk:burner';
-    scene.add(corner.object);
-    reveals.piece('burner', corner.object);
-    corner.object.updateMatrixWorld(true);
-    things.angloSmoke = corner.smokeFrom.clone().applyMatrix4(corner.object.matrixWorld);
-    ticks.push((dt, now, { helperBusy }) => corner.update(dt, now, helperBusy));
-  }
+  // Burner II: on the staff tiles, facing the cart.
+  if (perks.burner > 1) buildHelper(site, things, PERK_SPOTS.helper, HELPER_TURN);
 }
 
 /**

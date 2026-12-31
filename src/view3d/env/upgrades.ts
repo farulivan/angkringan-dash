@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HELPER_TURN, SPEAKER_OFF, STOVE_OFF } from '../../sim/places/townLayout';
+import { SPEAKER_OFF, STOVE_OFF } from '../../sim/places/townLayout';
 import { seeded } from '../../view/art';
 import { Character, petHead, propEyes, taperedTube, type HeadSpec, type OutfitSpec } from '../actors/character';
 import { G, Kit, paintGradient, paintRadial, paintSplit, xform } from '../geom';
@@ -1062,10 +1062,10 @@ export interface HelperCorner {
 /**
  * Burner II: a helper at a clay anglo on an upturned crate, cooking the dish the cart has no room
  * for. The helper stands on the origin facing +Z with the stove in front, its draught hole toward
- * the camera once the corner is turned by `HELPER_TURN`. They fan slowly to keep the coals alive,
- * and hard while a dish cooks there, when the coals flare.
+ * the camera once the corner is turned by `turn`. They fan slowly to keep the coals alive, and
+ * hard while a dish cooks there, when the coals flare.
  */
-export function buildHelperCorner(species: string): HelperCorner {
+export function buildHelperCorner(species: string, turn: number): HelperCorner {
   const k = new Kit();
   const embers = new Kit();
   const z = STOVE_OFF / 100;
@@ -1077,7 +1077,7 @@ export function buildHelperCorner(species: string): HelperCorner {
   const sh = 0.2;
   const pot = G.lathe([[0.0005, 0], [0.13, 0], [0.15, 0.04], [0.17, sh - 0.02], [0.18, sh]], 32);
   k.addPainted('toy', paintGradient(pot, '#b98476', PAL.terracotta, 0, sh), { y: ch, z });
-  const hole = Math.PI / 4 - HELPER_TURN;
+  const hole = Math.PI / 4 - turn;
   const out = (r: number) => ({ x: Math.sin(hole) * r, z: z + Math.cos(hole) * r, ry: hole });
   k.add('matte', G.box(0.1, 0.075, 0.03, 0.02), PAL.soot, { ...out(0.155), y: ch + 0.07 });
   embers.add('glow', G.box(0.075, 0.05, 0.02, 0.015), PAL.ember, { ...out(0.162), y: ch + 0.07 }, 1.4);
