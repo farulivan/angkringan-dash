@@ -1,6 +1,8 @@
 import type Phaser from 'phaser';
 import * as THREE from 'three';
-import { BODY, Character, OUTFITS } from './actors/character';
+import { BODY } from './actors/body';
+import { Character } from './actors/character';
+import { OUTFITS } from './actors/outfits';
 import { decorModel } from './env/decor';
 import { Stage } from './stage';
 import type { DecorId } from '../sim/content';
