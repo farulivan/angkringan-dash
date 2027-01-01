@@ -852,28 +852,22 @@ export interface Busker {
   update(dt: number, now: number): void;
 }
 
-/**
- * The Street Musician: a goat with a kentrung across the chest, strumming and swaying, with an
- * open tin for coins at its feet. Faces +Z.
- */
-export function buildBusker(species: Species): Busker {
-  const character = new Character({ species, outfit: BUSKER_OUTFIT });
+/** A character with a guitar across the chest, strumming and swaying: a small kentrung, or a full guitar at a larger `size`. Its root is `y` metres up, and it faces +Z. */
+export function buildMusician(character: Character, y = 0, size = 1.15): Busker {
   const guitar = kentrung();
-  guitar.scale.setScalar(1.15);
+  guitar.scale.setScalar(size);
   guitar.position.set(-0.1, 0.37, 0.25);
   guitar.rotation.set(-0.3, 0, 0.42);
   character.body.add(guitar);
   character.strumming = true;
-  const k = new Kit();
-  k.addPainted('satin', paintSplit(G.vessel([[0, 0], [0.055, 0], [0.055, 0.075]], 0.004, 20), PAL.alu, PAL.periwinkle, 0.05), { x: 0.3, z: 0.22 });
-  for (let i = 0; i < 4; i++) k.add('metal', G.cyl(0.014, 0.014, 0.004, 12), PAL.honey, { x: 0.3 + Math.cos(i * 2) * 0.022, y: 0.012 + i * 0.003, z: 0.22 + Math.sin(i * 2) * 0.022 });
+  character.root.position.y = y;
   const object = new THREE.Group();
-  object.add(character.root, k.build());
+  object.add(character.root);
   let hop = 1;
   return {
     character,
     object,
-    notesFrom: v3(0.1, 1.45, 0.1),
+    notesFrom: v3(0.1, y + 1.45, 0.1),
     cheer() {
       hop = 0;
     },
@@ -881,10 +875,20 @@ export function buildBusker(species: Species): Busker {
       character.update(dt, now);
       if (hop < 1) {
         hop = Math.min(1, hop + dt / 0.45);
-        character.root.position.y = Math.sin(hop * Math.PI) * 0.1;
+        character.root.position.y = y + Math.sin(hop * Math.PI) * 0.1;
       }
     },
   };
+}
+
+/** The Street Musician, with an open tin for coins at its feet. */
+export function buildBusker(species: Species): Busker {
+  const busker = buildMusician(new Character({ species, outfit: BUSKER_OUTFIT }));
+  const k = new Kit();
+  k.addPainted('satin', paintSplit(G.vessel([[0, 0], [0.055, 0], [0.055, 0.075]], 0.004, 20), PAL.alu, PAL.periwinkle, 0.05), { x: 0.3, z: 0.22 });
+  for (let i = 0; i < 4; i++) k.add('metal', G.cyl(0.014, 0.014, 0.004, 12), PAL.honey, { x: 0.3 + Math.cos(i * 2) * 0.022, y: 0.012 + i * 0.003, z: 0.22 + Math.sin(i * 2) * 0.022 });
+  busker.object.add(k.build());
+  return busker;
 }
 
 // ---------------------------------------------------------------------------

@@ -270,6 +270,7 @@ export class ShiftScene extends Phaser.Scene {
     const coming = nextDecor(place, this.run.totalStars);
     if (coming && !this.run.isTutorial) decorTexture(this, coming.id);
 
+    this.fx = new Fx(this, () => markScale());
     this.buildTables();
     this.buildHero();
     this.buildAmbience();
@@ -277,7 +278,6 @@ export class ShiftScene extends Phaser.Scene {
     if (mod.rain) addRain(this);
     if (mod.fireworks) addFireworks(this);
 
-    this.fx = new Fx(this, () => markScale());
     const fly: Fly = (...flight) => this.fly(...flight);
     if (this.world.fire) this.fire = new FireView(this, this.sim, this.world, this.fx, fly);
     if (this.world.camp) this.camp = new CampPerks(this, this.sim, this.world, this.fx, fly, (id) => this.unseen !== id);
@@ -442,23 +442,8 @@ export class ShiftScene extends Phaser.Scene {
       // The second is the burner's satay grill.
       this.pin(i ? this.hold('burner', smoke) : smoke, () => this.world.iso.projectWorld(p));
     });
-    // Notes drift up off the radio corner and the busker, swaying as they go.
-    const notes = (id: PerkId, p: THREE.Vector3, every: number) => {
-      const e = this.add
-        .particles(0, 0, 'note', {
-          x: { min: -10, max: 10 },
-          speedY: { min: -30, max: -20 },
-          speedX: { min: -12, max: 12 },
-          lifespan: 2600,
-          scale: { start: 0.7, end: 0.95 },
-          alpha: { values: [0, 1, 1, 0] },
-          rotate: { min: -20, max: 20 },
-          tint: FX.notes,
-          frequency: every,
-        })
-        .setDepth(DEPTH.groupUi - 20);
-      this.pin(this.hold(id, e), () => this.world.iso.projectWorld(p));
-    };
+    // Notes drift up off the radio corner and the busker.
+    const notes = (id: PerkId, p: THREE.Vector3, every: number) => this.pin(this.hold(id, this.fx.notes(every)), () => this.world.iso.projectWorld(p));
     for (const p of this.world.radioNotes) notes('radio', p, 1100);
     if (this.world.buskerNotes) notes('busker', this.world.buskerNotes, 900);
     // A wisp off the helper's stove while the coals are kept alive, more while a dish cooks. The
@@ -940,10 +925,14 @@ export class ShiftScene extends Phaser.Scene {
         this.callOrder();
         break;
       }
-      case 'dishReady':
+      case 'dishReady': {
         sfx(this, 'ding');
+        this.camp?.dishReady();
+        const v = this.groupViews.get(e.groupId);
+        if (v && e.hearts > 0) this.fx.emote(v.uiAt.x, v.uiAt.y - 16, 'emote_hearts', 58);
         if (this.run.night === 0) this.hints.show('ready', () => t().hints.ready);
         break;
+      }
       case 'pickedUp':
         sfx(this, 'pickup');
         break;
@@ -1034,8 +1023,10 @@ export class ShiftScene extends Phaser.Scene {
         const busker = this.world.buskerNotes;
         if (busker) {
           this.world.buskerCheer();
-          this.noteFlourish(busker);
+          const at = this.world.iso.projectWorld(busker);
+          this.fx.noteFlourish(at.x, at.y);
         }
+        this.camp?.cheered();
         break;
       }
       case 'dishDiscarded': {
@@ -1738,18 +1729,6 @@ export class ShiftScene extends Phaser.Scene {
     this.tweens.add({ targets: z, alpha: 1, duration: 400 });
     this.tweens.add({ targets: z, x: p.x - 24 * k, y: p.y - 54 * k, scale: 0.72 * k, duration: 2200, ease: 'Sine.easeOut' });
     this.tweens.add({ targets: z, alpha: 0, duration: 500, delay: 1700, onComplete: () => z.destroy() });
-  }
-
-  /** A fan of notes thrown up off the busker, each its own colour. */
-  private noteFlourish(at: THREE.Vector3) {
-    const p = this.world.iso.projectWorld(at);
-    const k = markScale();
-    for (let i = 0; i < 5; i++) {
-      const a = -Math.PI / 2 + (i - 2) * 0.42;
-      const n = this.add.image(p.x, p.y, 'note').setTint(FX.notes[i]).setScale(0).setAngle((i - 2) * 12).setDepth(DEPTH.groupUi - 20);
-      this.tweens.add({ targets: n, x: p.x + Math.cos(a) * 74 * k, y: p.y + Math.sin(a) * 74 * k, scale: 0.95 * k, duration: 520, delay: i * 40, ease: 'Back.easeOut' });
-      this.tweens.add({ targets: n, alpha: 0, y: p.y + Math.sin(a) * 74 * k - 26 * k, duration: 380, delay: 900 + i * 40, onComplete: () => n.destroy() });
-    }
   }
 
   /** A tip in the box: a clink, the box jumps and fills, and the coins fly up to the HUD. */

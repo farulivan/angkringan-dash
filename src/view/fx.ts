@@ -124,6 +124,34 @@ export class Fx {
     this.scene.tweens.add({ targets: g, scale: s, angle: 45, duration: 260, ease: 'Sine.easeOut', yoyo: true, onComplete: () => g.destroy() });
   }
 
+  /** Music notes drifting up off something, swaying as they go, `every` milliseconds apart. */
+  notes(every: number): Phaser.GameObjects.Particles.ParticleEmitter {
+    return this.scene.add
+      .particles(0, 0, 'note', {
+        x: { min: -10, max: 10 },
+        speedY: { min: -30, max: -20 },
+        speedX: { min: -12, max: 12 },
+        lifespan: 2600,
+        scale: { start: 0.7, end: 0.95 },
+        alpha: { values: [0, 1, 1, 0] },
+        rotate: { min: -20, max: 20 },
+        tint: FX.notes,
+        frequency: every,
+      })
+      .setDepth(DEPTH.groupUi - 20);
+  }
+
+  /** A fan of notes thrown up off a musician, each its own colour. */
+  noteFlourish(x: number, y: number) {
+    const k = this.scale();
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + (i - 2) * 0.42;
+      const n = this.scene.add.image(x, y, 'note').setTint(FX.notes[i]).setScale(0).setAngle((i - 2) * 12).setDepth(DEPTH.groupUi - 20);
+      this.scene.tweens.add({ targets: n, x: x + Math.cos(a) * 74 * k, y: y + Math.sin(a) * 74 * k, scale: 0.95 * k, duration: 520, delay: i * 40, ease: 'Back.easeOut' });
+      this.scene.tweens.add({ targets: n, alpha: 0, y: y + Math.sin(a) * 74 * k - 26 * k, duration: 380, delay: 900 + i * 40, onComplete: () => n.destroy() });
+    }
+  }
+
   /** A ring that expands from a click, so every tap feels acknowledged. */
   ripple(x: number, y: number, color: number = FX.steam) {
     const g = this.scene.add.graphics().setDepth(DEPTH.markers - 1);

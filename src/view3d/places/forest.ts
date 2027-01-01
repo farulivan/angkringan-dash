@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { clusterOffsets, seats, tableSpot, type Block, type Vec } from '../../sim/layout';
 import { DECOR_ROOM, FIRE, FOREST_LAYOUT, KITCHEN_SPOT, PERK_ROOM, RAILING, SCENERY, SPRING_AT, TUB_SPOT, WALKWAYS, onScreen } from '../../sim/places/forestLayout';
 import { seeded } from '../../view/art';
+import type { Character } from '../actors/character';
 import { M } from '../camera';
 import { buildMist } from '../env/air';
 import { buildBackpack, buildBoots, buildRailing, buildSpringPipe, buildTent, buildTrunkLamp, flagstone, trailStep, type TentTones } from '../env/camp';
 import { buildCampfire, buildChoppingBlock, buildLogRack, buildWoodpile } from '../env/campfire';
-import { Mugs, SARONG_COUNT, buildFireKettle, buildSarong, type CampThings } from '../env/campPerks';
+import { Mugs, SARONG_COUNT, buildDrum, buildFireKettle, buildSarong, buildSinger, buildTrailLantern, type CampThings } from '../env/campPerks';
 import { buildPines, crown, fern, flowers, grass, pineCone, stone, treeFern, type Pine } from '../env/forest';
 import { FloorPaint, buildForestFloor, lightPool } from '../env/ground';
 import { buildWashStation } from '../env/props';
@@ -14,7 +15,7 @@ import { buildValley } from '../env/valley';
 import { Kit, wind } from '../geom';
 import { nightRig, warmLight } from '../lighting';
 import { gameView, plan } from '../plan';
-import { at, buildCart, buildHelper, buildTables, hangTrays, put, type Site, type Things } from '../site';
+import { at, buildCart, buildHelper, buildTables, hangTrays, poolGlow, put, type Site, type Things } from '../site';
 
 /** The middle of the clearing, in world metres. */
 const CENTER = at(60, -90);
@@ -144,7 +145,7 @@ export function buildForest(site: Site): Things {
   const things: Things = { cart, wash, tables: [], teaSteam: [], shells: new Map(), radioNotes: [] };
   things.tables = buildTables(site, () => {}, () => {});
   buildFire(site, things);
-  things.camp = setUpCamp(site);
+  things.camp = setUpCamp(site, cart.cook);
   if (site.opts.build.perks.burner > 1) {
     const [helper, stove] = [middle(PERK_ROOM.helper), middle(PERK_ROOM.stove)];
     buildHelper(site, things, helper, Math.atan2(stove.x - helper.x, stove.y - helper.y));
@@ -494,7 +495,7 @@ function buildSpring({ scene, ticks }: Site): THREE.Object3D {
 }
 
 /** What the perks put round the clearing, and what the scene needs to use it. */
-function setUpCamp({ scene, opts, reveals, ticks }: Site): CampThings {
+function setUpCamp({ scene, opts, reveals, ticks }: Site, cook: Character): CampThings {
   const { perks } = opts.build;
   const camp: CampThings = {};
   if (perks.ginger) {
@@ -520,7 +521,53 @@ function setUpCamp({ scene, opts, reveals, ticks }: Site): CampThings {
       return s;
     });
   }
+  if (perks.kentongan) {
+    const drum = (camp.drum = buildDrum(cook));
+    scene.add(drum.object, drum.cord);
+    reveals.piece('kentongan', drum.object, { with: [drum.cord] });
+    ticks.push((dt) => drum.update(dt));
+  }
+  if (perks.songs) {
+    const singer = (camp.singer = buildSinger());
+    const spot = middle(PERK_ROOM.singer);
+    // Side on to the fire, the face and the guitar toward the camera.
+    put(singer.object, spot.x, spot.y).rotation.y = 0.4;
+    scene.add(singer.object);
+    reveals.piece('songs', singer.object);
+    singer.object.updateMatrixWorld(true);
+    camp.songFrom = singer.notesFrom.clone().applyMatrix4(singer.object.matrixWorld);
+    ticks.push((dt, now) => singer.update(dt, now));
+  }
+  if (perks.lanterns) hangLanterns({ scene, reveals, ticks });
   return camp;
+}
+
+/** Each trail lantern's glow on the ground, and the one light that stands for all three. */
+const LANTERN_LIGHT = { color: '#ffd09a', pool: 0.36, r: 1.3, intensity: 3.8, range: 4.6 };
+
+/** Three lanterns up the open side of the line. One light does for them all, over everyone's heads so it bleaches nobody's. */
+function hangLanterns({ scene, reveals, ticks }: Pick<Site, 'scene' | 'reveals' | 'ticks'>) {
+  const { color, pool, r, intensity, range } = LANTERN_LIGHT;
+  const posts = [PERK_ROOM.lantern1, PERK_ROOM.lantern2, PERK_ROOM.lantern3].map((room, i) => {
+    const lantern = buildTrailLantern(i);
+    const p = middle(room);
+    // Bent over toward the line, to the right on screen.
+    put(lantern.object, p.x, p.y).rotation.y = Math.PI / 4;
+    lantern.object.updateMatrixWorld(true);
+    const flame = lantern.object.localToWorld(lantern.flame.clone());
+    const lit = lightPool(color, r, pool);
+    lit.position.set(flame.x, lit.position.y, flame.z);
+    scene.add(lantern.object, lit);
+    reveals.piece('lanterns', lantern.object);
+    ticks.push((_, now) => lantern.update(now));
+    return { flame, lit };
+  });
+  const over = onScreen(445, 30);
+  const light = warmLight(scene, at(over.x, over.y, 225), color, intensity, range);
+  reveals.warm('lanterns', (k) => {
+    light.intensity = intensity * k;
+    for (const { lit } of posts) poolGlow(lit, color, pool * k);
+  });
 }
 
 /** The campfire in the middle of the tables, and the firewood Rabbit takes logs from. */

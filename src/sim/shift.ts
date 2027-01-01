@@ -151,7 +151,8 @@ export type SimEvent =
   | { type: 'orderTaken'; groupId: number; tableId: number }
   | { type: 'ticketsDropped'; count: number }
   | { type: 'cookStarted'; dishId: number }
-  | { type: 'dishReady'; dishId: number }
+  /** `hearts` is how much patience hearing about it gave the group waiting for it. */
+  | { type: 'dishReady'; dishId: number; groupId: number; hearts: number }
   | { type: 'pickedUp'; dishId: number }
   | { type: 'served'; groupId: number; tableId: number }
   | { type: 'readyToPay'; groupId: number }
@@ -724,8 +725,11 @@ export class ShiftSim {
     }
   }
 
-  private addPatience(g: Group, amount: number) {
+  /** Returns how much of it there was room for. */
+  private addPatience(g: Group, amount: number): number {
+    const before = g.patience;
     g.patience = Math.min(TUNING.maxPatience, g.patience + amount);
+    return g.patience - before;
   }
 
   private stormOff(g: Group) {
@@ -775,8 +779,8 @@ export class ShiftSim {
         const dish: ReadyDish = { id: c.id, groupId: c.groupId, tableId: c.tableId, dish: c.dish, readyAt: this.t };
         this.ready.push(dish);
         const g = this.groups.get(c.groupId);
-        if (g) this.addPatience(g, this.stats.readyHearts);
-        this.emit({ type: 'dishReady', dishId: dish.id });
+        const hearts = g ? this.addPatience(g, this.stats.readyHearts) : 0;
+        this.emit({ type: 'dishReady', dishId: dish.id, groupId: c.groupId, hearts });
       }
     }
     this.cooking = this.cooking.filter((c) => c.remaining > 0);

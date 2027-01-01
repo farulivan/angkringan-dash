@@ -1,8 +1,12 @@
 import * as THREE from 'three';
 import { seeded } from '../../view/art';
-import { G, Kit, besideLamp, finishMaterial, paintMotif, type Motif } from '../geom';
+import { Character, seatOffset } from '../actors/character';
+import type { OutfitSpec } from '../actors/outfits';
+import { G, Kit, besideLamp, finishMaterial, paintMotif, paintRows, type Motif } from '../geom';
 import { PAL } from '../materials';
+import { log } from './campfire';
 import { kettle } from './stall';
+import { buildMusician, type Busker } from './upgrades';
 
 /**
  * What the Pine Forest's perks put in the clearing, apart from the firewood and the hearth, which
@@ -17,6 +21,10 @@ export interface CampThings {
   sarongs?: Sarong[];
   /** Where the sarongs wait while nobody has them on. */
   closet?: THREE.Group;
+  drum?: Drum;
+  singer?: Busker;
+  /** Where notes rise from the singer, in world metres. */
+  songFrom?: THREE.Vector3;
 }
 
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -275,4 +283,195 @@ export function buildSarong(i: number, home: THREE.Vector3): Sarong {
   worn.position.y = NECK;
   worn.visible = false;
   return { hung, home, worn };
+}
+
+// ---------------------------------------------------------------------------
+// Bamboo drum
+// ---------------------------------------------------------------------------
+
+export interface Drum {
+  object: THREE.Group;
+  /** The cord it hangs from, up to the tarp. */
+  cord: THREE.Group;
+  /** Panda takes the stick and gives it three strokes. */
+  beat(): void;
+  /** Call after the cook's own update: the strokes take over the cook's free arm. */
+  update(dt: number): void;
+}
+
+/** When each stroke lands, in seconds from `beat`. */
+export const STROKES = [0.22, 0.4, 0.58];
+const STROKE_S = STROKES[1] - STROKES[0];
+/** Seconds Panda takes to turn to the drum, or back to the grill. */
+const TURN_S = 0.13;
+/** Its middle, in metres from where the cook stands: off the hand without the fan. */
+const DRUM_OFF = { x: -0.72, y: 0.7, z: 0.02 };
+const DRUM = { len: 0.42, r: 0.066 };
+/** Where the stick hangs, from the drum's middle. */
+const STICK_AT = { x: 0.15, y: 0.13 };
+/** How far Panda turns to it, in radians. */
+const DRUM_TURN = -0.25;
+/** The arm with the stick raised, and as it lands. */
+const RAISED = { x: -2.58, z: -0.6 };
+const LANDED = { x: -1.7, z: -1.17 };
+
+/**
+ * A slit drum (kentongan) hung on a long cord from the tent, beside the cook. It's of old, reddened
+ * bamboo with its ends painted in the stall's colours, so it stands out from the woven wall behind it.
+ */
+export function buildDrum(cook: Character): Drum {
+  const { lerp, clamp, smoothstep } = THREE.MathUtils;
+  const face = cook.root.rotation.y;
+  const { len, r } = DRUM;
+  const top = len / 2;
+
+  const d = new Kit();
+  const band = (y: number, h: number, tone: string, out = 1) => d.add('toy', G.cyl(r * out, r * out, h, 22), tone, { y });
+  band(0, len, '#c98a5c');
+  for (const s of [-1, 1]) {
+    band(s * (top - 0.03), 0.062, PAL.coral, 1.03);
+    band(s * (top - 0.071), 0.02, PAL.cream, 1.04);
+  }
+  d.add('toy', G.cyl(r * 0.8, r * 0.8, 0.004, 20), PAL.woodDeep, { y: top });
+  // The slit, toward the camera, with the pale wood of the cut round it.
+  const slit = (w: number, h: number, out: number, tone: string) => d.add('matte', G.capsule(w, h, 10), tone, { x: Math.SQRT1_2 * (r + out), z: Math.SQRT1_2 * (r + out), ry: Math.PI / 4, sz: 0.3 });
+  slit(0.021, 0.16, -0.003, '#eec79a');
+  slit(0.013, 0.16, 0, PAL.inkDeep);
+  // Two cords off its rim into one that goes up to the tarp.
+  const knot = top + 0.1;
+  for (const s of [-1, 1]) d.add('satin', G.between(v3(s * 0.045, top - 0.01, 0), v3(0, knot, 0), 0.0045, 5), PAL.ink);
+  d.add('satin', G.ball(0.01, 8, 6), PAL.ink, { y: knot });
+  const drum = d.build();
+  // What they hang from, and a second cord off it for the stick.
+  const c = new Kit();
+  c.add('satin', G.between(v3(0, knot, 0), v3(0, 1.9, 0), 0.0045, 5), PAL.ink);
+  c.add('satin', G.between(v3(0, knot + 0.14, 0), v3(STICK_AT.x, STICK_AT.y + 0.03, 0), 0.0035, 5), PAL.ink);
+
+  // The stick points down, the way a hand holds it. Out of use it hangs between the drum and the cook.
+  const st = new Kit();
+  st.add('toy', G.cyl(0.0115, 0.0115, 0.28, 8), PAL.woodDeep, { y: -0.11 });
+  st.add('toy', G.ball(0.03, 14, 10), PAL.coral, { y: -0.255 });
+  const stick = st.build();
+  const object = new THREE.Group();
+  object.add(drum);
+  object.position.copy(cook.root.position).add(v3(DRUM_OFF.x, DRUM_OFF.y, DRUM_OFF.z));
+  const cord = c.build();
+  cord.position.copy(object.position);
+  const hang = () => {
+    object.add(stick);
+    stick.position.set(STICK_AT.x, STICK_AT.y, 0);
+  };
+  hang();
+
+  let clock = Infinity;
+  let turned = 0;
+  let landed = 0;
+  /** Seconds since the last stroke. The drum's swing dies down with it. */
+  let since = Infinity;
+  return {
+    object,
+    cord,
+    beat() {
+      clock = landed = 0;
+    },
+    update(dt) {
+      clock += dt;
+      since += dt;
+      const was = turned;
+      turned = clamp(turned + (clock < STROKES[STROKES.length - 1] + 0.05 ? dt : -dt) / TURN_S, 0, 1);
+      if (clock >= STROKES[landed]) {
+        landed++;
+        since = 0;
+      }
+      drum.rotation.z = since < 2 ? -Math.sin(since * 17) * Math.exp(-since * 4) * 0.16 : 0;
+      const { armL, head, root } = cook;
+      if (turned > 0 && !was) {
+        armL.add(stick);
+        stick.position.set(0, -0.21, 0);
+      } else if (!turned && was) hang();
+      const on = smoothstep(turned, 0, 1);
+      root.rotation.y = face + DRUM_TURN * on;
+      if (!on) return;
+      // Up beside the head, then down faster and faster until it lands.
+      const u = clamp((clock - STROKES[0]) / STROKE_S + 1, 0, STROKES.length);
+      const part = u === STROKES.length ? 1 : u % 1;
+      const down = part < 0.5 ? 1 - smoothstep(part, 0, 0.5) : (part * 2 - 1) ** 2;
+      armL.rotation.x = lerp(armL.rotation.x, lerp(RAISED.x, LANDED.x, down), on);
+      armL.rotation.z = lerp(armL.rotation.z, lerp(RAISED.z, LANDED.z, down), on);
+      head.rotation.x = down * 0.08 * on;
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Campfire songs
+// ---------------------------------------------------------------------------
+
+/** Pale blue, so the honey wood of the guitar stands out. */
+const SINGER_OUTFIT: OutfitSpec = { top: '#c3d2f4', legs: '#7a7392', shoes: '#b08a72', socks: PAL.cream, extra: 'scarf', trim: '#ffe6b4' };
+const SEAT = { len: 0.6, r: 0.165 };
+
+/** A bear with a guitar, sitting on a log and facing +Z. */
+export function buildSinger(): Busker {
+  const character = new Character({ species: 'bear', outfit: SINGER_OUTFIT });
+  character.pose = 'sit';
+  const singer = buildMusician(character, seatOffset(SEAT.r * 2 - 0.01), 1.38);
+  const k = new Kit();
+  log(k, SEAT.len, SEAT.r, { y: SEAT.r - 0.01, z: -0.02 }, { around: 22, ends: 1.18 });
+  singer.object.add(k.build());
+  return singer;
+}
+
+// ---------------------------------------------------------------------------
+// Trail lanterns
+// ---------------------------------------------------------------------------
+
+export interface TrailLantern {
+  object: THREE.Group;
+  /** Where its flame is, in the lantern's own space. */
+  flame: THREE.Vector3;
+  update(now: number): void;
+}
+
+/** The post's bend, from its foot to the tip the lantern hangs from: across and up, in metres. */
+const CROOK: [x: number, y: number][] = [[-0.06, -0.04], [-0.1, 0.45], [-0.115, 0.85], [-0.08, 1.12], [0, 1.24], [0.075, 1.235], [0.11, 1.17]];
+const LANTERN = { r: 0.078, h: 0.22 };
+
+/** A lantern woven from split bamboo, hanging from a thin culm bent over at the top. It hangs to the +X side. */
+export function buildTrailLantern(i: number): TrailLantern {
+  const k = new Kit();
+  const curve = CROOK.map(([x, y]) => v3(x, y, 0));
+  k.add('toy', G.limb(curve, 0.025, 0.011, 10, 26), PAL.bamboo);
+  for (const [x, y, r] of [[-0.082, 0.2, 0.0235], [-0.103, 0.5, 0.021], [-0.113, 0.78, 0.0185]]) k.add('toy', G.cyl(r * 1.12, r * 1.12, 0.018, 12), PAL.bambooDark, { x, y });
+
+  const { r, h } = LANTERN;
+  const tip = CROOK[CROOK.length - 1];
+  const w = new Kit();
+  const top = -0.06;
+  const mid = top - 0.025 - h / 2;
+  w.add('toy', G.between(v3(0, 0.01, 0), v3(0, top, 0), 0.004, 5), PAL.ink);
+  w.add('toy', G.lathe([[0.001, 0.03], [0.03, 0.026], [0.07, 0.008], [0.09, -0.008], [0.088, -0.022], [0.001, -0.022]].reverse() as [number, number][], 22), PAL.woodDark, { y: top });
+  w.add('toy', G.cyl(0.085, 0.08, 0.02, 22), PAL.woodDark, { y: mid - h / 2 - 0.006 });
+  for (let j = 0; j < 9; j++) {
+    const a = (j / 9) * Math.PI * 2 + 0.2;
+    w.add('toy', G.box(0.014, h, 0.005, 0.002), '#c08a55', { x: Math.sin(a) * r, y: mid, z: Math.cos(a) * r, ry: a });
+  }
+  for (let j = 0; j < 4; j++) w.add('toy', G.torus(r + 0.001, 0.0055, Math.PI * 2, 5, 24), '#b27c49', { y: mid + ((j + 0.5) / 4 - 0.5) * h, rx: Math.PI / 2, sz: 1.3 });
+  // Brightest halfway up, where the flame is.
+  const shade = G.lathe([-0.5, -0.25, 0, 0.25, 0.5].map((y) => [r - 0.01, y * h]), 20);
+  w.addPainted('glow', paintRows(shade, ['#f2a95c', '#ffd58c', '#fff3c9', '#ffe0a0', '#f5b468'].map((c, j) => new THREE.Color(c).multiplyScalar([0.95, 1.25, 1.75, 1.3, 0.95][j]))), { y: mid });
+  const hung = w.build();
+  hung.position.set(tip[0], tip[1], 0);
+
+  const object = new THREE.Group();
+  object.add(k.build(), hung);
+  besideLamp(object);
+  return {
+    object,
+    flame: v3(tip[0], tip[1] + mid, 0),
+    update(now) {
+      const t = now / 1000 + i * 2.1;
+      hung.rotation.set(Math.sin(t * 0.9) * 0.035, 0, Math.sin(t * 1.25) * 0.05);
+    },
+  };
 }

@@ -66,6 +66,8 @@ export class Character {
   fanRate = 1;
   /** Playing a guitar hung across the body, its neck out to the character's left (+X). */
   strumming = false;
+  /** A tilt to the side while sitting or standing, in radians, for swaying along to a song. */
+  lean = 0;
   /** How fast the legs go round: 1 for a stroll, more for someone hurrying between tables. */
   cadence = 1;
   /** How high each step lifts the body: the bouncy sandals put a spring in it. */
@@ -255,7 +257,7 @@ export class Character {
     const w = this.walkT;
 
     this.body.position.y = sitting ? 0.06 : walking ? Math.abs(Math.sin(w)) * this.hop : 0;
-    this.body.rotation.z = walking ? Math.sin(w) * 0.07 : 0;
+    this.body.rotation.z = walking ? Math.sin(w) * 0.07 : this.lean;
     this.body.scale.y = 1 + Math.sin(t * 2.4) * (walking ? 0 : 0.018);
     this.head.rotation.z = walking ? -Math.sin(w) * 0.05 : Math.sin(t * 1.3) * 0.03;
     this.head.rotation.x = (sitting ? 0.06 : 0) + (this.eating ? Math.max(0, Math.sin(t * 7)) * 0.16 : 0);

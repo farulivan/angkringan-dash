@@ -6,12 +6,12 @@ import type { ShiftSim } from '../sim/shift';
 import type { CampThings, Sarong } from '../view3d/env/campPerks';
 import { plan } from '../view3d/plan';
 import { HEIGHT } from '../view3d/site';
-import { NECK } from '../view3d/env/campPerks';
+import { NECK, STROKES } from '../view3d/env/campPerks';
 import type { Actor, World3D } from '../view3d/world';
 import { sfx } from './audio';
 import type { Fly } from './campfire';
 import type { Fx } from './fx';
-import { DEPTH } from './theme';
+import { DEPTH, FX } from './theme';
 
 /** One guest's ginger drink. */
 interface Cup {
@@ -58,12 +58,16 @@ const pick = <T>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
  */
 export class CampPerks {
   private readonly camp: CampThings;
+  /** Who sits at each table. */
+  private readonly seats = new Map<number, Actor[]>();
   private readonly rounds = new Map<number, Round>();
   private readonly wraps: Wrap[] = [];
   private readonly mugSteam?: Phaser.GameObjects.Particles.ParticleEmitter;
   private readonly boil?: Phaser.GameObjects.Particles.ParticleEmitter;
   private boiling = false;
   private nextCurl = 0;
+  private readonly tune?: Phaser.GameObjects.Particles.ParticleEmitter;
+  private singing = false;
   private readonly tmp = new THREE.Vector3();
 
   constructor(
@@ -81,10 +85,12 @@ export class CampPerks {
       this.mugSteam = scene.add.particles(0, 0, 'curl', { ...curls, scale: { start: 0.42, end: 0.66 } }).setDepth(DEPTH.groupUi - 20);
       this.boil = scene.add.particles(0, 0, 'curl', { ...curls, speedX: { min: 4, max: 14 }, scale: { start: 0.55, end: 0.95 }, frequency: 520 }).setDepth(DEPTH.groupUi - 20);
     }
+    if (this.camp.singer) this.tune = fx.notes(900).stop();
   }
 
   /** A group has a table, and its members are hopping into their seats. */
   seated(members: Actor[], tableId: number) {
+    this.seats.set(tableId, members);
     if (this.camp.kettle) this.rounds.set(tableId, { members, poured: false, cups: [], sip: 2.5 });
   }
 
@@ -96,6 +102,30 @@ export class CampPerks {
   /** A group gets up to go. They keep their sarongs on as far as the railing. */
   leaving(members: Actor[]) {
     for (const w of this.wraps) if (members.includes(w.actor)) w.leaving = true;
+    for (const [tableId, at] of this.seats) if (at === members) this.seats.delete(tableId);
+    for (const m of members) m.char.lean = 0;
+  }
+
+  /** A dish is up, and Panda lets everyone know. */
+  dishReady() {
+    const { drum } = this.camp;
+    if (!drum) return;
+    drum.beat();
+    const p = this.world.iso.projectWorld(drum.object.position);
+    STROKES.forEach((at, i) =>
+      this.scene.time.delayedCall(at * 1000, () => {
+        sfx(this.scene, 'seat', { rate: 2.1 + i * 0.12, volume: 0.9 });
+        this.fx.ripple(p.x, p.y, FX.notes[1]);
+      }),
+    );
+  }
+
+  /** A grumpy guest won over: the singer hops and plays a flourish. */
+  cheered() {
+    if (!this.singing) return;
+    this.camp.singer!.cheer();
+    const p = this.world.iso.projectWorld(this.camp.songFrom!);
+    this.fx.noteFlourish(p.x, p.y);
   }
 
   /** Guests about to be taken out of the world. Whatever they still have on goes home without them. */
@@ -114,6 +144,7 @@ export class CampPerks {
 
   update(dt: number, live: boolean) {
     this.updateGinger(dt, live);
+    this.updateSong(dt);
     for (const w of [...this.wraps]) {
       if (!w.leaving || !w.on) continue;
       const { home } = w.sarong;
@@ -226,6 +257,29 @@ export class CampPerks {
       const p = this.world.iso.projectWorld(mug.position);
       this.fx.puff(p.x, p.y, 2);
       this.camp.mugs!.remove(mug);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Campfire songs
+  // ---------------------------------------------------------------------------
+
+  /** Nobody sings round a fire that's out. While it burns, everyone it warms sways along. */
+  private updateSong(dt: number) {
+    const { singer, songFrom } = this.camp;
+    if (!singer) return;
+    const singing = this.sim.fuel > 0 && this.shown('songs');
+    if (singing !== this.singing) {
+      this.singing = singer.character.strumming = singing;
+      if (singing) this.tune!.start();
+      else this.tune!.stop();
+    }
+    const p = this.world.iso.projectWorld(songFrom!);
+    this.tune!.setPosition(p.x, p.y);
+    const sway = singer.character.body.rotation.z * 1.4;
+    for (const [tableId, members] of this.seats) {
+      const to = singing && this.sim.isWarm(tableId) ? sway : 0;
+      for (const { char } of members) char.lean += (to - char.lean) * Math.min(1, dt * 7);
     }
   }
 

@@ -152,15 +152,25 @@ describe("the forest's perks", () => {
   });
 
   it('the Bamboo Drum gives the group a heart back when its dish is ready', () => {
-    const sim = night(['kentongan']);
-    const g = diner(sim, FAR, 'waitingFood');
-    g.patience = 3;
-    sim.kitchenWaiting.push({ groupId: g.id, tableId: FAR, dish: g.dish });
-    while (!sim.ready.length) {
-      expect(g.patience).toBeLessThanOrEqual(3);
-      runFor(sim, FIXED_DT);
-    }
-    expect(g.patience).toBeGreaterThan(3);
+    const atReady = (perks: PerkId[], patience: number) => {
+      const sim = night(perks);
+      const g = diner(sim, FAR, 'waitingFood');
+      sim.kitchenWaiting.push({ groupId: g.id, tableId: FAR, dish: g.dish });
+      let ready: Extract<SimEvent, { type: 'dishReady' }> | undefined;
+      while (!ready) {
+        g.patience = patience;
+        runFor(sim, FIXED_DT);
+        ready = sim.drainEvents().find((e) => e.type === 'dishReady');
+      }
+      expect(ready.groupId).toBe(g.id);
+      return { given: ready.hearts, patience: g.patience };
+    };
+    const heard = atReady(['kentongan'], 3);
+    expect(heard.given).toBeCloseTo(1);
+    expect(heard.patience).toBeCloseTo(4);
+    // Nobody goes past their last heart, and without the drum the dish alone gives nothing.
+    expect(atReady(['kentongan'], TUNING.maxPatience).given).toBeCloseTo(0);
+    expect(atReady([], 3).given).toBe(0);
   });
 
   it('Trail Lanterns slow the line down by two fifths', () => {

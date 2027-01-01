@@ -57,9 +57,12 @@ function tallAt(fuel: number): number {
 
 const BARK = [PAL.woodDark, PAL.woodDeep, '#8a6a5c'];
 
-/** One log along X, its pale cut ends showing. `burnt` blackens its middle, from 0 to 1. */
-function log(k: Kit, len: number, r: number, t: Xform, tone = 0, burnt = 0) {
-  const bark = new THREE.CylinderGeometry(r, r * 0.94, len, 11, 6, true);
+/**
+ * One log along X, its pale cut ends showing. `burnt` blackens its middle, from 0 to 1. A thick one
+ * takes more sides `around` to look round, and `ends` brightens its cuts where only the moon lights them.
+ */
+export function log(k: Kit, len: number, r: number, t: Xform, { tone = 0, burnt = 0, around = 11, ends = 1 } = {}) {
+  const bark = new THREE.CylinderGeometry(r, r * 0.94, len, around, 6, true);
   const pos = bark.attributes.position;
   const col = new Float32Array(pos.count * 3);
   const a = new THREE.Color(BARK[tone % BARK.length]);
@@ -73,9 +76,9 @@ function log(k: Kit, len: number, r: number, t: Xform, tone = 0, burnt = 0) {
   bark.setAttribute('color', new THREE.BufferAttribute(col, 3));
   k.addPainted('toy', xform(xform(bark, { rz: Math.PI / 2 }), t));
   for (const s of [-1, 1]) {
-    const end = (rr: number, out: number) => xform(xform(G.cyl(rr, rr, 0.01, 14), { rz: Math.PI / 2, x: s * (len / 2 + out) }), t);
-    k.add('toy', end(r * 0.97, -0.004), PAL.woodLight);
-    k.add('toy', end(r * 0.45, 0), '#e3c39f');
+    const end = (rr: number, out: number) => xform(xform(G.cyl(rr, rr, 0.01, Math.max(14, around)), { rz: Math.PI / 2, x: s * (len / 2 + out) }), t);
+    k.add('toy', end(r * 0.97, -0.004), PAL.woodLight, undefined, ends);
+    k.add('toy', end(r * 0.45, 0), '#e3c39f', undefined, ends);
   }
 }
 
@@ -94,7 +97,7 @@ export function buildWoodpile(): THREE.Group {
   for (let row = 0; row < 3; row++) {
     const n = 5 - row;
     for (let i = 0; i < n; i++) {
-      log(k, 0.46 + rand() * 0.06, r, { ry: Math.PI / 2 + (rand() - 0.5) * 0.08, x: (i - (n - 1) / 2) * r * 2.04, y: r + row * r * 1.76, z: (rand() - 0.5) * 0.05 }, Math.floor(rand() * 3));
+      log(k, 0.46 + rand() * 0.06, r, { ry: Math.PI / 2 + (rand() - 0.5) * 0.08, x: (i - (n - 1) / 2) * r * 2.04, y: r + row * r * 1.76, z: (rand() - 0.5) * 0.05 }, { tone: Math.floor(rand() * 3) });
     }
   }
   for (const s of [-1, 1]) k.add('toy', G.cyl(0.018, 0.022, 0.4, 8), PAL.woodDeep, { x: s * 0.315, y: 0.2, z: 0.12, rz: s * -0.05 });
@@ -404,11 +407,11 @@ export function buildCampfire(r: number, withHearth = false): CampfireModel {
     stones.add('matte', G.ball(s, 12, 9), greys[i % greys.length], { x: Math.sin(a) * (r - s), z: Math.cos(a) * (r - s), y: s * 0.55, sx: 1.12, sy: 0.82 + rand() * 0.16, sz: 0.92, ry: a + rand() });
   }
   // Two logs on the ash and two across them, burnt through where they cross.
-  for (const s of [-1, 1]) log(k, 0.52, 0.05, { x: s * 0.03, y: 0.065, z: s * 0.115, ry: 0.32 }, 1, 1);
+  for (const s of [-1, 1]) log(k, 0.52, 0.05, { x: s * 0.03, y: 0.065, z: s * 0.115, ry: 0.32 }, { tone: 1, burnt: 1 });
 
   // The logs on top burn down with the fire.
   const upper = new Kit();
-  for (const s of [-1, 1]) log(upper, 0.48, 0.046, { x: s * 0.1, y: 0.155, z: s * -0.02, ry: 0.32 + Math.PI / 2 + s * 0.18, rz: s * 0.06 }, s + 1, 1);
+  for (const s of [-1, 1]) log(upper, 0.48, 0.046, { x: s * 0.1, y: 0.155, z: s * -0.02, ry: 0.32 + Math.PI / 2 + s * 0.18, rz: s * 0.06 }, { tone: s + 1, burnt: 1 });
   const kindling = upper.build();
 
   const glowing = new Kit();

@@ -29,7 +29,7 @@ export const forest: Place = {
   // One warm table for four and one for two to start with. The first two built are on the line's side.
   firstTables: [0, 1],
   tableOrder: [4, 5, 3, 2],
-  perks: ['table', 'sandals', 'tray', 'burner', 'firewood', 'hearth', 'sarong', 'ginger'],
+  perks: ['table', 'sandals', 'tray', 'burner', 'firewood', 'hearth', 'sarong', 'ginger', 'kentongan', 'lanterns', 'songs'],
   decor: [],
   events: ['clear', 'moon', 'critic', 'celebrity'],
   // The animals of the ridge first, then the ones who walked up from the town.

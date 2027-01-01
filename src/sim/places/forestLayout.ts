@@ -63,21 +63,22 @@ export const PERK_ROOM = {
   /** Hung over the railing. */
   sarongs: blockAt(-400, 170, 6, 44, 40, 95),
   /** On a log on the far side of the fire from the cart. */
-  singer: blockAt(216, 128, 24, 24, 0, 125),
-  /** On its post at the cart's near end. */
-  drum: blockAt(-408, -322, 14, 14, 0, 165),
+  singer: blockAt(228, 122, 24, 24, 0, 125),
+  /** Hung from the tent, off the cook's free hand. */
+  drum: blockAt(CART_AT.x - 60, CART_AT.y - 50, 11, 11, 89, 133),
   /** The helper past the cart's far end, and the clay stove in front of them. */
   helper: blockAt(40, -455, 26, 26, 0, 150),
   stove: blockAt(62, -410, 22, 22, 0, 62),
   /** Lanterns along the open side of the line. */
-  lantern1: lantern(405, -150),
-  lantern2: lantern(405, 0),
-  lantern3: lantern(372, 150),
+  lantern1: lantern(410, -165),
+  lantern2: lantern(426, -15),
+  lantern3: lantern(376, 160),
 };
 
+/** Its post, the bend at the top and the lantern hanging off it. */
 function lantern(right: number, down: number): Block {
   const p = onScreen(right, down);
-  return blockAt(p.x, p.y, 9, 9, 0, 140);
+  return blockAt(p.x, p.y, 14, 14, 0, 127);
 }
 
 /** The room the decor on the floor takes. */
