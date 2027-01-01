@@ -208,6 +208,12 @@ export const en = {
       bakmiGodhog: 'Warm noodle soup, so good.',
       bakmiGoreng: 'Those fried noodles!',
       kopiJoss: 'Charcoal coffee, what a kick!',
+      jadahTempe: 'Sticky rice and sweet tempe go so well!',
+      mendoan: 'Tempe fritters, straight from the wok!',
+      ubiBakar: 'Soft, smoky and as sweet as honey!',
+      miOngklok: 'Noodles with satay on top? Genius!',
+      wedangRonde: 'Chewy rice balls in hot ginger. Bliss!',
+      wedangUwuh: 'A whole spice garden in one glass!',
     },
   },
 
@@ -340,6 +346,12 @@ export const en = {
     bakmiGodhog: 'Noodle Soup',
     bakmiGoreng: 'Fried Noodles',
     kopiJoss: 'Kopi Joss',
+    jadahTempe: 'Jadah Tempe',
+    mendoan: 'Tempe Fritters',
+    ubiBakar: 'Sweet Potato',
+    miOngklok: 'Ongklok Noodles',
+    wedangRonde: 'Wedang Ronde',
+    wedangUwuh: 'Wedang Uwuh',
   },
 
   trait: {

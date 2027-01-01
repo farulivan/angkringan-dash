@@ -34,7 +34,13 @@ export type DishId =
   | 'rotiBakar'
   | 'bakmiGodhog'
   | 'bakmiGoreng'
-  | 'kopiJoss';
+  | 'kopiJoss'
+  | 'jadahTempe'
+  | 'mendoan'
+  | 'ubiBakar'
+  | 'miOngklok'
+  | 'wedangRonde'
+  | 'wedangUwuh';
 
 export interface DishDef {
   id: DishId;
@@ -54,6 +60,12 @@ export const DISHES: Record<DishId, DishDef> = {
   bakmiGodhog: { id: 'bakmiGodhog', icon: 'dish_bakmigodhog', price: 11, cook: 6 },
   bakmiGoreng: { id: 'bakmiGoreng', icon: 'dish_bakmigoreng', price: 10, cook: 5.5 },
   kopiJoss: { id: 'kopiJoss', icon: 'dish_kopijoss', price: 12, cook: 5 },
+  jadahTempe: { id: 'jadahTempe', icon: 'dish_jadahtempe', price: 8, cook: 4.5 },
+  mendoan: { id: 'mendoan', icon: 'dish_mendoan', price: 9, cook: 5 },
+  ubiBakar: { id: 'ubiBakar', icon: 'dish_ubibakar', price: 9, cook: 4.5 },
+  miOngklok: { id: 'miOngklok', icon: 'dish_miongklok', price: 11, cook: 6 },
+  wedangRonde: { id: 'wedangRonde', icon: 'dish_wedangronde', price: 10, cook: 5.5 },
+  wedangUwuh: { id: 'wedangUwuh', icon: 'dish_wedanguwuh', price: 12, cook: 5 },
 };
 
 export interface TraitDef {
