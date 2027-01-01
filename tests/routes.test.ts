@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ACROSS, benches, clusterOffsets, seats, type Block, type TableDef, type Vec } from '../src/sim/layout';
+import { ACROSS, benches, clusterOffsets, seats, tableSpot, type Block, type TableDef, type Vec } from '../src/sim/layout';
 import { PLACES, type PlaceId } from '../src/sim/places';
-import { DECOR_ROOM, FIRE, PERK_ROOM, RAILING, SCENERY, SPRING_AT } from '../src/sim/places/forestLayout';
+import { BASKET, DECOR_ROOM, FIRE, PERK_ROOM, RAILING, SCENERY, SPRING_AT } from '../src/sim/places/forestLayout';
 import {
   BIRDCAGE_ARM,
   DECOR,
@@ -145,11 +145,14 @@ function* along(path: Vec[]): Generator<Vec> {
   }
 }
 
+/** The furniture, and what else stands on the floor. */
+const solidIn = (id: PlaceId): Shape[] => [...PLACES[id].layout.tables.flatMap((t) => [box(`table ${t.id}`, t, t.size / 2, t.size / 2), ...benchesOf(t)]), ...STANDING[id]];
+
 /** What a guest walking a path bumps into, by name, among other guests and leaving out what `skip` picks. */
 type Bumps = (path: Vec[], guests?: Vec[], skip?: (s: Shape) => boolean) => string[];
 
 function bumpsIn(id: PlaceId): Bumps {
-  const solid = [...PLACES[id].layout.tables.flatMap((t) => [box(`table ${t.id}`, t, t.size / 2, t.size / 2), ...benchesOf(t)]), ...STANDING[id]];
+  const solid = solidIn(id);
   return (path, guests = [], skip = () => false) => {
     const hit = new Set<string>();
     for (const p of along(path)) {
@@ -263,6 +266,24 @@ for (const { id, layout } of Object.values(PLACES)) {
     });
   });
 }
+
+describe('forest: the Back Basket', () => {
+  it('has room behind Rabbit at every stop, with every seat taken', () => {
+    const { tables, kitchen, tub, fire } = forest.layout;
+    const solid = [...solidIn('forest'), ...tables.flatMap((t) => seats(t).map((s, i) => circle(`table ${t.id}'s guest ${i}`, s, BODY)))];
+    const stops = { kitchen, tub, fire: fire!.spot, woodpile: { ...fire!.spot, face: fire!.wood.face }, ...Object.fromEntries(tables.map((t) => [`table ${t.id}`, tableSpot(t)])) };
+    for (const [name, { x, y, face }] of Object.entries(stops)) {
+      const hit = new Set<string>();
+      for (let back = BODY; back <= BASKET.reach; back++) {
+        for (let side = -BASKET.half; side <= BASKET.half; side++) {
+          const p = { x: x - Math.sin(face) * back + Math.cos(face) * side, y: y - Math.cos(face) * back - Math.sin(face) * side };
+          for (const s of solid) if (s.edge(p) < 0) hit.add(s.name);
+        }
+      }
+      expect([...hit], name).toEqual([]);
+    }
+  });
+});
 
 describe('town: the tip box and the stools', () => {
   const { tables } = town.layout;

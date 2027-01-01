@@ -7,6 +7,7 @@ import { PAL } from '../materials';
 import { log } from './campfire';
 import { kettle } from './stall';
 import { buildMusician, type Busker } from './upgrades';
+import { lining, mesh, outline, rim, weave, type WickerShape } from './wicker';
 
 /**
  * What the Pine Forest's perks put in the clearing, apart from the firewood and the hearth, which
@@ -283,6 +284,96 @@ export function buildSarong(i: number, home: THREE.Vector3): Sarong {
   worn.position.y = NECK;
   worn.visible = false;
   return { hung, home, worn };
+}
+
+// ---------------------------------------------------------------------------
+// Back basket
+// ---------------------------------------------------------------------------
+
+export interface BackBasket {
+  /** Goes on the wearer's `body`, so it sways with each step. */
+  object: THREE.Group;
+  /** Over its mouth, in world space, for something on its way in. */
+  mouth(out: THREE.Vector3): THREE.Vector3;
+  /** Stand these plates in it, the first against the wearer's back. */
+  stow(plates: THREE.Object3D[]): void;
+}
+
+/** Flat enough that nothing behind Rabbit is in its way at any table (`BASKET` in forestLayout.ts). */
+const BASKET_SHAPE: WickerShape = { y: [0.19, 0.5], x: [0.115, 0.15], z: [0.062, 0.083], corners: 2.8 };
+/** Its middle, this far behind the wearer's. */
+const BASKET_BACK = 0.286;
+/** The size of a plate in it, next to one on a table. */
+export const STOWED = 0.7;
+const SLING = ['#9fb2ea', '#fff1d6', '#8497d8', '#fff1d6', '#9fb2ea'];
+/** The sling's stripes, each from one edge to the other as shares of its width. */
+const SLING_AT = [0, 0.3, 0.42, 0.58, 0.7, 1];
+/** A strap's way from beside the basket's rim over a shoulder, down the chest and back under the arm. */
+const STRAP: [x: number, y: number, z: number][] = [
+  [0.125, 0.47, -0.2], [0.118, 0.57, -0.168], [0.113, 0.638, -0.085], [0.11, 0.66, 0], [0.113, 0.64, 0.09], [0.12, 0.57, 0.165], [0.132, 0.485, 0.208],
+  [0.158, 0.41, 0.19], [0.2, 0.355, 0.118], [0.226, 0.335, 0], [0.205, 0.33, -0.11], [0.15, 0.33, -0.2],
+];
+
+/** A strip of the sling along `path`, `width` wide, lying on whatever is `inward` of it. */
+function slingStrip(path: THREE.Vector3[], width: number, inward: (p: THREE.Vector3) => THREE.Vector3): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3(path);
+  const steps = 28;
+  const colors = SLING.map((c) => new THREE.Color(c));
+  const rows = Array.from({ length: steps + 1 }, (_, i) => {
+    const p = curve.getPoint(i / steps);
+    const out = p.clone().sub(inward(p)).normalize();
+    return { p, out, side: new THREE.Vector3().crossVectors(out, curve.getTangent(i / steps)).normalize() };
+  });
+  // Two points at each edge between two colours keep it crisp, and one more tucks each side of the strip in.
+  const last = SLING.length * 2 + 1;
+  return mesh(
+    steps + 1,
+    last + 1,
+    (i, j) => {
+      const { p, out, side } = rows[i];
+      const edge = j === 0 || j === last;
+      const at = SLING_AT[Math.min(SLING_AT.length - 1, Math.floor(j / 2))];
+      return p.clone().addScaledVector(side, (at - 0.5) * width).addScaledVector(out, edge ? -0.012 : 0);
+    },
+    (_, j) => colors[THREE.MathUtils.clamp(Math.floor((j - 1) / 2), 0, SLING.length - 1)],
+  );
+}
+
+/**
+ * A woven basket in a lurik sling, for carrying on the back (keranjang gendong). Built round the
+ * wearer's own origin, facing +Z.
+ */
+export function buildBackBasket(): BackBasket {
+  const k = new Kit();
+  const back = { z: -BASKET_BACK };
+  k.addPainted('toy', weave(BASKET_SHAPE, { stakes: 16, rows: 6, strand: '#f3cc92', stake: '#dba768' }), back);
+  k.addPainted('toy', lining(BASKET_SHAPE, '#c9965a', 0.6), back);
+  k.addPainted('toy', rim(BASKET_SHAPE, 0.0125, '#f8dca6', '#b9824c'), back);
+  // The sling cradles the basket low on its back, and two straps go over the shoulders.
+  const on = outline(BASKET_SHAPE);
+  const cradle = Array.from({ length: 13 }, (_, i) => {
+    const t = i / 12;
+    return on(0.14 + t * 0.72, 0.6 - Math.sin(Math.PI * t) * 0.24, 0.0115);
+  });
+  k.addPainted('fabric', slingStrip(cradle, 0.088, (p) => v3(0, p.y, 0)), back);
+  for (const s of [-1, 1]) {
+    k.addPainted('fabric', slingStrip(STRAP.map(([x, y, z]) => v3(x * s, y, z)), 0.05, (p) => v3(0, Math.min(p.y, 0.5), 0)));
+  }
+  const object = k.build();
+  return {
+    object,
+    mouth: (out) => object.localToWorld(out.set(0, BASKET_SHAPE.y[1] + 0.04, -BASKET_BACK)),
+    stow(plates) {
+      plates.forEach((o, i) => {
+        object.add(o);
+        // On edge and leaning on the wearer, each turned its own way, with what's left on it facing back.
+        o.position.set([-0.016, 0.018, -0.01, 0.014][i], 0.525 + (i % 2) * 0.012, -BASKET_BACK + 0.058 - i * 0.03);
+        o.rotation.set(-Math.PI / 2 + 0.3, 0, 0);
+        o.rotateY([-0.3, 0.5, 1.2, -0.9][i]);
+        o.scale.setScalar(STOWED);
+      });
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------

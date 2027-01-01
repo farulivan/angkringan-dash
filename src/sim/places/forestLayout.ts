@@ -55,7 +55,7 @@ export const PERK_ROOM = {
   /** The stones of the large hearth, in place of the small ring. */
   hearth: blockAt(FIRE.x, FIRE.y, 53, 53, 0, 30),
   /** The chopping block, in front of the firewood and to its left on screen. */
-  block: blockAt(140, 216, 18, 18, 0, 55),
+  block: blockAt(149, 216, 18, 18, 0, 55),
   /** A frame at the railing, over the town's lights. */
   photo: blockAt(-436, 70, 24, 50, 0, 165),
   /** The stand every diner passes on the way out. */
@@ -63,7 +63,7 @@ export const PERK_ROOM = {
   /** Hung over the railing. */
   sarongs: blockAt(-400, 170, 6, 44, 40, 95),
   /** On a log on the far side of the fire from the cart. */
-  singer: blockAt(228, 122, 24, 24, 0, 125),
+  singer: blockAt(215, 138, 24, 27, 0, 125),
   /** Hung from the tent, off the cook's free hand. */
   drum: blockAt(CART_AT.x - 60, CART_AT.y - 50, 11, 11, 89, 133),
   /** The helper past the cart's far end, and the clay stove in front of them. */
@@ -74,6 +74,9 @@ export const PERK_ROOM = {
   lantern2: lantern(426, -15),
   lantern3: lantern(376, 160),
 };
+
+/** The Back Basket: how far it reaches behind the middle of whoever wears it, and half its width. */
+export const BASKET = { reach: 38, half: 17 };
 
 /** Its post, the bend at the top and the lantern hanging off it. */
 function lantern(right: number, down: number): Block {

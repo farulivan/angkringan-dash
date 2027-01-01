@@ -89,6 +89,8 @@ interface Held {
   kind: 'dish' | 'dirty';
   groupId: number;
   tableId: number;
+  /** In the basket on Rabbit's back instead of the hands. */
+  stowed: boolean;
   landed: boolean;
 }
 
@@ -100,6 +102,8 @@ interface Flight {
   dur: number;
   /** Height of the arc at its middle, in metres. */
   arc: number;
+  /** How far it swings out to the side at its middle, for going round someone. */
+  round?: THREE.Vector3;
   done?: () => void;
 }
 
@@ -2007,10 +2011,12 @@ export class ShiftScene extends Phaser.Scene {
 
   /**
    * Keep what Rabbit carries in step with the sim. A plate comes off the pass (or a table) into
-   * the hands; when it leaves the hands it goes onto the guests' table, or into the wash.
+   * the hands; when it leaves the hands it goes onto the guests' table, or into the wash. A dirty
+   * one goes in the Back Basket while there's room in it.
    */
   private syncHands() {
     const hands = this.sim.hero.hands;
+    const { hero } = this.world;
     const want = new Set(hands.map((it) => this.handKey(it)));
     let changed = false;
     for (const it of hands) {
@@ -2039,21 +2045,26 @@ export class ShiftScene extends Phaser.Scene {
           obj.position.set(x / 100, hh / 100, y / 100);
         }
       }
-      const entry: Held = { obj, kind: it.kind, groupId: it.kind === 'dish' ? it.groupId : -1, tableId: it.tableId, landed: false };
+      const stowed = it.kind === 'dirty' && [...this.held.values()].filter((e) => e.stowed).length < this.sim.stats.basket;
+      const entry: Held = { obj, kind: it.kind, groupId: it.kind === 'dish' ? it.groupId : -1, tableId: it.tableId, stowed, landed: false };
       this.held.set(key, entry);
-      this.tweens.killTweensOf(this.world.hero.char);
-      this.world.hero.char.reach = 1;
-      this.fly(obj, (out) => this.world.hero.char.handsPoint(out), 0.24, 0.1, () => {
+      this.tweens.killTweensOf(hero.char);
+      hero.char.reach = 1;
+      const land = () => {
         entry.landed = true;
-        this.world.hero.char.reach = 0;
+        hero.char.reach = 0;
         this.holdLanded();
-      });
+      };
+      if (stowed) this.camp!.stow(obj, land);
+      else this.fly(obj, (out) => hero.char.handsPoint(out), 0.24, 0.1, land);
     }
+    let tossed = 0;
     for (const [key, e] of this.held) {
       if (want.has(key)) continue;
       this.held.delete(key);
       changed = true;
-      this.releaseHeld(e);
+      if (e.stowed) this.camp!.unstow(e.obj, tossed++, this.basin, () => this.world.drop(e.obj));
+      else this.releaseHeld(e);
     }
     if (changed) this.holdLanded();
   }
@@ -2080,14 +2091,20 @@ export class ShiftScene extends Phaser.Scene {
       this.world.drop(o);
       return;
     }
-    const { wash } = this.plan;
-    const basin = new THREE.Vector3((wash.x + 10) / 100, 0.6, wash.y / 100);
-    this.fly(o, (out) => out.copy(basin), 0.3, 0.15, () => this.world.drop(o));
+    this.fly(o, (out) => out.copy(this.basin), 0.3, 0.15, () => this.world.drop(o));
   }
 
-  /** Put what's landed in the hands: one or two plates in the hands, more on a tray. */
+  /** Over the water the dishes go into, in world metres. */
+  private get basin(): THREE.Vector3 {
+    const { wash } = this.plan;
+    return new THREE.Vector3((wash.x + 10) / 100, 0.6, wash.y / 100);
+  }
+
+  /** Put what's landed where it's carried: in the basket, one or two plates in the hands, more on a tray. */
   private holdLanded() {
-    const items = [...this.held.values()].filter((e) => e.landed).map((e) => e.obj);
+    const landed = [...this.held.values()].filter((e) => e.landed);
+    this.world.basket?.stow(landed.filter((e) => e.stowed).map((e) => e.obj));
+    const items = landed.filter((e) => !e.stowed).map((e) => e.obj);
     const char = this.world.hero.char;
     if (items.length <= 2) {
       if (this.tray) {
@@ -2110,12 +2127,12 @@ export class ShiftScene extends Phaser.Scene {
     });
   }
 
-  private fly(obj: THREE.Object3D, to: Flight['to'], dur: number, arc: number, done?: () => void) {
+  private fly(obj: THREE.Object3D, to: Flight['to'], dur: number, arc: number, done?: () => void, round?: THREE.Vector3) {
     const from = obj.getWorldPosition(new THREE.Vector3());
     if (obj.parent !== this.world.scene) this.world.scene.attach(obj);
     obj.scale.setScalar(1);
     this.flights = this.flights.filter((f) => f.obj !== obj);
-    this.flights.push({ obj, from, to, t: 0, dur, arc, done });
+    this.flights.push({ obj, from, to, t: 0, dur, arc, round, done });
   }
 
   private updateFlights(dt: number) {
@@ -2126,7 +2143,9 @@ export class ShiftScene extends Phaser.Scene {
       const k = THREE.MathUtils.smoothstep(f.t, 0, 1);
       f.to(dest);
       f.obj.position.lerpVectors(f.from, dest, k);
-      f.obj.position.y += Math.sin(Math.PI * f.t) * f.arc;
+      const out = Math.sin(Math.PI * f.t);
+      f.obj.position.y += out * f.arc;
+      if (f.round) f.obj.position.addScaledVector(f.round, out);
       if (f.t >= 1) {
         this.flights.splice(this.flights.indexOf(f), 1);
         f.done?.();

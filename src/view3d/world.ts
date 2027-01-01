@@ -4,7 +4,7 @@ import { IsoCamera, M, type ScreenPoint } from './camera';
 import { frameFor, gameView, passPoint, plan, setPlace } from './plan';
 import { Stage } from './stage';
 import { buildLog, type CampfireModel } from './env/campfire';
-import type { CampThings } from './env/campPerks';
+import { buildBackBasket, type BackBasket, type CampThings } from './env/campPerks';
 import { buildDish, type Food } from './env/dishes';
 import { SHELLS, buildWovenTray } from './env/upgrades';
 import { Character } from './actors/character';
@@ -224,6 +224,9 @@ const BUILDERS: Record<PlaceId, (site: Site) => Things> = { town: buildTown, for
 /** How much of the picture's height is sharp on High. The forest's stall reaches closer to both edges. */
 const SHARP: Record<PlaceId, number> = { town: 0.76, forest: 0.88 };
 
+/** The perks Rabbit wears, and how high up, in cm. */
+const WORN: Partial<Record<NewThing, number>> = { sandals: 10, basket: 45 };
+
 /** What has a ring on the floor round it that lights up under the pointer. */
 type Spot = 'kitchen' | 'tub' | 'fire';
 
@@ -236,6 +239,8 @@ export class World3D {
   readonly iso: IsoCamera;
   readonly stage: Stage;
   readonly hero: Actor;
+  /** On Rabbit's back, if the stall has the Back Basket. */
+  readonly basket?: BackBasket;
   /** Panda works the grill harder while anything is cooking. */
   cooking = false;
   /** The helper fans hard while a dish cooks on the clay stove. */
@@ -291,6 +296,11 @@ export class World3D {
     this.heroRing.position.y = 0.006;
     this.heroRing.renderOrder = 2;
     rabbit.root.add(this.heroRing);
+    if (opts.build.perks.basket) {
+      this.basket = buildBackBasket();
+      rabbit.body.add(this.basket.object);
+      this.reveals.piece('basket', this.basket.object);
+    }
     scene.add(rabbit.root);
     this.hero = new Actor(rabbit, 0, 0);
 
@@ -301,14 +311,14 @@ export class World3D {
 
   /**
    * Bring in what a new perk or piece of decor put in the stall, and return a beat for each piece.
-   * The sandals, with nothing of their own to pop, get one beat at Rabbit's feet.
+   * What Rabbit wears gets one beat wherever Rabbit is.
    */
   reveal(id: NewThing): RevealBeat[] {
-    const sandals = id === 'sandals' && this.reveals.isNew(id);
+    const worn = this.reveals.isNew(id) ? WORN[id] : undefined;
     const beats = this.reveals.start(id);
+    if (worn === undefined) return beats;
     // The box is all of Rabbit, so the label clears their head.
-    if (sandals) beats.push({ at: at(this.hero.x, this.hero.y, 10), box: new THREE.Box3().setFromObject(this.hero.char.root), delay: 0 });
-    return beats;
+    return [{ at: at(this.hero.x, this.hero.y, worn), box: new THREE.Box3().setFromObject(this.hero.char.root), delay: 0 }];
   }
 
   get cook(): Character {

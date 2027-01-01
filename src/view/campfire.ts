@@ -18,7 +18,7 @@ const TOSS = 0.32;
 const SPARKS = { high: 210, low: 620 };
 
 /** Send a thing through the air to a point that may move, in `dur` seconds, `arc` metres over the straight line. */
-export type Fly = (obj: THREE.Object3D, to: (out: THREE.Vector3) => THREE.Vector3, dur: number, arc: number, done?: () => void) => void;
+export type Fly = (obj: THREE.Object3D, to: (out: THREE.Vector3) => THREE.Vector3, dur: number, arc: number, done?: () => void, round?: THREE.Vector3) => void;
 
 /**
  * The campfire's side of a night. The sim says how much of it is left; this burns the flames down

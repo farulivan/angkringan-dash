@@ -6,7 +6,7 @@ import type { ShiftSim } from '../sim/shift';
 import type { CampThings, Sarong } from '../view3d/env/campPerks';
 import { plan } from '../view3d/plan';
 import { HEIGHT } from '../view3d/site';
-import { NECK, STROKES } from '../view3d/env/campPerks';
+import { NECK, STOWED, STROKES } from '../view3d/env/campPerks';
 import type { Actor, World3D } from '../view3d/world';
 import { sfx } from './audio';
 import type { Fly } from './campfire';
@@ -47,6 +47,8 @@ const NEXT_MUG = 150;
 const NEXT_WRAP = 150;
 /** Milliseconds between two curls of steam off one mug. */
 const MUG_STEAM = 850;
+/** Seconds a dirty plate takes round Rabbit's side, into the basket or out of it. */
+const STOW_S = 0.4;
 /** How far a guest can toss a sarong back over the railing, in cm. */
 const TOSS_FROM = 300;
 
@@ -138,8 +140,45 @@ export class CampPerks {
     const round = this.rounds.get(tableId);
     if (!round) return;
     this.rounds.delete(tableId);
-    const hands = this.world.hero.char;
-    for (const { mug } of round.cups) this.fly(mug, (out) => hands.handsPoint(out), 0.24, 0.12, () => this.camp.mugs!.remove(mug));
+    const { basket, hero } = this.world;
+    for (const { mug } of round.cups) {
+      const gone = () => this.camp.mugs!.remove(mug);
+      if (basket) this.fly(mug, (out) => basket.mouth(out), STOW_S, 0.1, gone, this.roundRabbit());
+      else this.fly(mug, (out) => hero.char.handsPoint(out), 0.24, 0.12, gone);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Back basket
+  // ---------------------------------------------------------------------------
+
+  /** A dirty plate goes round Rabbit's side into the basket, turning on edge as it goes. */
+  stow(plate: THREE.Object3D, landed: () => void) {
+    const { basket, hero } = this.world;
+    const { tweens } = this.scene;
+    const land = () => {
+      tweens.killTweensOf([plate.rotation, plate.scale]);
+      landed();
+    };
+    this.fly(plate, (out) => basket!.mouth(out), STOW_S, 0.16, land, this.roundRabbit());
+    plate.rotation.set(0, hero.rest ?? hero.face, 0, 'YXZ');
+    tweens.add({ targets: plate.rotation, x: -1.2, duration: STOW_S * 1000 });
+    tweens.add({ targets: plate.scale, x: STOWED, y: STOWED, z: STOWED, duration: STOW_S * 1000 });
+  }
+
+  /** And back round into the wash, the `i`th of them a moment after the one before. */
+  unstow(plate: THREE.Object3D, i: number, basin: THREE.Vector3, done: () => void) {
+    this.scene.time.delayedCall(i * 90, () => {
+      this.fly(plate, (out) => out.copy(basin), STOW_S, 0.3, done, this.roundRabbit());
+      plate.scale.setScalar(STOWED);
+    });
+  }
+
+  /** Out past Rabbit's elbow, on the side nearer the camera. */
+  private roundRabbit(): THREE.Vector3 {
+    const { rest, face } = this.world.hero;
+    const [x, z] = [Math.cos(rest ?? face), -Math.sin(rest ?? face)];
+    return new THREE.Vector3(x, 0, z).multiplyScalar(x + z > 0 ? 0.42 : -0.42);
   }
 
   update(dt: number, live: boolean) {
