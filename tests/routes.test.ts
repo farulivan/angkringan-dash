@@ -1,26 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { ACROSS, benches, clusterOffsets, seats, type TableDef, type Vec } from '../src/sim/layout';
+import { ACROSS, benches, clusterOffsets, seats, type Block, type TableDef, type Vec } from '../src/sim/layout';
+import { PLACES, type PlaceId } from '../src/sim/places';
+import { DECOR_ROOM, FIRE, PERK_ROOM, RAILING, SPRING_AT } from '../src/sim/places/forestLayout';
 import {
   BIRDCAGE_ARM,
   DECOR,
   HELPER_TURN,
-  LINE_MOUTH,
   PERK_SPOTS,
   POLES,
   QUEUE_ROPE,
   QUEUE_SPOTS,
   SPEAKER_OFF,
-  STALL_AT,
   STOOL,
   STOOL_ACROSS,
   STOVE_OFF,
-  TABLES,
   TIP_BOX,
-  WALKWAYS,
   arrival,
-  dropExit,
-  lineEntry,
-  lineExit,
   stoolEntry,
   stoolExit,
   stoolFor,
@@ -29,13 +24,12 @@ import {
   stoolSpot,
   stoolUp,
   stoolWay,
-  tableExit,
   tipExit,
   turnBack,
 } from '../src/sim/places/townLayout';
 
 /**
- * In Town Park, guests walk round what stands on the floor, never through it. Every route a guest
+ * Guests walk round what stands on the floor, never through it. In each place, every route a guest
  * takes into the line, out of it, up from a seat, or down from the player's hand is walked against
  * the furniture, the decor and the other guests, with the house full. Footprints are measured from
  * the props' builders, in centimetres.
@@ -43,7 +37,7 @@ import {
 
 /** A guest's half-width at the hips (`TORSO` in character.ts). */
 const BODY = 21;
-/** A guest's head (`BODY.headR`), the part that meets the rope, which hangs at head height. */
+/** A guest's head (`BODY.headR`), the part that meets a rope hung at head height. */
 const HEAD = 34;
 
 interface Shape {
@@ -70,51 +64,73 @@ function box(name: string, c: Vec, hu: number, hv: number, turn = 0): Shape {
   };
 }
 
+const block = (name: string, b: Block): Shape => box(name, { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }, (b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2);
+
 function benchesOf(t: TableDef): Shape[] {
   // buildBench: 50 cm a guest plus 6, and 30 deep.
   const half = (50 * (t.seats / 2) + 6) / 2;
   return benches(t).map((b, i) => box(`table ${t.id}'s ${i ? 'back' : 'side'} bench`, b, b.alongX ? half : 15, b.alongX ? 15 : half));
 }
 
-/** Everything solid on the floor, met at the hips. */
-const SOLID: Shape[] = [
-  ...TABLES.flatMap((t) => [box(`table ${t.id}`, t, t.size / 2, t.size / 2), ...benchesOf(t)]),
-  // stall.ts: the cart body from 26 cm behind its centre to its top's overhang in front.
-  box('the cart', { x: STALL_AT.x + 24, y: STALL_AT.y - 15 }, 50, 140),
-  ...[-202, 202].map((dy) => circle('a tent pole', { x: STALL_AT.x + 91, y: STALL_AT.y + dy }, 5)),
-  circle('the banana plant', DECOR.banana, 34),
-  circle('the snake plant', DECOR.snakePlant, 26),
-  // decor.ts: three pots in a cluster 96 across, and the birdcage's crossed foot 46 across with
-  // its cage hung an arm's length to the left on screen, low enough to meet a guest's head.
-  circle('the potted flowers', DECOR.flowers, 48),
-  circle("the birdcage's stand", DECOR.birdcage, 24),
-  circle('the birdcage', { x: DECOR.birdcage.x - BIRDCAGE_ARM * ACROSS.x, y: DECOR.birdcage.y - BIRDCAGE_ARM * ACROSS.y }, 24),
-  circle("the petromax's post", DECOR.lamp, 15),
-  // An A-frame 60 wide and 40 across its feet, turned to face the camera.
-  box('the menu board', DECOR.board, 30, 20, -Math.PI / 4),
-  ...POLES.map((p) => circle('a bulb-string pole', p, 15)),
-  ...QUEUE_ROPE.posts.map((x) => circle("a rope's post", { x, y: QUEUE_ROPE.y }, 10)),
-  // upgrades.ts: the radio's cabinet 67 by 40 turned to face the camera, its speaker 36 by 34, and
-  // the busker with the tin at its feet.
-  box('the radio corner', PERK_SPOTS.radio, 34, 20, -Math.PI / 4),
-  box("the radio's speaker", { x: PERK_SPOTS.radio.x + SPEAKER_OFF * ACROSS.x, y: PERK_SPOTS.radio.y + SPEAKER_OFF * ACROSS.y }, 18, 17, -Math.PI / 4),
-  circle('the busker', PERK_SPOTS.busker, 50),
-  // The cat's basket, 35 round to the outside of its rim, at the world's CAT_SCALE of 1.2, with
-  // its crate's corners under the rim. The helper, and the crate under the clay stove, 44 by 40,
-  // turned with the corner.
-  circle("the cat's bed", PERK_SPOTS.cat, 42),
-  circle('the helper', PERK_SPOTS.helper, 24),
-  box(
-    "the helper's stove",
-    { x: PERK_SPOTS.helper.x + STOVE_OFF * Math.sin(HELPER_TURN), y: PERK_SPOTS.helper.y + STOVE_OFF * Math.cos(HELPER_TURN) },
-    22,
-    20,
-    -HELPER_TURN,
-  ),
-];
+const { town, forest } = PLACES;
 
-/** The line's rope, met at head height. */
-const ROPE = box('the rope', { x: (QUEUE_ROPE.posts[0] + QUEUE_ROPE.posts[3]) / 2, y: QUEUE_ROPE.y }, (QUEUE_ROPE.posts[3] - QUEUE_ROPE.posts[0]) / 2, 2);
+/** What stands on each place's floor besides the tables and their benches, met at the hips. */
+const STANDING: Record<PlaceId, Shape[]> = {
+  town: [
+    // stall.ts: the cart body from 26 cm behind its centre to its top's overhang in front.
+    box('the cart', town.layout.onCart(24, -15), 50, 140),
+    ...[-202, 202].map((along) => circle('a tent pole', town.layout.onCart(91, along), 5)),
+    circle('the banana plant', DECOR.banana, 34),
+    circle('the snake plant', DECOR.snakePlant, 26),
+    // decor.ts: three pots in a cluster 96 across, and the birdcage's crossed foot 46 across with
+    // its cage hung an arm's length to the left on screen, low enough to meet a guest's head.
+    circle('the potted flowers', DECOR.flowers, 48),
+    circle("the birdcage's stand", DECOR.birdcage, 24),
+    circle('the birdcage', { x: DECOR.birdcage.x - BIRDCAGE_ARM * ACROSS.x, y: DECOR.birdcage.y - BIRDCAGE_ARM * ACROSS.y }, 24),
+    circle("the petromax's post", DECOR.lamp, 15),
+    // An A-frame 60 wide and 40 across its feet, turned to face the camera.
+    box('the menu board', DECOR.board, 30, 20, -Math.PI / 4),
+    ...POLES.map((p) => circle('a bulb-string pole', p, 15)),
+    ...QUEUE_ROPE.posts.map((x) => circle("a rope's post", { x, y: QUEUE_ROPE.y }, 10)),
+    // upgrades.ts: the radio's cabinet 67 by 40 turned to face the camera, its speaker 36 by 34,
+    // and the busker with the tin at its feet.
+    box('the radio corner', PERK_SPOTS.radio, 34, 20, -Math.PI / 4),
+    box("the radio's speaker", { x: PERK_SPOTS.radio.x + SPEAKER_OFF * ACROSS.x, y: PERK_SPOTS.radio.y + SPEAKER_OFF * ACROSS.y }, 18, 17, -Math.PI / 4),
+    circle('the busker', PERK_SPOTS.busker, 50),
+    // The cat's basket, 35 round to the outside of its rim, at the world's CAT_SCALE of 1.2, with
+    // its crate's corners under the rim. The helper, and the crate under the clay stove, 44 by 40,
+    // turned with the corner.
+    circle("the cat's bed", PERK_SPOTS.cat, 42),
+    circle('the helper', PERK_SPOTS.helper, 24),
+    box(
+      "the helper's stove",
+      { x: PERK_SPOTS.helper.x + STOVE_OFF * Math.sin(HELPER_TURN), y: PERK_SPOTS.helper.y + STOVE_OFF * Math.cos(HELPER_TURN) },
+      22,
+      20,
+      -HELPER_TURN,
+    ),
+    // The tip box and the crate under it (`buildTipBox`), all of it below head height.
+    box('the tip box', TIP_BOX, 24, 12),
+  ],
+  forest: [
+    // The same cart, mirrored.
+    box('the cart', forest.layout.onCart(24, -15), 140, 50),
+    ...[-202, 202].map((along) => circle('a tent pole', forest.layout.onCart(91, along), 5)),
+    box('the spring', SPRING_AT, 34, 95),
+    // The stones, and room for the heat.
+    circle('the campfire', FIRE, FIRE.r + 8),
+    // Logs 60 long stacked 40 deep, their ends to the camera.
+    box('the woodpile', FIRE.wood, 30, 20, -Math.PI / 4),
+    box('the railing', { x: RAILING.x, y: (RAILING.y0 + RAILING.y1) / 2 }, 6, (RAILING.y1 - RAILING.y0) / 2),
+    ...Object.entries({ ...PERK_ROOM, ...DECOR_ROOM }).map(([name, b]) => block(name, b)),
+  ],
+};
+
+/** What hangs at head height: Town Park's rope along the line, and the trays on the cart's front post in the forest (`hangTrays`). */
+const HANGING: Record<PlaceId, Shape> = {
+  town: box('the rope', { x: (QUEUE_ROPE.posts[0] + QUEUE_ROPE.posts[3]) / 2, y: QUEUE_ROPE.y }, (QUEUE_ROPE.posts[3] - QUEUE_ROPE.posts[0]) / 2, 2),
+  forest: box('the trays', { x: forest.layout.onCart(91, 202).x + 5, y: forest.layout.onCart(91, 202).y + 5 }, 20, 2, -Math.PI / 4),
+};
 
 /** Points every 2 cm along a route. */
 function* along(path: Vec[]): Generator<Vec> {
@@ -126,123 +142,150 @@ function* along(path: Vec[]): Generator<Vec> {
   }
 }
 
-/** What a guest walking `path` bumps into, by name. */
-function bumps(path: Vec[], guests: Vec[] = [], skip: (s: Shape) => boolean = () => false): string[] {
-  const hit = new Set<string>();
-  for (const p of along(path)) {
-    for (const s of SOLID) if (!skip(s) && s.edge(p) < BODY) hit.add(s.name);
-    if (ROPE.edge(p) < HEAD) hit.add(ROPE.name);
-    for (const g of guests) if (Math.hypot(p.x - g.x, p.y - g.y) < 2 * BODY) hit.add(`a guest at (${Math.round(g.x)}, ${Math.round(g.y)})`);
-  }
-  return [...hit];
+/** What a guest walking a path bumps into, by name, among other guests and leaving out what `skip` picks. */
+type Bumps = (path: Vec[], guests?: Vec[], skip?: (s: Shape) => boolean) => string[];
+
+function bumpsIn(id: PlaceId): Bumps {
+  const solid = [...PLACES[id].layout.tables.flatMap((t) => [box(`table ${t.id}`, t, t.size / 2, t.size / 2), ...benchesOf(t)]), ...STANDING[id]];
+  return (path, guests = [], skip = () => false) => {
+    const hit = new Set<string>();
+    for (const p of along(path)) {
+      for (const s of solid) if (!skip(s) && s.edge(p) < BODY) hit.add(s.name);
+      if (HANGING[id].edge(p) < HEAD) hit.add(HANGING[id].name);
+      for (const g of guests) if (Math.hypot(p.x - g.x, p.y - g.y) < 2 * BODY) hit.add(`a guest at (${Math.round(g.x)}, ${Math.round(g.y)})`);
+    }
+    return [...hit];
+  };
 }
-
-/** Where the members of a group of `size` stand at line spot `i`. */
-const inLine = (size: number, i: number): Vec[] => clusterOffsets(size).map((o) => ({ x: QUEUE_SPOTS[i].x + o.x, y: QUEUE_SPOTS[i].y + o.y }));
-/** Where they sit with the stools out. */
-const onStools = (size: number, i: number): Vec[] => stoolOffsets(size, i).map((o) => ({ x: QUEUE_SPOTS[i].x + o.x, y: QUEUE_SPOTS[i].y + o.y }));
-
-/** The standby stools, each named by its row and place across it. */
-const STOOLS: Shape[] = QUEUE_SPOTS.flatMap((_, row) => STOOL_ACROSS.map((d, i) => circle(`the stool at row ${row}, ${d}`, stoolSpot(row, i), STOOL.r)));
-/** The stool under a seat. */
-const stoolAt = (p: Vec) => STOOLS.find((s) => s.edge(p) < 0)!;
-/** What a guest walking `path` bumps into with the stools out, leaving out the stools in `own`. */
-const bumpsAmongStools = (path: Vec[], guests: Vec[], own: Shape[] = []): string[] => {
-  const hit = new Set(bumps(path, guests));
-  for (const p of along(path)) for (const s of STOOLS) if (!own.includes(s) && s.edge(p) < BODY) hit.add(s.name);
-  return [...hit];
-};
-
-/** The Tip Box and the crate under it (`buildTipBox`), all of it below head height. */
-const TIP_STAND = box('the tip box', TIP_BOX, 24, 12);
-/** What a diner walking `path` bumps into with the Tip Box out. */
-const bumpsPastBox = (path: Vec[], guests: Vec[], skip?: (s: Shape) => boolean): string[] => {
-  const hit = new Set(bumps(path, guests, skip));
-  for (const p of along(path)) if (TIP_STAND.edge(p) < BODY) hit.add(TIP_STAND.name);
-  return [...hit];
-};
 
 const SIZES = [1, 2, 3, 4];
 
-describe('guest routes', () => {
-  it('leaves every seat along the aisles, clear of the tables, the decor and the other diners', () => {
-    for (const t of TABLES) {
-      const others = TABLES.filter((o) => o.id !== t.id).flatMap((o) => seats(o));
-      const own = new Set(benchesOf(t).map((b) => b.name));
-      seats(t).forEach((s, i) => {
-        // Standing up, the first step backs off the guest's own bench.
-        const path = [s, ...tableExit(s)];
-        expect(bumps(path.slice(0, 2), others, (b) => own.has(b.name)), `table ${t.id} seat ${i}, standing up`).toEqual([]);
-        expect(bumps(path.slice(1), others), `table ${t.id} seat ${i}`).toEqual([]);
-      });
-    }
-  });
+for (const { id, layout } of Object.values(PLACES)) {
+  const { tables, line, walkways } = layout;
+  const { spots } = line;
+  const bumps = bumpsIn(id);
+  /** Where the members of a group of `size` stand at place `i` in line. */
+  const inLine = (size: number, i: number): Vec[] => clusterOffsets(size).map((o) => ({ x: spots[i].x + o.x, y: spots[i].y + o.y }));
 
-  it('walks every diner out past the tip box, and the one with the tip to it and on out', () => {
-    for (const t of TABLES) {
-      const others = TABLES.filter((o) => o.id !== t.id).flatMap((o) => seats(o));
-      seats(t).forEach((s, i) => {
-        const at = `table ${t.id} seat ${i}`;
-        expect(bumpsPastBox(tableExit(s), others), at).toEqual([]);
-        const { toBox, away } = tipExit(s);
-        expect(bumpsPastBox(toBox, others), `${at}, to the tip box`).toEqual([]);
-        expect(bumpsPastBox([toBox[toBox.length - 1], ...away], others), `${at}, from the tip box`).toEqual([]);
-      });
-    }
-  });
-
-  it('walks into the line in single file, past the lamp and the board, without passing anyone', () => {
-    for (const size of SIZES) {
-      QUEUE_SPOTS.forEach((_, spot) => {
-        const ahead = QUEUE_SPOTS.slice(0, spot).flatMap((__, j) => inLine(4, j));
-        const places = inLine(size, spot);
-        // The member nearest the deck stands last in the list and arrives first.
-        places.forEach((place, i) => {
-          const settled = places.slice(i + 1);
-          const path = [arrival(i, size), ...lineEntry(place)];
-          expect(bumps(path, [...ahead, ...settled]), `party of ${size} to spot ${spot}, member ${i}`).toEqual([]);
+  describe(`${id}: guest routes`, () => {
+    it('leaves every seat clear of the tables, the decor and the other diners', () => {
+      for (const t of tables) {
+        const others = tables.filter((o) => o.id !== t.id).flatMap((o) => seats(o));
+        const own = new Set(benchesOf(t).map((b) => b.name));
+        seats(t).forEach((s, i) => {
+          // Standing up, the first step backs off the guest's own bench.
+          const path = [s, ...layout.tableExit(s)];
+          expect(bumps(path.slice(0, 2), others, (b) => own.has(b.name)), `table ${t.id} seat ${i}, standing up`).toEqual([]);
+          expect(bumps(path.slice(1), others), `table ${t.id} seat ${i}`).toEqual([]);
         });
-      });
-    }
-  });
-
-  it('stands everyone in line clear of the rope and its posts', () => {
-    for (const size of SIZES) {
-      QUEUE_SPOTS.forEach((_, spot) => {
-        for (const p of inLine(size, spot)) expect(bumps([p, p]), `party of ${size} at spot ${spot}`).toEqual([]);
-      });
-    }
-  });
-
-  it('steps out of the line onto the street, past everyone still waiting', () => {
-    for (const size of SIZES) {
-      QUEUE_SPOTS.forEach((_, spot) => {
-        // Every other spot full, and the group behind already moved up into this one.
-        const waiting = QUEUE_SPOTS.flatMap((__, j) => (j === spot ? [] : inLine(4, j)));
-        const movedUp = spot < QUEUE_SPOTS.length - 1 ? inLine(4, spot) : [];
-        for (const [i, m] of inLine(size, spot).entries()) {
-          const path = [m, ...lineExit(m)];
-          expect(bumps(path, waiting), `party of ${size} at spot ${spot}, member ${i}`).toEqual([]);
-          // The ones moving up are still a step behind while the leaver steps out.
-          expect(bumps(path.slice(1), movedUp), `party of ${size} at spot ${spot}, member ${i}, after stepping out`).toEqual([]);
-        }
-      });
-    }
-  });
-
-  it('walks a group up to a full line and back, clear of it and of anyone else on the street', () => {
-    const full = QUEUE_SPOTS.flatMap((_, j) => inLine(4, j));
-    // Guests who gave up in line, walking off along the street from every place in it.
-    const leaving = full.flatMap((m) => [...along(lineExit(m))]);
-    for (const size of SIZES) {
-      for (let i = 0; i < size; i++) {
-        const { look, away } = turnBack(i, size);
-        expect(bumps([arrival(i, size), look], full), `party of ${size}, member ${i}, walking up`).toEqual([]);
-        expect(bumps([look, ...away], [...full, ...leaving]), `party of ${size}, member ${i}, walking back`).toEqual([]);
-        // The next group can walk in while this one walks back.
-        const arriving = [0, 1, 2, 3].flatMap((j) => [...along([arrival(j, 4), LINE_MOUTH])]);
-        expect(bumps(away, arriving), `party of ${size}, member ${i}, past the next group`).toEqual([]);
       }
+    });
+
+    it('walks into the line in single file, without passing anyone', () => {
+      for (const size of SIZES) {
+        spots.forEach((_, spot) => {
+          const ahead = spots.slice(0, spot).flatMap((__, j) => inLine(4, j));
+          const places = inLine(size, spot);
+          // The last member in the list leads the file, so the others are still behind them.
+          places.forEach((place, i) => {
+            const settled = places.slice(i + 1);
+            const path = [line.arrival(i, size), ...line.entry(place)];
+            expect(bumps(path, [...ahead, ...settled]), `party of ${size} to spot ${spot}, member ${i}`).toEqual([]);
+          });
+        });
+      }
+    });
+
+    it('stands everyone in line clear of what stands along it', () => {
+      for (const size of SIZES) {
+        spots.forEach((_, spot) => {
+          for (const p of inLine(size, spot)) expect(bumps([p, p]), `party of ${size} at spot ${spot}`).toEqual([]);
+        });
+      }
+    });
+
+    it('steps out of the line and away, past everyone still waiting', () => {
+      for (const size of SIZES) {
+        spots.forEach((_, spot) => {
+          // Every other spot full, and the group behind already moved up into this one.
+          const waiting = spots.flatMap((__, j) => (j === spot ? [] : inLine(4, j)));
+          const movedUp = spot < spots.length - 1 ? inLine(4, spot) : [];
+          for (const [i, m] of inLine(size, spot).entries()) {
+            const path = [m, ...line.exit(m)];
+            expect(bumps(path, waiting), `party of ${size} at spot ${spot}, member ${i}`).toEqual([]);
+            // The ones moving up are still a step behind while the leaver steps out.
+            expect(bumps(path.slice(1), movedUp), `party of ${size} at spot ${spot}, member ${i}, after stepping out`).toEqual([]);
+          }
+        });
+      }
+    });
+
+    it('walks a group up to a full line and back, clear of it and of anyone else on the way', () => {
+      const full = spots.flatMap((_, j) => inLine(4, j));
+      // Guests who gave up in line, walking off from every place in it.
+      const leaving = full.flatMap((m) => [...along(line.exit(m))]);
+      // The next group can walk in while this one walks back.
+      const mouth = line.entry(spots[spots.length - 1])[0];
+      const arriving = [0, 1, 2, 3].flatMap((j) => [...along([line.arrival(j, 4), mouth])]);
+      for (const size of SIZES) {
+        for (let i = 0; i < size; i++) {
+          const { look, away } = line.turnBack(i, size);
+          expect(bumps([line.arrival(i, size), look], full), `party of ${size}, member ${i}, walking up`).toEqual([]);
+          expect(bumps([look, ...away], [...full, ...leaving]), `party of ${size}, member ${i}, walking back`).toEqual([]);
+          expect(bumps(away, arriving), `party of ${size}, member ${i}, past the next group`).toEqual([]);
+        }
+      }
+    });
+
+    it('sets a group carried from anywhere down on a walkway, and walks it out like a diner', () => {
+      const diners = tables.flatMap((t) => seats(t));
+      const held: Vec[] = [...tables, ...spots, layout.cart, layout.view];
+      for (const h of held) {
+        const path = layout.dropExit(h);
+        expect(bumps(path, diners), `carried at (${h.x}, ${h.y})`).toEqual([]);
+      }
+    });
+  });
+
+  describe(`${id}: Rabbit's walkways`, () => {
+    it('runs every walkway clear of the furniture, the decor and the perks', () => {
+      const { nodes, nodePos, route } = walkways;
+      for (let a = 0; a < nodes.length; a++) {
+        for (let b = 0; b < nodes.length; b++) {
+          if (a === b) continue;
+          const [from, to] = [nodes[a], nodes[b]];
+          expect(bumps([nodePos(a), ...route(a, b).map(nodePos)]), `from (${from.x}, ${from.y}) to (${to.x}, ${to.y})`).toEqual([]);
+        }
+      }
+    });
+  });
+}
+
+describe('town: the tip box and the stools', () => {
+  const { tables } = town.layout;
+  const bumps = bumpsIn('town');
+  /** Where a group sits with the stools out. */
+  const onStools = (size: number, i: number): Vec[] => stoolOffsets(size, i).map((o) => ({ x: QUEUE_SPOTS[i].x + o.x, y: QUEUE_SPOTS[i].y + o.y }));
+
+  /** The standby stools, each named by its row and place across it. */
+  const STOOLS: Shape[] = QUEUE_SPOTS.flatMap((_, row) => STOOL_ACROSS.map((d, i) => circle(`the stool at row ${row}, ${d}`, stoolSpot(row, i), STOOL.r)));
+  /** The stool under a seat. */
+  const stoolAt = (p: Vec) => STOOLS.find((s) => s.edge(p) < 0)!;
+  /** What a guest walking `path` bumps into with the stools out, leaving out the stools in `own`. */
+  const bumpsAmongStools = (path: Vec[], guests: Vec[], own: Shape[] = []): string[] => {
+    const hit = new Set(bumps(path, guests));
+    for (const p of along(path)) for (const s of STOOLS) if (!own.includes(s) && s.edge(p) < BODY) hit.add(s.name);
+    return [...hit];
+  };
+
+  it('walks a diner to the tip box and on out', () => {
+    for (const t of tables) {
+      const others = tables.filter((o) => o.id !== t.id).flatMap((o) => seats(o));
+      seats(t).forEach((s, i) => {
+        const { toBox, away } = tipExit(s);
+        expect(bumps(toBox, others), `table ${t.id} seat ${i}, to the tip box`).toEqual([]);
+        expect(bumps([toBox[toBox.length - 1], ...away], others), `table ${t.id} seat ${i}, from the tip box`).toEqual([]);
+      });
     }
   });
 
@@ -344,31 +387,6 @@ describe('guest routes', () => {
         const { look, away } = turnBack(i, size);
         expect(bumpsAmongStools([arrival(i, size), look], full), `party of ${size}, member ${i}, walking up`).toEqual([]);
         expect(bumpsAmongStools([look, ...away], full), `party of ${size}, member ${i}, walking back`).toEqual([]);
-      }
-    }
-  });
-
-  it('sets a group carried from anywhere down on an aisle, and walks it out like a diner', () => {
-    const diners = TABLES.flatMap((t) => seats(t));
-    const held: Vec[] = [...TABLES, ...QUEUE_SPOTS, STALL_AT, { x: 560, y: 650 }];
-    for (const h of held) {
-      const path = dropExit(h);
-      expect(bumps(path, diners), `carried at (${h.x}, ${h.y})`).toEqual([]);
-    }
-  });
-});
-
-describe("Rabbit's walkways", () => {
-  it('runs every walkway clear of the furniture, the decor and the perks', () => {
-    const { nodes, nodePos, route } = WALKWAYS;
-    for (let a = 0; a < nodes.length; a++) {
-      for (let b = 0; b < nodes.length; b++) {
-        if (a === b) continue;
-        const path = [nodePos(a), ...route(a, b).map(nodePos)];
-        const hit = new Set<string>();
-        for (const p of along(path)) for (const s of [...SOLID, TIP_STAND]) if (s.edge(p) < BODY) hit.add(s.name);
-        const [from, to] = [nodes[a], nodes[b]];
-        expect([...hit], `from (${from.x}, ${from.y}) to (${to.x}, ${to.y})`).toEqual([]);
       }
     }
   });

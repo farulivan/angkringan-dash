@@ -106,7 +106,8 @@ export type Target =
   | { kind: 'table'; tableId: number }
   | { kind: 'kitchen' }
   | { kind: 'dish'; dishId: number }
-  | { kind: 'tub' };
+  | { kind: 'tub' }
+  | { kind: 'fire' };
 
 export interface Task {
   id: number;
@@ -160,6 +161,9 @@ export type SimEvent =
   | { type: 'taskCancelled'; taskId: number }
   | { type: 'streak'; streak: number; groupId: number }
   | { type: 'streakLost'; streak: number }
+  | { type: 'fireLow' }
+  | { type: 'fireOut' }
+  | { type: 'fireFed'; relit: boolean }
   | { type: 'shiftEnd' };
 
 export interface ShiftConfig {
@@ -181,6 +185,8 @@ export interface ShiftConfig {
   waves: boolean;
   /** At most this many groups in at once (the tutorial brings them one by one). */
   maxGroups?: number;
+  /** Seconds the campfire takes to burn out from full, in a place that has one. */
+  burn?: number;
 }
 
 export interface ShiftResult {
@@ -224,6 +230,8 @@ export class ShiftSim {
   streak = 0;
   bestStreak = 0;
   readonly earned: Earnings = { food: 0, tips: 0, streak: 0, cheer: 0 };
+  /** How much of the campfire is left, from 1 (just fed) to 0 (out), in a place that has one. */
+  fuel = 1;
   /** Seconds groups have spent in line, and how many groups have left it. */
   private lineTime = 0;
   private lineLeft = 0;
@@ -341,6 +349,11 @@ export class ShiftSim {
     return t.open && t.groupId === null && !t.dirty && this.layout.tables[tableId].seats >= g.size;
   }
 
+  /** Whether the campfire keeps this table warm right now. */
+  isWarm(tableId: number): boolean {
+    return this.fuel > 0 && !!this.layout.fire?.warms.includes(tableId);
+  }
+
   /** Groups whose mood touches this one (line neighbors or adjacent tables). */
   neighborsOf(g: Group): Group[] {
     if (g.state === 'queue') {
@@ -426,6 +439,7 @@ export class ShiftSim {
     if (this.finished) return;
     this.t += dt;
     this.updateSpawns();
+    this.updateFire(dt);
     this.updateGroups(dt);
     this.updateKitchen(dt);
     this.updateHero(dt);
@@ -494,6 +508,21 @@ export class ShiftSim {
       gap *= index % 3 === 0 ? 2.3 : 0.35;
     }
     this.nextSpawnAt = this.t + gap;
+  }
+
+  private updateFire(dt: number) {
+    if (!this.layout.fire || !this.cfg.burn || this.fuel <= 0) return;
+    const before = this.fuel;
+    this.fuel = Math.max(0, before - dt / this.cfg.burn);
+    if (this.fuel === 0) this.emit({ type: 'fireOut' });
+    else if (before >= TUNING.lowFire && this.fuel < TUNING.lowFire) this.emit({ type: 'fireLow' });
+  }
+
+  /** What the campfire does to how fast a group's patience drains. */
+  private chill(g: Group): number {
+    if (!this.layout.fire) return 1;
+    if (this.fuel <= 0) return TUNING.coldDrain;
+    return g.tableId !== null && this.isWarm(g.tableId) ? TUNING.warmDrain : 1;
   }
 
   private rollTrait(): Trait {
@@ -590,7 +619,7 @@ export class ShiftSim {
         let rate = TUNING.baseDrain * factor * mult * this.stats.drainMult;
         if (g.state === 'queue') rate *= this.stats.queueDrainMult;
         if (g.state === 'waitingFood') rate *= this.stats.waitFoodDrainMult;
-        g.patience -= rate * dt;
+        g.patience -= rate * this.chill(g) * dt;
         if (g.patience <= 0) {
           this.stormOff(g);
           continue;
@@ -710,12 +739,14 @@ export class ShiftSim {
   }
 
   private targetNode(target: Target): number {
-    const { walkways, tables, tub, kitchen } = this.layout;
+    const { walkways, tables, tub, kitchen, fire } = this.layout;
     switch (target.kind) {
       case 'table':
         return walkways.nodeAt(tableSpot(tables[target.tableId]));
       case 'tub':
         return walkways.nodeAt(tub);
+      case 'fire':
+        return walkways.nodeAt(fire!.spot);
       default:
         return walkways.nodeAt(kitchen);
     }
@@ -760,8 +791,8 @@ export class ShiftSim {
     if (!h.moving) {
       const task = h.task!;
       h.task = null;
-      this.perform(task.target);
       h.pause = TUNING.actionPause;
+      this.perform(task.target);
       this.emit({ type: 'taskDone', taskId: task.id });
     }
   }
@@ -776,6 +807,8 @@ export class ShiftSim {
         return this.actAtKitchen(target.dishId);
       case 'tub':
         return this.actAtTub();
+      case 'fire':
+        return this.feedFire();
     }
   }
 
@@ -893,5 +926,17 @@ export class ShiftSim {
     }
     this.hero.hands = this.hero.hands.filter((it) => it.kind !== 'dirty');
     this.emit({ type: 'washed', count: dirty });
+  }
+
+  /** One log fills the fire up again, however low it was. It takes a free hand to carry it. */
+  private feedFire() {
+    if (this.freeHands() <= 0) {
+      this.emit({ type: 'handsFull' });
+      return;
+    }
+    const relit = this.fuel <= 0;
+    this.fuel = 1;
+    this.hero.pause = TUNING.feedPause;
+    this.emit({ type: 'fireFed', relit });
   }
 }

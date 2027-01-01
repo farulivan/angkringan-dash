@@ -22,6 +22,8 @@ export interface TableDef {
   seats: 2 | 4;
   /** Edge length of the square top. */
   size: number;
+  /** The open side the hero serves from: +x, down to the right on screen, or +y, down to the left. */
+  serve: 'x' | 'y';
   /** The tables close enough for a mood to carry, by id. */
   near: readonly number[];
 }
@@ -40,6 +42,8 @@ export const ACROSS: Vec = { x: Math.SQRT1_2, y: -Math.SQRT1_2 };
 // Tables
 // ---------------------------------------------------------------------------
 
+/** Edge length of a table's top, by how many it seats. */
+export const TABLE_SIZE = { 2: 78, 4: 115 } as const;
 /** How far a bench sits out from the table's edge. */
 const BENCH_OUT = 26;
 
@@ -92,9 +96,10 @@ export function benches(t: TableDef): { x: number; y: number; alongX: boolean }[
   ];
 }
 
-/** Where the hero stands to serve a table: at its near edge, facing the guests. */
+/** Where the hero stands to serve a table: at one of its two near edges, facing the guests. */
 export function tableSpot(t: TableDef): Stand {
-  return { x: t.x, y: t.y + t.size / 2 + 30, face: Math.PI };
+  const out = t.size / 2 + 30;
+  return t.serve === 'x' ? { x: t.x + out, y: t.y, face: -Math.PI / 2 } : { x: t.x, y: t.y + out, face: Math.PI };
 }
 
 // ---------------------------------------------------------------------------
@@ -248,9 +253,38 @@ export function buildWalkways(nodes: readonly Vec[], links: readonly (readonly [
 // A place's floor plan
 // ---------------------------------------------------------------------------
 
+/** A box on the floor plan, from height `h0` to `h1` above the floor. */
+export interface Block {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+  h0: number;
+  h1: number;
+}
+
+/** A box round a floor point, `hx` out along x and `hy` out along y. */
+export function blockAt(x: number, y: number, hx: number, hy: number, h0: number, h1: number): Block {
+  return { x0: x - hx, x1: x + hx, y0: y - hy, y1: y + hy, h0, h1 };
+}
+
+/** A campfire the hero keeps lit. It warms the tables beside it. */
+export interface Campfire extends Vec {
+  /** Out to the edge of its ring of stones. */
+  r: number;
+  /** Where the hero stands to put a log on. */
+  spot: Stand;
+  /** The middle of the woodpile, and the way its logs' ends face. */
+  wood: Stand;
+  /** The tables it warms while it burns, by id. */
+  warms: readonly number[];
+}
+
 export interface Layout {
   /** The floor point the game camera looks at. */
   view: Vec;
+  /** What every screen keeps in view besides everything the player can click. */
+  keep: readonly Block[];
   /** Every table the stall can have, by id. */
   tables: readonly TableDef[];
   /** The angkringan cart's middle. */
@@ -261,6 +295,8 @@ export interface Layout {
   slips: Vec;
   /** The wash station's middle. */
   wash: Vec;
+  /** The campfire, in a place that has one. */
+  fire?: Campfire;
   /** Where the hero stands at the pass (and starts the night), and at the wash station. */
   kitchen: Stand;
   tub: Stand;

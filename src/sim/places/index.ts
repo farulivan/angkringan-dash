@@ -1,8 +1,9 @@
 import type { EventId, NightDef, PerkId, StarDecor } from '../content';
 import type { Layout } from '../layout';
+import { forest } from './forest';
 import { town } from './town';
 
-export type PlaceId = 'town';
+export type PlaceId = 'town' | 'forest';
 
 /**
  * Somewhere the stall can stand, and everything that belongs to it: the floor plan, the nights,
@@ -28,4 +29,4 @@ export interface Place {
   outfits: readonly string[];
 }
 
-export const PLACES: Record<PlaceId, Place> = { town };
+export const PLACES: Record<PlaceId, Place> = { town, forest };

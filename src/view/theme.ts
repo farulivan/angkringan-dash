@@ -154,6 +154,8 @@ export const FX = {
   auraGrumpy: '#6f5f9e',
   floorMint: '#8fe0b0',
   floorHoney: '#ffd27a',
+  /** Sparks off the campfire. */
+  sparks: [0xffe0a3, 0xffc07a, 0xff9f6e],
   /** The kettle's glow on the title. */
   ember: 0xff9a4a,
 };

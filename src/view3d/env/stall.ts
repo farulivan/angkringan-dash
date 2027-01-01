@@ -435,9 +435,11 @@ export function petromax(kit: Kit, glow: Kit, at: THREE.Vector3, cordTop: number
   kit.add('satin', G.cyl(0.012, 0.012, 0.05, 8), PAL.honeyDeep, { x: x + 0.09, y: y - 0.06, z, rz: Math.PI / 2 });
 }
 
-/** What the cart carries beyond the base: the long satay grill of the Extra Grill perk. */
 export interface StallOptions {
+  /** The Extra Grill perk's long satay grill, on the cart top. */
   sateGrill?: boolean;
+  /** The place stands the cart as its mirror image, so the banner's lettering is laid on backwards to read right. */
+  mirrored?: boolean;
 }
 
 export function buildStall(kind: string, name: string, opts: StallOptions = {}): StallParts {
@@ -655,6 +657,10 @@ export function buildStall(kind: string, name: string, opts: StallOptions = {}):
   const cloth = new THREE.PlaneGeometry(bw, bh, 24, 1);
   const cp = cloth.attributes.position;
   for (let i = 0; i < cp.count; i++) cp.setZ(i, 0.016 * Math.sin((cp.getX(i) / bw) * Math.PI * 3));
+  if (opts.mirrored) {
+    const uv = cloth.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+  }
   cloth.computeVertexNormals();
   const board = new THREE.Mesh(cloth, new THREE.MeshStandardMaterial({ map: bannerTexture(kind, name), roughness: 0.9, side: THREE.DoubleSide }));
   board.castShadow = true;

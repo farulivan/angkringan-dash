@@ -227,6 +227,9 @@ export const en = {
     streak: 'Prompt service builds your tip streak. Serve guests while their bubble ring is still gold!',
     chain: 'Tip: click several things in a row and Rabbit does them in order. Click a number to cancel it.',
     walkedBy: "The line was full, so that group will come back when there's room, a little less patient. Seat guests sooner, or pick a New Table before the next night.",
+    warm: 'Tables round the campfire stay warm, so guests there are patient for longer.',
+    fireLow: 'The fire is burning low. Click it and Rabbit puts a log on. It takes a free hand.',
+    fireOut: 'The fire is out, so every guest is cold and loses patience faster. Click it to light it again.',
   },
 
   float: {
@@ -244,6 +247,7 @@ export const en = {
     tableBusy: 'Table is busy',
     clearFirst: 'Clear the table first',
     needsSeats: (n: number) => `Needs ${n} seats`,
+    fireOut: 'The fire is out!',
   },
 
   preview: {
@@ -258,6 +262,7 @@ export const en = {
     goodSpot: (_solo: boolean) => 'Good spot: they will calm the grumpy table',
     grumpyNear: 'Grumpy neighbor nearby',
     sunnyNear: 'Nice, sunny neighbors',
+    warm: 'warm by the fire',
   },
 
   /** What a click does, in the tooltip over whatever the pointer is on. */
@@ -272,6 +277,8 @@ export const en = {
     pickUpDish: (dish: string) => `Pick up ${dish}`,
     waitingFor: (dish: string) => `Waiting for ${dish}`,
     drag: 'Drag to a table',
+    feedFire: 'Put a log on the fire',
+    lightFire: 'Light the fire again',
   },
 
   coach: {

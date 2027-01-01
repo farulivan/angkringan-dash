@@ -222,6 +222,7 @@ export class Run {
       celebrity: !!m.celebrity,
       waves: !!m.waves,
       maxGroups: def.maxGroups,
+      burn: def.burn,
     };
   }
 
