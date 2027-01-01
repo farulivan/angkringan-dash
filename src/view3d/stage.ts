@@ -10,6 +10,8 @@ export type Quality = 'high' | 'low';
 export interface StageView {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
+  /** How much of the picture's height stays sharp on High, 0 to 1. The rest is the tilt-shift's. */
+  sharp: number;
   /** Called right before each 3D frame, after Phaser has updated its scenes for the same frame. */
   update?(dt: number, now: number): void;
 }
@@ -98,7 +100,7 @@ export class Stage {
   show(view: StageView) {
     this.view = view;
     this.post?.dispose();
-    this.post = new Post(this.renderer, view.scene, view.camera, this.quality);
+    this.post = new Post(this.renderer, view.scene, view.camera, this.quality, view.sharp);
     this.styleKey = '';
   }
 

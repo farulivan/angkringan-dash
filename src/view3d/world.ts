@@ -221,6 +221,9 @@ export class Actor {
 /** What puts up each place's scenery, its cart and its tables. */
 const BUILDERS: Record<PlaceId, (site: Site) => Things> = { town: buildTown, forest: buildForest };
 
+/** How much of the picture's height is sharp on High. The forest's stall reaches closer to both edges. */
+const SHARP: Record<PlaceId, number> = { town: 0.76, forest: 0.88 };
+
 /** What has a ring on the floor round it that lights up under the pointer. */
 type Spot = 'kitchen' | 'tub' | 'fire';
 
@@ -293,7 +296,7 @@ export class World3D {
 
     scene.add(batchStatic(statics));
     this.reveals.hide();
-    this.stage.show({ scene, camera: this.iso.camera, update: (dt, now) => this.update(dt, now) });
+    this.stage.show({ scene, camera: this.iso.camera, sharp: SHARP[opts.place.id], update: (dt, now) => this.update(dt, now) });
   }
 
   /**
