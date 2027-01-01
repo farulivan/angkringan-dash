@@ -8,9 +8,8 @@ import type { OutfitSpec } from '../actors/outfits';
 import type { Species } from '../actors/species';
 import { G, Kit, paintGradient, paintRadial, paintSplit, xform } from '../geom';
 import { PAL } from '../materials';
-import { glassGeometry } from './props';
 import { bambooFan, charcoalGrill } from './stall';
-import { plateGeometry } from './ware';
+import { glassGeometry, plateGeometry } from './ware';
 
 /**
  * The things perks add to the stall. Each builder returns a group standing on its own origin, in

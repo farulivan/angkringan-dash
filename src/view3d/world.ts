@@ -4,7 +4,7 @@ import { IsoCamera, M, type ScreenPoint } from './camera';
 import { frameFor, gameView, passPoint, plan, setPlace } from './plan';
 import { Stage } from './stage';
 import { buildLog, type CampfireModel } from './env/campfire';
-import { buildDish, type Food } from './env/props';
+import { buildDish, type Food } from './env/dishes';
 import { SHELLS, buildWovenTray } from './env/upgrades';
 import { Character } from './actors/character';
 import { OUTFITS, guestOutfit } from './actors/outfits';

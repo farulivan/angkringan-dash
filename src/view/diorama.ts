@@ -4,7 +4,7 @@ import { World3D, type Actor } from '../view3d/world';
 import { HEIGHT, at } from '../view3d/site';
 import { gameView, passPoint } from '../view3d/plan';
 import type { IsoView, Zoom } from '../view3d/camera';
-import type { Food } from '../view3d/env/props';
+import type { Food } from '../view3d/env/dishes';
 import type { Animal, OutfitId } from '../sim/content';
 import { clusterOffsets, seats, tableSpot, tabletop, type Layout, type Vec } from '../sim/layout';
 import { PLACES, type Place, type PlaceId } from '../sim/places';
