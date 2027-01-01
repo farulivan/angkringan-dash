@@ -409,6 +409,7 @@ function summaryCard(scene: Phaser.Scene, root: Phaser.GameObjects.Container, b:
     [s.tips, r.earned.tips],
     [s.streakBonus, r.earned.streak],
     [s.cheerBonus, r.earned.cheer],
+    ...(r.earned.snacks ? [[s.snacks, r.earned.snacks] as [string, number]] : []),
   ];
   const step = Math.min(44, (b.bottom - 30 - (b.top + 344)) / (rows.length - 1));
   rows.forEach(([k, v], i) => row(scene, root, b, b.top + 344 + i * step, k, `+${num(v)}`, v > 0 ? TXT.mint : TXT.faint));

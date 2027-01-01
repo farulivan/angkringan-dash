@@ -72,7 +72,7 @@ export class Bot {
     const sim = this.sim;
     const h = sim.hero;
     if (h.task || h.queue.length) return;
-    const free = sim.stats.capacity - h.hands.length;
+    const free = sim.freeHands();
     const candidates: { target: Target; urgency: number; dist: number }[] = [];
     const { walkways, tables, kitchen, tub, fire } = sim.layout;
     const distTo = (p: { x: number; y: number }) => walkways.routeLength(h.node, walkways.nodeAt(p));
@@ -104,9 +104,9 @@ export class Bot {
 
     const holdingDirty = h.hands.some((it) => it.kind === 'dirty');
     if (holdingDirty) {
-      candidates.push({ target: { kind: 'tub' }, urgency: free <= 0 ? 4 : 0.5, dist: distTo(tub) });
+      candidates.push({ target: { kind: 'tub' }, urgency: sim.canClear() ? 0.5 : 4, dist: distTo(tub) });
     }
-    if (free > 0) {
+    if (sim.canClear()) {
       for (const t of sim.tables) {
         if (t.dirty && t.groupId === null) {
           candidates.push({ target: { kind: 'table', tableId: t.id }, urgency: sim.queue.length ? 2.5 : 1, dist: distTo(tableSpot(tables[t.id])) });
@@ -132,8 +132,15 @@ export class Bot {
  */
 export type PerkPolicy = 'balanced' | 'tablesFirst' | 'noTables';
 
-/** Everything but tables, most useful first, the way a sensible player ranks them. */
-const PRIORITY: PerkId[] = ['sandals', 'tray', 'burner', 'radio', 'fan', 'peanuts', 'bell', 'tipjar', 'stools', 'lights', 'tea', 'busker', 'cat'];
+/**
+ * Everything but tables, most useful first, the way a sensible player ranks them: what every place
+ * shares, then Town Park's own and the Pine Forest's.
+ */
+const PRIORITY: PerkId[] = [
+  'sandals', 'tray', 'burner',
+  'radio', 'fan', 'peanuts', 'bell', 'tipjar', 'stools', 'lights', 'tea', 'busker', 'cat',
+  'basket', 'ginger', 'kentongan', 'hearth', 'sarong', 'firewood', 'snack', 'lanterns', 'songs', 'photo',
+];
 
 export function pickPerk(run: Run, offer: UpgradeDef[], policy: PerkPolicy): UpgradeDef | undefined {
   const table = offer.find((u) => u.id === 'table');
