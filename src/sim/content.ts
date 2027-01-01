@@ -13,6 +13,14 @@ export type Mood = 'sunny' | 'plain' | 'grumpy';
 /** Personality on top of mood. Changes patience, timing, tips and how a group affects neighbors. */
 export type Trait = 'none' | 'rushed' | 'chatty' | 'star' | 'critic';
 
+/** Who comes to eat. The rabbit is the player and the panda is the cook, so they never do. */
+export type Animal =
+  | 'bear' | 'buffalo' | 'cat' | 'chick' | 'chicken' | 'cow' | 'crocodile' | 'duck' | 'elephant' | 'frog'
+  | 'giraffe' | 'goat' | 'gorilla' | 'hippo' | 'horse' | 'kancil' | 'monkey' | 'moose' | 'narwhal' | 'owl'
+  | 'parrot' | 'penguin' | 'rhino' | 'sheep' | 'sloth' | 'snake' | 'walrus' | 'whale' | 'zebra'
+  | 'boar' | 'deer' | 'eagle' | 'flyingFox' | 'langur' | 'leopard' | 'loris' | 'luwak' | 'pangolin'
+  | 'peafowl' | 'porcupine' | 'squirrel';
+
 export type DishId =
   | 'sate'
   | 'jagungBakar'

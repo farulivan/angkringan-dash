@@ -1,7 +1,11 @@
+import type { Animal } from '../../sim/content';
 import type { HeadSpec } from './head';
 
+/** Everyone at the stall: the guests, Rabbit and Panda. */
+export type Species = Animal | 'rabbit' | 'panda';
+
 /** What makes each animal itself: its colours and the parts on its head. */
-export const SPECIES: Record<string, HeadSpec> = {
+export const SPECIES: Record<Species, HeadSpec> = {
   rabbit: {
     fur: '#fdfaf5',
     shape: [1, 0.93, 0.95],
@@ -167,5 +171,142 @@ export const SPECIES: Record<string, HeadSpec> = {
     ears: { type: 'pointy', color: '#6a6080', inner: '#fbf8f2', size: 0.85 },
     muzzle: { color: '#6a6080', size: [0.13, 0.1, 0.14], el: -0.3 },
     tuft: '#6a6080',
+  },
+  // The Pine Forest's own, all of them animals of Java's mountains.
+  // Luwak, the palm civet: a dark band across the eyes under pale brows.
+  luwak: {
+    fur: '#b8aaa6',
+    shape: [1, 0.9, 0.97],
+    ears: { type: 'cup', color: '#8d7e84', inner: '#c9b1b2', size: 0.74, az: 0.82, el: 0.64 },
+    muzzle: { color: '#efe3da', size: [0.115, 0.08, 0.13], el: -0.3 },
+    nose: '#6b5463',
+    whiskers: '#6b5b6b',
+    patches: [
+      { color: '#7d6d7c', az: 0.42, el: 0.05, w: 0.38, h: 0.21, spin: -0.2, pair: true },
+      { color: '#f8efe6', az: 0.4, el: 0.48, w: 0.2, h: 0.13, spin: -0.2, pair: true },
+    ],
+    tail: { type: 'long', color: '#a4969a', tip: '#6f6072' },
+  },
+  porcupine: {
+    fur: '#c9ab9d',
+    shape: [1.02, 0.9, 0.95],
+    ears: { type: 'cup', color: '#b0918a', inner: '#d9b8ae', size: 0.56, az: 1.02, el: 0.36 },
+    muzzle: { color: '#ecd8ca', size: [0.15, 0.1, 0.11], el: -0.3 },
+    nose: '#5f4a55',
+    teeth: true,
+    patches: [{ color: '#7b6a78', az: Math.PI, el: 1.16, w: 1.15, h: 0.98 }],
+    quills: { shaft: '#fdf1de', band: '#77667a' },
+  },
+  // Rusa, the Javan deer.
+  deer: {
+    fur: '#edc89d',
+    shape: [0.97, 0.93, 0.99],
+    ears: { type: 'leaf', color: '#d6aa82', inner: '#f8dcd2' },
+    muzzle: { color: '#fdf1e2', size: [0.115, 0.085, 0.135], el: -0.3 },
+    nose: '#5f4a55',
+    patches: [{ color: '#fbeedd', az: 0.36, el: 0.44, w: 0.13, h: 0.065, spin: 0.25, pair: true }],
+    antlers: { color: '#a98a75', tip: '#efdfc8' },
+  },
+  // Trenggiling, the pangolin, covered in scales down to its bare face.
+  pangolin: {
+    fur: '#f0d8c6',
+    shape: [1, 0.9, 1],
+    ears: { type: 'cup', color: '#e2bfae', inner: '#f3cfc6', size: 0.42, az: 1.2, el: 0.06 },
+    muzzle: { color: '#f7e6d8', size: [0.088, 0.074, 0.17], el: -0.27 },
+    nose: '#7a6058',
+    scales: { root: '#9a7b6f', edge: '#dfc0a2' },
+  },
+  // Macan tutul, the Javan leopard.
+  leopard: {
+    fur: '#f4d69c',
+    shape: [1.04, 0.9, 0.95],
+    ears: { type: 'cup', color: '#9a7a70', inner: '#e8cb96', size: 0.7, az: 0.76, el: 0.72 },
+    muzzle: { color: '#fffaf1', size: [0.135, 0.088, 0.1], el: -0.3 },
+    nose: '#c9858f',
+    whiskers: '#a98d79',
+    spots: '#8d6f68',
+    tail: { type: 'long', color: '#f0cf93', tip: '#8d6f68', rings: '#8d6f68' },
+  },
+  // Elang jawa, the Javan hawk-eagle, whose crest and stern brow are on Indonesia's Garuda.
+  eagle: {
+    fur: '#cd9f80',
+    shape: [1, 0.93, 0.96],
+    brows: '#6c5a68',
+    cheeks: '#eeb09c',
+    patches: [
+      { color: '#75626e', az: 0, el: 1.28, w: 0.42, h: 0.62 },
+      { color: '#75626e', az: Math.PI, el: 1.0, w: 0.52, h: 1.0 },
+      { color: '#fbf0dd', az: 0, el: -0.72, w: 0.95, h: 0.5 },
+    ],
+    hookedBeak: { cere: '#f2c46d', beak: '#6a5d70' },
+    crest: { type: 'eagle', color: '#6a5866', tip: '#fffaf1' },
+  },
+  // Lutung, the Javan langur.
+  langur: {
+    fur: '#857c9c',
+    muzzle: { color: '#ebe1e6', size: [0.12, 0.085, 0.08], el: -0.26 },
+    nose: '#5a4d68',
+    patches: [{ color: '#cabfd1', az: 0, el: -0.06, w: 0.78, h: 0.5 }],
+    crest: { type: 'hair', color: '#857c9c', tip: '#c3bad2' },
+    tail: { type: 'long', color: '#857c9c', tip: '#c3bad2' },
+  },
+  // Kukang, the slow loris: big night eyes in dark rings that fork up over the crown.
+  loris: {
+    fur: '#efdfc6',
+    shape: [1.04, 0.94, 0.95],
+    ears: { type: 'cup', color: '#cfae90', inner: '#e9c9b4', size: 0.52, az: 0.94, el: 0.54 },
+    muzzle: { color: '#fffaf3', size: [0.088, 0.064, 0.075], el: -0.22 },
+    nose: '#8a6058',
+    eyeScale: 1.16,
+    patches: [
+      { color: '#a67e68', az: 0.4, el: 0.07, w: 0.25, h: 0.28, spin: -0.2, pair: true },
+      { color: '#a67e68', az: 0.25, el: 0.56, w: 0.1, h: 0.4, spin: 0.35, pair: true },
+      { color: '#a67e68', az: Math.PI, el: 1.1, w: 0.15, h: 1.16 },
+    ],
+  },
+  // Merak hijau, the green peafowl, with its upright crest.
+  peafowl: {
+    fur: '#8bc4cb',
+    shape: [0.96, 0.95, 0.96],
+    hookedBeak: { cere: '#f6e3b8', beak: '#e3c48d', size: 0.74 },
+    cheeks: '#f6d78f',
+    patches: [
+      { color: '#5b8fb5', az: 0.5, el: 0.1, w: 0.42, h: 0.16, spin: -0.25, pair: true },
+      { color: '#5b8fb5', az: 0, el: 1.05, w: 0.2, h: 0.5 },
+    ],
+    crest: { type: 'peafowl', color: '#4f86a6', tip: '#9fe0cd' },
+    tail: { type: 'train', color: '#4f9fa6', tip: '#8fcfa6' },
+  },
+  // Celeng, the wild boar.
+  boar: {
+    fur: '#ab9ca6',
+    shape: [1.04, 0.9, 0.97],
+    ears: { type: 'tall', color: '#95858f', inner: '#dcbcc2', size: 0.78, az: 0.74, el: 0.66 },
+    snout: { color: '#bdaeb6', disc: '#eac3c6', nostril: '#8d6a78', tusks: '#fff6e6' },
+    bristles: { color: '#6f6173', tip: '#a3949f' },
+  },
+  squirrel: {
+    fur: '#e6ad78',
+    shape: [1.02, 0.9, 0.95],
+    ears: { type: 'tall', color: '#d4955f', inner: '#fbe3cf', size: 0.82, az: 0.56, tuft: '#b87d52' },
+    muzzle: { color: '#fff6e8', size: [0.105, 0.078, 0.085], el: -0.3 },
+    nose: '#8a5a58',
+    teeth: true,
+    patches: [{ color: '#fdf0dd', az: 0, el: -0.6, w: 0.86, h: 0.46 }],
+    tail: { type: 'plume', color: '#dc9f69', tip: '#fbe9d0' },
+  },
+  // Kalong, the flying fox: a fox's face under a golden mantle.
+  flyingFox: {
+    fur: '#a48d9a',
+    shape: [0.99, 0.91, 0.97],
+    ears: { type: 'tall', color: '#6f5f72', inner: '#c6a6b2', size: 1 },
+    muzzle: { color: '#d2bcc2', size: [0.1, 0.075, 0.14], el: -0.28 },
+    nose: '#4a3b5c',
+    eyeScale: 1.08,
+    patches: [
+      { color: '#e8b680', az: Math.PI, el: 1.1, w: 1.2, h: 0.95 },
+      { color: '#e8b680', az: 0, el: 0.95, w: 0.26, h: 0.42 },
+    ],
+    tail: { type: 'wings', color: '#a08a9c', tip: '#6c5c72' },
   },
 };

@@ -5,7 +5,8 @@ import { PAL, blobShadow } from '../materials';
 import { BODY } from './body';
 import { buildHead } from './head';
 import { dressTorso, sleeve, wearHat, type Hat, type OutfitSpec } from './outfits';
-import { SPECIES } from './species';
+import { tail } from './parts';
+import { SPECIES, type Species } from './species';
 
 /**
  * Chibi characters: a shared body, an animal's head (`head.ts`, `species.ts`) and an outfit
@@ -24,7 +25,7 @@ const HOLD_AHEAD = 0.07;
 const tmpHand = new THREE.Vector3();
 
 export interface CharacterSpec {
-  species: string;
+  species: Species;
   outfit: OutfitSpec;
   hat?: Hat;
   /**
@@ -44,6 +45,8 @@ export class Character {
   readonly armR = new THREE.Bone();
   readonly legL = new THREE.Bone();
   readonly legR = new THREE.Bone();
+  /** Only on an animal whose tail shows past its clothes. */
+  private readonly tail?: THREE.Bone;
   readonly shadow: THREE.Mesh;
   pose: Pose = 'stand';
   /**
@@ -73,7 +76,7 @@ export class Character {
   constructor(spec: CharacterSpec) {
     /** Each part's kit, the bone it hangs from, and where it sits on that bone. */
     const parts: [Kit, THREE.Bone, THREE.Matrix4 | null][] = [];
-    const head = SPECIES[spec.species] ?? SPECIES.bear;
+    const head = SPECIES[spec.species];
     const o = spec.outfit;
     const furHand = head.fur;
     this.hop = spec.feet === 'bouncy' ? 0.075 : 0.045;
@@ -113,6 +116,15 @@ export class Character {
     }
     this.body.add(this.armL, this.armR);
 
+    if (head.tail) {
+      const k = new Kit();
+      tail(k, head.tail);
+      this.tail = new THREE.Bone();
+      this.tail.position.set(0, 0.26, -0.17);
+      this.body.add(this.tail);
+      parts.push([k, this.tail, null]);
+    }
+
     // Head, pivoting at the neck.
     const h = new Kit();
     const surface = buildHead(h, head, BODY.headR);
@@ -133,6 +145,7 @@ export class Character {
   private skin(parts: [Kit, THREE.Bone, THREE.Matrix4 | null][]) {
     this.root.updateMatrixWorld(true);
     const bones = [this.legL, this.legR, this.body, this.armL, this.armR, this.head];
+    if (this.tail) bones.push(this.tail);
     const skeleton = new THREE.Skeleton(bones);
     const byFinish = new Map<Finish, THREE.BufferGeometry[]>();
     const m = new THREE.Matrix4();
@@ -275,6 +288,7 @@ export class Character {
       this.head.rotation.z = Math.sin(t * 2.1 + 0.6) * 0.08;
       this.head.rotation.x = Math.max(0, Math.sin(t * 4.2)) * 0.06;
     }
+    if (this.tail) this.tail.rotation.set(0, Math.sin(t * 1.6) * 0.1, walking ? Math.sin(w) * 0.08 : 0);
     this.placeHeld();
     this.shadow.visible = !sitting;
   }

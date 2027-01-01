@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { BODY } from './actors/body';
 import { Character } from './actors/character';
 import { OUTFITS } from './actors/outfits';
+import type { Species } from './actors/species';
 import { decorModel } from './env/decor';
 import { Stage } from './stage';
 import type { DecorId } from '../sim/content';
@@ -14,18 +15,40 @@ const SIZE = 128;
  * is, like the tag over a plate waiting on the pass. The 3D head is rendered once per session into
  * a small transparent image, so the tags always match the guests on the floor.
  */
-export function headTexture(scene: Phaser.Scene, species: string): string {
+export function headTexture(scene: Phaser.Scene, species: Species): string {
   const key = `head:${species}`;
   if (scene.textures.exists(key)) return key;
   const char = new Character({ species, outfit: OUTFITS.hoodie });
   char.update(0, 0);
-  // Framed on the head, seen a little from above, the way the game camera sees guests.
-  const headY = BODY.neckY + BODY.headY;
+  // Framed on the head, seen a little from above, the way the game camera sees guests, from
+  // further back when antlers or a crest reach out of the frame.
+  const half = 0.436;
+  const low = BODY.neckY + BODY.headY + 0.02 - half;
+  const { up, out } = headReach(char);
+  const k = Math.max(1, (up + 0.02 - low) / (2 * half), (out + 0.02) / half);
+  const mid = low + half * k;
   const camera = new THREE.PerspectiveCamera(24, 1, 0.1, 20);
-  camera.position.set(0, headY + 0.42, 2.05);
-  camera.lookAt(0, headY + 0.02, 0);
+  camera.position.set(0, mid + 0.4 * k, 2.05 * k);
+  camera.lookAt(0, mid, 0);
   snapshot(scene, key, char.root, camera, SIZE);
   return key;
+}
+
+/** How high the head reaches, and how far out to the sides, with everything that grows on it. */
+function headReach(char: Character) {
+  let up = 0;
+  let out = 0;
+  char.root.traverse((o) => {
+    if (!(o instanceof THREE.SkinnedMesh)) return;
+    const bone = o.skeleton.bones.indexOf(char.head);
+    const { position, skinIndex } = o.geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      if (skinIndex.getX(i) !== bone) continue;
+      up = Math.max(up, position.getY(i));
+      out = Math.max(out, Math.abs(position.getX(i)));
+    }
+  });
+  return { up, out };
 }
 
 /**

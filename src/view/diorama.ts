@@ -5,6 +5,7 @@ import { HEIGHT, at } from '../view3d/site';
 import { gameView, passPoint } from '../view3d/plan';
 import type { IsoView, Zoom } from '../view3d/camera';
 import type { Food } from '../view3d/env/props';
+import type { Animal } from '../sim/content';
 import { clusterOffsets, seats, tableSpot, tabletop, type Layout, type Vec } from '../sim/layout';
 import { PLACES, type Place, type PlaceId } from '../sim/places';
 import { DEPTH } from './theme';
@@ -26,7 +27,7 @@ export const TITLE_VIEW: IsoView = { yaw: 45, pitch: 33, fov: 16, target: { x: 3
 /** Some guests, each a species and an outfit, and what they eat at which table. */
 interface Party {
   table: number;
-  guests: [string, string][];
+  guests: [Animal, string][];
   food: Food;
 }
 

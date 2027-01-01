@@ -4,6 +4,7 @@ import {
   TRAITS,
   TUNING,
   starsFor,
+  type Animal,
   type DishId,
   type Mood,
   type NightDef,
@@ -42,7 +43,7 @@ const DRAINING: Partial<Record<GroupState, number>> = {
 };
 
 export interface Member {
-  animal: string;
+  animal: Animal;
   outfit: string;
 }
 

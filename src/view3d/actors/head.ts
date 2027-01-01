@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { G, paint, paintGradient, xform, type Kit } from '../geom';
 import { BODY } from './body';
+import { antlers, bristles, crest, cupEar, frontTeeth, hookedBeak, leafEar, quills, scales, snout, spots, type Crest, type Quills, type Scales, type TailSpec } from './parts';
 
 /**
  * Heads in the cast's style: a round skull, big dark eyes with two catch-lights, and the parts that
@@ -54,12 +55,29 @@ class Surface {
 // ---------------------------------------------------------------------------
 
 export interface EarSpec {
-  type: 'round' | 'long' | 'pointy' | 'floppy';
+  /** `cup` ears are round ones whose lining shows, `leaf` ears point out to the sides (deer), `tall` ones stand up like a leaf on its stem (flying foxes, boars). */
+  type: 'round' | 'long' | 'pointy' | 'floppy' | 'cup' | 'leaf' | 'tall';
   color?: string;
   inner?: string;
   size?: number;
   az?: number;
   el?: number;
+  /** A few hairs on the tip, on `tall` ears. */
+  tuft?: string;
+}
+
+/** A patch of another colour in the coat: an ellipse lying on the head, sized in radians. */
+export interface Patch {
+  color: string;
+  az: number;
+  el: number;
+  /** Half its width and half its height. */
+  w: number;
+  h: number;
+  /** Turned on the surface. */
+  spin?: number;
+  /** A second one, mirrored on the other side of the face. */
+  pair?: boolean;
 }
 
 export interface HeadSpec {
@@ -87,8 +105,25 @@ export interface HeadSpec {
   mask?: string;
   /** Dark patches around the eyes (pandas). */
   eyePatch?: string;
-  eyeColor?: string;
   cheeks?: string | null;
+  /** Patches in the coat, for an animal of more than one colour. Patches of two colours can't overlap. */
+  patches?: Patch[];
+  /** How much bigger the eyes are than everyone else's, for animals of the night. */
+  eyeScale?: number;
+  /** Small slanted brows (eagles). */
+  brows?: string;
+  quills?: Quills;
+  scales?: Scales;
+  antlers?: { color: string; tip: string };
+  spots?: string;
+  crest?: Crest;
+  /** A ridge of stiff hair down the middle of the head (boars). */
+  bristles?: { color: string; tip: string };
+  snout?: { color: string; disc: string; nostril: string; tusks?: string };
+  hookedBeak?: { cere: string; beak: string; size?: number };
+  /** Two front teeth showing under the mouth. */
+  teeth?: boolean;
+  tail?: TailSpec;
 }
 
 /** Eye dome half-width, half-height and bulge, in metres. */
@@ -182,6 +217,41 @@ function maskHead(g: THREE.BufferGeometry, fur: string, mask: string, bulge: num
   return g;
 }
 
+/** Give the head patches in its coat, drawn per pixel by the `furMask` finish. `shape` and `R` are the head's own. */
+function patchHead(g: THREE.BufferGeometry, fur: string, patches: Patch[], R: number, [sx, sy, sz]: [number, number, number]) {
+  paint(g, fur);
+  const all = patches
+    .flatMap((p) => (p.pair ? [p, { ...p, az: -p.az, spin: -(p.spin ?? 0) }] : [p]))
+    .map((p) => {
+      const middle = new THREE.Vector3(Math.sin(p.az) * Math.cos(p.el), Math.sin(p.el), Math.cos(p.az) * Math.cos(p.el));
+      const across = new THREE.Vector3(Math.cos(p.az), 0, -Math.sin(p.az));
+      const up = new THREE.Vector3().crossVectors(middle, across);
+      const c = Math.cos(p.spin ?? 0);
+      const s = Math.sin(p.spin ?? 0);
+      return { ...p, tint: new THREE.Color(p.color), middle, u: across.clone().multiplyScalar(c).addScaledVector(up, s), v: up.clone().multiplyScalar(c).addScaledVector(across, -s) };
+    });
+  const pos = g.attributes.position;
+  const dist = new Float32Array(pos.count);
+  const col = new Float32Array(pos.count * 3);
+  const d = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    d.set(pos.getX(i) / sx, pos.getY(i) / sy, pos.getZ(i) / sz).divideScalar(R).normalize();
+    dist[i] = Infinity;
+    for (const p of all) {
+      // How far round the head from the patch's middle, across it and up it.
+      const turn = Math.acos(THREE.MathUtils.clamp(d.dot(p.middle), -1, 1));
+      const k = turn / Math.max(1e-4, Math.sin(turn));
+      const edge = (Math.hypot((d.dot(p.u) * k) / p.w, (d.dot(p.v) * k) / p.h) - 1) * Math.min(p.w, p.h);
+      if (edge >= dist[i]) continue;
+      dist[i] = edge;
+      p.tint.toArray(col, i * 3);
+    }
+  }
+  g.setAttribute('aMaskD', new THREE.BufferAttribute(dist, 1));
+  g.setAttribute('aMaskColor', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+
 /** How far a painted mask swells the face, in metres. */
 const MASK_BULGE = 0.014;
 
@@ -221,6 +291,7 @@ export function buildHead(kit: Kit, spec: HeadSpec, R: number, eyes?: PetEyes) {
   const head = new Surface(R, sx, sy, sz);
   const skull = xform(G.ball(R, 56, 40), { sx, sy, sz });
   if (spec.mask) kit.addPainted('furMask', maskHead(skull, spec.fur, spec.mask, MASK_BULGE));
+  else if (spec.patches) kit.addPainted('furMask', patchHead(skull, spec.fur, spec.patches, R, [sx, sy, sz]));
   else kit.add('fur', skull, spec.fur);
   // Features sit on the head; a painted mask swells the face, so they sit that much further out.
   const face = head;
@@ -231,7 +302,15 @@ export function buildHead(kit: Kit, spec: HeadSpec, R: number, eyes?: PetEyes) {
   if (ears) {
     const col = ears.color ?? spec.fur;
     for (const s of [-1, 1]) {
-      if (ears.type === 'round') {
+      if (ears.type === 'cup') {
+        cupEar(kit, head, s, { az: ears.az ?? 0.72, el: ears.el ?? 0.66 }, (ears.size ?? 1) * R * 0.34, col, ears.inner ?? col);
+      } else if (ears.type === 'leaf') {
+        const e = ears.size ?? 1;
+        leafEar(kit, head, s, { az: ears.az ?? 1.12, el: ears.el ?? 0.5 }, { w: 0.066 * e, len: 0.21 * e, dir: [0.92, 0.34, 0.12], color: col, inner: ears.inner });
+      } else if (ears.type === 'tall') {
+        const e = ears.size ?? 1;
+        leafEar(kit, head, s, { az: ears.az ?? 0.62, el: ears.el ?? 0.78 }, { w: 0.074 * e, len: 0.24 * e, dir: [0.34, 0.92, 0.06], color: col, inner: ears.inner, tuft: ears.tuft });
+      } else if (ears.type === 'round') {
         const e = (ears.size ?? 1) * R * 0.34;
         const az = s * (ears.az ?? 0.68);
         const el = ears.el ?? 0.66;
@@ -285,9 +364,11 @@ export function buildHead(kit: Kit, spec: HeadSpec, R: number, eyes?: PetEyes) {
       lift = 0.008;
     }
     const open = eyes?.open ?? kit;
-    open.addPainted('eye', face.on(eyeDome(), az, eyeEl, lift));
-    open.add('glow', face.on(catchLight(-0.36, 0.4, 0.023), az, eyeEl, lift), '#ffffff', undefined, 0.92);
-    open.add('glow', face.on(catchLight(0.38, -0.44, 0.0095), az, eyeEl, lift), '#ffffff', undefined, 0.92);
+    const sized = (g: THREE.BufferGeometry) => (spec.eyeScale ? xform(g, { s: spec.eyeScale }) : g);
+    open.addPainted('eye', face.on(sized(eyeDome()), az, eyeEl, lift));
+    open.add('glow', face.on(sized(catchLight(-0.36, 0.4, 0.023)), az, eyeEl, lift), '#ffffff', undefined, 0.92);
+    open.add('glow', face.on(sized(catchLight(0.38, -0.44, 0.0095)), az, eyeEl, lift), '#ffffff', undefined, 0.92);
+    if (spec.brows) kit.add('fur', face.on(xform(G.capsule(0.0125, 0.075, 8), { rz: Math.PI / 2 }), s * 0.36, eyeEl + 0.3, 0.004, s * 0.26), spec.brows);
     if (eyes) {
       // Shut, each eye is a thick arc across where it was, its middle on the eye's.
       const r = EYE.w * 0.85;
@@ -317,6 +398,7 @@ export function buildHead(kit: Kit, spec: HeadSpec, R: number, eyes?: PetEyes) {
     const bottom = -0.3 + ((mw / 4) * 0.35) / my;
     const len = Math.max(0.004, (top - bottom) * my);
     kit.add('satin', face.on(onEllipsoid(G.capsule(0.005, len, 6), mx, my, mz, 0, (top + bottom) / 2), 0, el, lift), MOUTH);
+    if (spec.teeth) frontTeeth(kit, (g) => face.on(onEllipsoid(g, mx, my, mz, 0, -0.52), 0, el, lift));
   } else if (spec.nose) {
     kit.add('satin', face.on(xform(G.ball(1, 16, 12), { sx: 0.05, sy: 0.035, sz: 0.03 }), 0, -0.12, 0), spec.nose);
   }
@@ -370,6 +452,17 @@ export function buildHead(kit: Kit, spec: HeadSpec, R: number, eyes?: PetEyes) {
     const beak = xform(G.ball(1, 20, 14), { sx: 0.075, sy: 0.05, sz: 0.11 });
     kit.add('satin', face.on(beak, 0, -0.1, 0.02 + faceLift), spec.beak);
   }
+  if (spec.hookedBeak) hookedBeak(kit, head, spec.hookedBeak);
+  if (spec.snout) {
+    snout(kit, head, spec.snout);
+    for (const arc of mouthGeometry(0.075)) kit.add('satin', head.on(arc, 0, -0.56, 0.004), MOUTH);
+  }
+  if (spec.quills) quills(kit, head, spec.quills);
+  if (spec.scales) scales(kit, head, spec.scales);
+  if (spec.antlers) antlers(kit, head, spec.antlers.color, spec.antlers.tip);
+  if (spec.spots) spots(kit, head, spec.spots);
+  if (spec.crest) crest(kit, head, spec.crest);
+  if (spec.bristles) bristles(kit, head, spec.bristles.color, spec.bristles.tip);
   return head;
 }
 

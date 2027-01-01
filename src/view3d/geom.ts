@@ -149,6 +149,16 @@ export function paint(g: THREE.BufferGeometry, color: THREE.ColorRepresentation,
   return g;
 }
 
+/** Paint a lathe row by row, from the first point of its profile up. Two rows at one height make a crisp edge between colours. */
+export function paintRows(g: THREE.LatheGeometry, colors: THREE.ColorRepresentation[]) {
+  const rows = colors.map((c) => new THREE.Color(c));
+  const col = new Float32Array(g.attributes.position.count * 3);
+  // A lathe lists its points column by column, each from the bottom up.
+  for (let i = 0; i < g.attributes.position.count; i++) rows[i % rows.length].toArray(col, i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+
 /** Two colours split at a local height: above `split` gets `top`. */
 export function paintSplit(g: THREE.BufferGeometry, top: THREE.ColorRepresentation, bottom: THREE.ColorRepresentation, split: number) {
   const a = new THREE.Color(top);

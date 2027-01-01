@@ -5,6 +5,7 @@ import { seeded } from '../../view/art';
 import { Character } from '../actors/character';
 import { petHead, propEyes, taperedTube, type HeadSpec } from '../actors/head';
 import type { OutfitSpec } from '../actors/outfits';
+import type { Species } from '../actors/species';
 import { G, Kit, paintGradient, paintRadial, paintSplit, xform } from '../geom';
 import { PAL } from '../materials';
 import { glassGeometry } from './props';
@@ -856,7 +857,7 @@ export interface Busker {
  * The Street Musician: a goat with a kentrung across the chest, strumming and swaying, with an
  * open tin for coins at its feet. Faces +Z.
  */
-export function buildBusker(species: string): Busker {
+export function buildBusker(species: Species): Busker {
   const character = new Character({ species, outfit: BUSKER_OUTFIT });
   const guitar = kentrung();
   guitar.scale.setScalar(1.15);
@@ -1067,7 +1068,7 @@ export interface HelperCorner {
  * the camera once the corner is turned by `turn`. They fan slowly to keep the coals alive, and
  * hard while a dish cooks there, when the coals flare.
  */
-export function buildHelperCorner(species: string, turn: number): HelperCorner {
+export function buildHelperCorner(species: Species, turn: number): HelperCorner {
   const k = new Kit();
   const embers = new Kit();
   const z = STOVE_OFF / 100;

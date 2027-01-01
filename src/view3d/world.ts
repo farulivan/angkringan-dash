@@ -15,6 +15,7 @@ import { buildForest } from './places/forest';
 import { buildTown } from './places/town';
 import { Reveals, type NewThing, type RevealBeat } from './reveal';
 import { HEIGHT, at, floorDecal, groundAt, put, type Site, type Things, type WorldOptions } from './site';
+import type { Animal } from '../sim/content';
 import type { Seat, Vec } from '../sim/layout';
 import type { PlaceId } from '../sim/places';
 
@@ -43,8 +44,8 @@ const tmpA = new THREE.Color();
 const tmpB = new THREE.Color();
 
 /** A guest's look. A shirt the same colour as the fur would read as one blob, so it swaps. */
-export function guestOutfit(animal: string, outfit: string): OutfitSpec {
-  const fur = (SPECIES[animal] ?? SPECIES.bear).fur;
+export function guestOutfit(animal: Animal, outfit: string): OutfitSpec {
+  const fur = SPECIES[animal].fur;
   const pick = GUEST_OUTFITS[outfit] ?? OUTFITS.hoodie;
   tmpA.set(fur);
   tmpB.set(pick.top);
@@ -436,8 +437,8 @@ export class World3D {
   }
 
   /** A guest, standing at a floor point. */
-  addGuest(animal: string, outfit: string, x: number, y: number): Actor {
-    const c = new Character({ species: SPECIES[animal] ? animal : 'bear', outfit: guestOutfit(animal, outfit) });
+  addGuest(animal: Animal, outfit: string, x: number, y: number): Actor {
+    const c = new Character({ species: animal, outfit: guestOutfit(animal, outfit) });
     const a = new Actor(c, x, y);
     this.scene.add(c.root);
     this.actors.add(a);
