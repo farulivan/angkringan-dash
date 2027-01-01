@@ -4,7 +4,7 @@ import { G, Kit, finishMaterial, type Finish } from '../geom';
 import { PAL, blobShadow } from '../materials';
 import { BODY } from './body';
 import { buildHead } from './head';
-import { dressTorso, sleeve, wearHat, type Hat, type OutfitSpec } from './outfits';
+import { dressTorso, sleeve, wearBeanie, wearHat, type Hat, type OutfitSpec } from './outfits';
 import { tail } from './parts';
 import { SPECIES, type Species } from './species';
 
@@ -95,6 +95,10 @@ export class Character {
         for (const sx of [-1, 1]) k.add('satin', G.between(new THREE.Vector3(0, -0.2 + thick, 0.1), new THREE.Vector3(sx * 0.065, -0.235 + thick, 0.0), 0.009, 6), strap);
       } else {
         k.add('satin', G.ball(1, 16, 12), o.shoes ?? PAL.ink, { sx: 0.085, sy: 0.06, sz: 0.12, y: -0.2, z: 0.03 });
+        if (o.socks) {
+          k.add('fabric', G.torus(0.064, 0.024, Math.PI * 2, 8, 20), o.socks, { y: -0.142, rx: Math.PI / 2 });
+          k.add('satin', G.cyl(1, 1, 0.032, 24), PAL.woodDeep, { sx: 0.088, sz: 0.124, y: -0.236, z: 0.03 });
+        }
       }
       parts.push([k, leg, null]);
       leg.position.set(s * 0.1, BODY.hipY, 0);
@@ -129,6 +133,7 @@ export class Character {
     const h = new Kit();
     const surface = buildHead(h, head, BODY.headR);
     if (spec.hat) wearHat(h, spec.hat, head, surface);
+    else if (o.beanie && !head.hatless) wearBeanie(h, o.beanie, head);
     parts.push([h, this.head, new THREE.Matrix4().makeTranslation(0, BODY.headY, 0)]);
     this.head.position.y = BODY.neckY;
     this.body.add(this.head);

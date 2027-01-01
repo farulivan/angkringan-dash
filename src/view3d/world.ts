@@ -7,52 +7,16 @@ import { buildLog, type CampfireModel } from './env/campfire';
 import { buildDish, type Food } from './env/props';
 import { SHELLS, buildWovenTray } from './env/upgrades';
 import { Character } from './actors/character';
-import { OUTFITS, type OutfitSpec } from './actors/outfits';
-import { SPECIES } from './actors/species';
+import { OUTFITS, guestOutfit } from './actors/outfits';
 import { batchStatic } from './geom';
-import { PAL, ringTexture } from './materials';
+import { ringTexture } from './materials';
 import { buildForest } from './places/forest';
 import { buildTown } from './places/town';
 import { Reveals, type NewThing, type RevealBeat } from './reveal';
 import { HEIGHT, at, floorDecal, groundAt, put, type Site, type Things, type WorldOptions } from './site';
-import type { Animal } from '../sim/content';
+import type { Animal, OutfitId } from '../sim/content';
 import type { Seat, Vec } from '../sim/layout';
 import type { PlaceId } from '../sim/places';
-
-// ---------------------------------------------------------------------------
-// Guests' clothes
-// ---------------------------------------------------------------------------
-
-/**
- * The sim names ten outfits; this is what each one looks like. Two are batik shirts, the way an
- * evening crowd at a Yogyakarta angkringan dresses.
- */
-const GUEST_OUTFITS: Record<string, OutfitSpec> = {
-  hoodie: OUTFITS.hoodie,
-  stripes: OUTFITS.stripes,
-  overalls: OUTFITS.overalls,
-  sweater: OUTFITS.batik,
-  scarf: OUTFITS.scarf,
-  dress: OUTFITS.batikSogan,
-  vest: { top: PAL.periwinkle, legs: '#6f6888', shoes: '#a88a78', extra: 'collar', trim: PAL.cream },
-  jacket: { top: '#a4b6d4', legs: '#6a6280', shoes: PAL.charcoal, extra: 'collar', trim: '#eef2f8' },
-  tee: { top: PAL.rose, legs: '#7a7392', shoes: '#a88a78' },
-  cardigan: OUTFITS.cardigan,
-};
-
-const tmpA = new THREE.Color();
-const tmpB = new THREE.Color();
-
-/** A guest's look. A shirt the same colour as the fur would read as one blob, so it swaps. */
-export function guestOutfit(animal: Animal, outfit: string): OutfitSpec {
-  const fur = SPECIES[animal].fur;
-  const pick = GUEST_OUTFITS[outfit] ?? OUTFITS.hoodie;
-  tmpA.set(fur);
-  tmpB.set(pick.top);
-  const close = Math.abs(tmpA.r - tmpB.r) + Math.abs(tmpA.g - tmpB.g) + Math.abs(tmpA.b - tmpB.b) < 0.32;
-  if (!close) return pick;
-  return pick === OUTFITS.batik ? OUTFITS.stripes : OUTFITS.batik;
-}
 
 // ---------------------------------------------------------------------------
 // Actors
@@ -437,7 +401,7 @@ export class World3D {
   }
 
   /** A guest, standing at a floor point. */
-  addGuest(animal: Animal, outfit: string, x: number, y: number): Actor {
+  addGuest(animal: Animal, outfit: OutfitId, x: number, y: number): Actor {
     const c = new Character({ species: animal, outfit: guestOutfit(animal, outfit) });
     const a = new Actor(c, x, y);
     this.scene.add(c.root);

@@ -1899,7 +1899,7 @@ export class ShiftScene extends Phaser.Scene {
       const tag = this.add.container(0, 0).setDepth(DEPTH.groupUi + 2);
       const g = sim.groups.get(d.groupId);
       tag.add(this.add.image(0, 0, pinKey(this)).setOrigin(0.5, pinOrigin));
-      if (g) tag.add(this.add.image(0, 2, headTexture(this, g.members[0].animal)).setScale(46 / 128));
+      if (g) tag.add(this.add.image(0, 2, headTexture(this, g.members[0])).setScale(46 / 128));
       tag.setScale(0);
       this.tweens.add({ targets: tag, scale: markScale(), duration: 260, ease: 'Back.easeOut', onComplete: () => tag.setData('shown', true) });
       this.passPlates.set(d.id, { dishId: d.id, groupId: d.groupId, dish: d.dish, obj, slot, tag });

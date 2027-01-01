@@ -27,6 +27,7 @@ export const SPECIES: Record<Species, HeadSpec> = {
   },
   duck: {
     fur: '#fbe39a',
+    hatless: true,
     shape: [1, 0.94, 0.95],
     bill: '#f6ad6a',
     tuft: '#fbe39a',
@@ -56,6 +57,7 @@ export const SPECIES: Record<Species, HeadSpec> = {
   },
   sheep: {
     fur: '#f7f0e6',
+    hatless: true,
     shape: [1.04, 0.92, 0.96],
     ears: { type: 'floppy', color: '#e6d6c6', size: 0.7 },
     muzzle: { color: '#ecd6cf', size: [0.12, 0.085, 0.1], el: -0.3 },
@@ -90,7 +92,7 @@ export const SPECIES: Record<Species, HeadSpec> = {
     ears: { type: 'round', color: '#aaa3c6', inner: '#e8ccd8', size: 1.6 },
     muzzle: { color: '#c8c3dc', size: [0.09, 0.12, 0.14], el: -0.24 },
   },
-  frog: { fur: '#abd99f', shape: [1.08, 0.86, 0.95], cheeks: '#f597ad' },
+  frog: { fur: '#abd99f', shape: [1.08, 0.86, 0.95], cheeks: '#f597ad', hatless: true },
   giraffe: {
     fur: '#f6d79a',
     ears: { type: 'pointy', color: '#ecc883', size: 0.8 },
@@ -100,6 +102,7 @@ export const SPECIES: Record<Species, HeadSpec> = {
   },
   goat: {
     fur: '#f3ebe0',
+    hatless: true,
     ears: { type: 'floppy', color: '#e4d6c6', size: 0.75 },
     muzzle: { color: '#fffaf3', size: [0.12, 0.09, 0.1], el: -0.32 },
     nose: '#c9a184',
@@ -142,6 +145,7 @@ export const SPECIES: Record<Species, HeadSpec> = {
   narwhal: { fur: '#a9b9e4', shape: [1.02, 0.9, 1], cheeks: '#f6b6ab' },
   owl: {
     fur: '#cfa98b',
+    hatless: true,
     ears: { type: 'pointy', color: '#b08d76', size: 0.7 },
     eyePatch: '#f6ead6',
     beak: '#f2c46d',
@@ -189,6 +193,7 @@ export const SPECIES: Record<Species, HeadSpec> = {
   },
   porcupine: {
     fur: '#c9ab9d',
+    hatless: true,
     shape: [1.02, 0.9, 0.95],
     ears: { type: 'cup', color: '#b0918a', inner: '#d9b8ae', size: 0.56, az: 1.02, el: 0.36 },
     muzzle: { color: '#ecd8ca', size: [0.15, 0.1, 0.11], el: -0.3 },
@@ -200,6 +205,7 @@ export const SPECIES: Record<Species, HeadSpec> = {
   // Rusa, the Javan deer.
   deer: {
     fur: '#edc89d',
+    hatless: true,
     shape: [0.97, 0.93, 0.99],
     ears: { type: 'leaf', color: '#d6aa82', inner: '#f8dcd2' },
     muzzle: { color: '#fdf1e2', size: [0.115, 0.085, 0.135], el: -0.3 },
@@ -210,6 +216,7 @@ export const SPECIES: Record<Species, HeadSpec> = {
   // Trenggiling, the pangolin, covered in scales down to its bare face.
   pangolin: {
     fur: '#f0d8c6',
+    hatless: true,
     shape: [1, 0.9, 1],
     ears: { type: 'cup', color: '#e2bfae', inner: '#f3cfc6', size: 0.42, az: 1.2, el: 0.06 },
     muzzle: { color: '#f7e6d8', size: [0.088, 0.074, 0.17], el: -0.27 },
@@ -230,6 +237,7 @@ export const SPECIES: Record<Species, HeadSpec> = {
   // Elang jawa, the Javan hawk-eagle, whose crest and stern brow are on Indonesia's Garuda.
   eagle: {
     fur: '#cd9f80',
+    hatless: true,
     shape: [1, 0.93, 0.96],
     brows: '#6c5a68',
     cheeks: '#eeb09c',
@@ -244,6 +252,7 @@ export const SPECIES: Record<Species, HeadSpec> = {
   // Lutung, the Javan langur.
   langur: {
     fur: '#857c9c',
+    hatless: true,
     muzzle: { color: '#ebe1e6', size: [0.12, 0.085, 0.08], el: -0.26 },
     nose: '#5a4d68',
     patches: [{ color: '#cabfd1', az: 0, el: -0.06, w: 0.78, h: 0.5 }],
@@ -267,6 +276,7 @@ export const SPECIES: Record<Species, HeadSpec> = {
   // Merak hijau, the green peafowl, with its upright crest.
   peafowl: {
     fur: '#8bc4cb',
+    hatless: true,
     shape: [0.96, 0.95, 0.96],
     hookedBeak: { cere: '#f6e3b8', beak: '#e3c48d', size: 0.74 },
     cheeks: '#f6d78f',
@@ -280,6 +290,7 @@ export const SPECIES: Record<Species, HeadSpec> = {
   // Celeng, the wild boar.
   boar: {
     fur: '#ab9ca6',
+    hatless: true,
     shape: [1.04, 0.9, 0.97],
     ears: { type: 'tall', color: '#95858f', inner: '#dcbcc2', size: 0.78, az: 0.74, el: 0.66 },
     snout: { color: '#bdaeb6', disc: '#eac3c6', nostril: '#8d6a78', tusks: '#fff6e6' },
@@ -298,6 +309,7 @@ export const SPECIES: Record<Species, HeadSpec> = {
   // Kalong, the flying fox: a fox's face under a golden mantle.
   flyingFox: {
     fur: '#a48d9a',
+    hatless: true,
     shape: [0.99, 0.91, 0.97],
     ears: { type: 'tall', color: '#6f5f72', inner: '#c6a6b2', size: 1 },
     muzzle: { color: '#d2bcc2', size: [0.1, 0.075, 0.14], el: -0.28 },

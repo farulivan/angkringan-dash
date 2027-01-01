@@ -2,23 +2,26 @@ import type Phaser from 'phaser';
 import * as THREE from 'three';
 import { BODY } from './actors/body';
 import { Character } from './actors/character';
-import { OUTFITS } from './actors/outfits';
-import type { Species } from './actors/species';
+import { OUTFITS, guestOutfit } from './actors/outfits';
+import { SPECIES } from './actors/species';
 import { decorModel } from './env/decor';
 import { Stage } from './stage';
 import type { DecorId } from '../sim/content';
+import type { Member } from '../sim/shift';
 
 const SIZE = 128;
 
 /**
- * A guest's face as a Phaser texture (`head:<species>`), for UI that has to say whose something
- * is, like the tag over a plate waiting on the pass. The 3D head is rendered once per session into
- * a small transparent image, so the tags always match the guests on the floor.
+ * A guest's face as a Phaser texture, for UI that has to say whose something is, like the tag over
+ * a plate waiting on the pass. The 3D head is rendered into a small transparent image, once per
+ * session for each animal and for each hat it turns up in, so the tags always match the guests on
+ * the floor.
  */
-export function headTexture(scene: Phaser.Scene, species: Species): string {
-  const key = `head:${species}`;
+export function headTexture(scene: Phaser.Scene, { animal, outfit }: Member): string {
+  const beanie = SPECIES[animal].hatless ? undefined : guestOutfit(animal, outfit).beanie;
+  const key = `head:${animal}${beanie ? `:${beanie.color}` : ''}`;
   if (scene.textures.exists(key)) return key;
-  const char = new Character({ species, outfit: OUTFITS.hoodie });
+  const char = new Character({ species: animal, outfit: { ...OUTFITS.hoodie, beanie } });
   char.update(0, 0);
   // Framed on the head, seen a little from above, the way the game camera sees guests, from
   // further back when antlers or a crest reach out of the frame.

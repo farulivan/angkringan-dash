@@ -21,6 +21,11 @@ export type Animal =
   | 'boar' | 'deer' | 'eagle' | 'flyingFox' | 'langur' | 'leopard' | 'loris' | 'luwak' | 'pangolin'
   | 'peafowl' | 'porcupine' | 'squirrel';
 
+/** What guests wear, by name; the 3D view decides what each one looks like (`OUTFITS` in view3d/actors). */
+export type OutfitId =
+  | 'hoodie' | 'stripes' | 'overalls' | 'sweater' | 'scarf' | 'dress' | 'vest' | 'jacket' | 'tee' | 'cardigan'
+  | 'puffer' | 'downJacket' | 'gilet' | 'windbreaker' | 'anorak' | 'fleece' | 'halfZip' | 'flannel' | 'flannelBlue' | 'jumper';
+
 export type DishId =
   | 'sate'
   | 'jagungBakar'

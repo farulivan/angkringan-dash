@@ -23,8 +23,8 @@ export type Finish = 'matte' | 'toy' | 'satin' | 'gloss' | 'metal' | 'cloth' | '
  * runs it across, for bands and hems. `kawung` is the four-petal palm-fruit motif and `ceplok` a
  * small round flower on a grid.
  */
-export type Motif = 'lurik' | 'kawung' | 'ceplok' | 'lurikH';
-const MOTIF_ID: Record<Motif, number> = { lurik: 1, kawung: 2, ceplok: 3, lurikH: 4 };
+export type Motif = 'lurik' | 'kawung' | 'ceplok' | 'lurikH' | 'check';
+const MOTIF_ID: Record<Motif, number> = { lurik: 1, kawung: 2, ceplok: 3, lurikH: 4, check: 5 };
 
 export interface Xform {
   x?: number;
@@ -204,9 +204,10 @@ export function paintGradient(g: THREE.BufferGeometry, bottom: THREE.ColorRepres
 
 /**
  * Paint a geometry for the `batik` finish: `base` is the cloth, `motif` the colour of the pattern,
- * and `period` the motif's repeat in metres of the geometry's own space.
+ * and `period` the motif's repeat in metres of the geometry's own space. `around` lays that many
+ * repeats round a lathe or a capsule, so the cloth wraps it without a join.
  */
-export function paintMotif(g: THREE.BufferGeometry, base: THREE.ColorRepresentation, motif: THREE.ColorRepresentation, kind: Motif, period: number) {
+export function paintMotif(g: THREE.BufferGeometry, base: THREE.ColorRepresentation, motif: THREE.ColorRepresentation, kind: Motif, period: number, around = 0) {
   paint(g, base);
   const n = g.attributes.position.count;
   const m = new THREE.Color(motif);
@@ -220,8 +221,16 @@ export function paintMotif(g: THREE.BufferGeometry, base: THREE.ColorRepresentat
   g.setAttribute('aMotif', new THREE.BufferAttribute(info, 2));
   // The motif is laid out in the piece's own space, so it stays put on the cloth when the piece
   // is baked into a scene batch or a character's skinned mesh, and moves with it when it bends.
-  g.setAttribute('aMotifPos', new THREE.BufferAttribute(new Float32Array(g.attributes.position.array), 3));
-  g.setAttribute('aMotifN', new THREE.BufferAttribute(new Float32Array(g.attributes.normal.array), 3));
+  const at = new Float32Array(g.attributes.position.array);
+  const facing = new Float32Array(g.attributes.normal.array);
+  if (around) {
+    for (let i = 0; i < n; i++) {
+      at.set([g.attributes.uv.getX(i) * around * period, at[i * 3 + 1], 0], i * 3);
+      facing.set([0, 0, 1], i * 3);
+    }
+  }
+  g.setAttribute('aMotifPos', new THREE.BufferAttribute(at, 3));
+  g.setAttribute('aMotifN', new THREE.BufferAttribute(facing, 3));
   return g;
 }
 
@@ -270,7 +279,7 @@ function withMask(m: THREE.MeshStandardMaterial) {
 }
 
 /**
- * Batik and lurik drawn in the fragment shader from the geometry's own coordinates, so a motif
+ * Batik, lurik and checked cloth drawn in the fragment shader from the geometry's own coordinates, so a motif
  * keeps its size on every part and stays crisp at any distance (edges are antialiased with
  * fwidth). The motif is projected along whichever axis the surface faces most, which is enough
  * for cloth on rounded bodies and flat panels alike.
@@ -328,9 +337,19 @@ if ( vMotif.x > 0.5 ) {
   vec3 an = abs( normalize( vMotifN ) );
   vec2 uv = an.y > max( an.x, an.z ) ? vMotifPos.xz : ( an.x > an.z ? vMotifPos.zy : vMotifPos.xy );
   uv /= vMotif.y;
-  float d = vMotif.x < 1.5 ? motifLurik( uv.x ) : ( vMotif.x < 2.5 ? motifKawung( uv ) : ( vMotif.x < 3.5 ? motifCeplok( uv ) : motifLurik( uv.y ) ) );
-  float aa = fwidth( d ) * 0.75;
-  diffuseColor.rgb = mix( diffuseColor.rgb, vMotifColor, 1.0 - smoothstep( -aa, aa, d ) );
+  float dye;
+  if ( vMotif.x < 4.5 ) {
+    float d = vMotif.x < 1.5 ? motifLurik( uv.x ) : ( vMotif.x < 2.5 ? motifKawung( uv ) : ( vMotif.x < 3.5 ? motifCeplok( uv ) : motifLurik( uv.y ) ) );
+    float aa = fwidth( d ) * 0.75;
+    dye = 1.0 - smoothstep( -aa, aa, d );
+  } else {
+    // Checks: half the dye in the bands each way, so all of it where they cross.
+    vec2 d = abs( fract( uv ) - 0.5 ) - 0.25;
+    vec2 aa = fwidth( d ) * 0.75 + 0.001;
+    vec2 band = 1.0 - smoothstep( -aa, aa, d );
+    dye = 0.5 * ( band.x + band.y );
+  }
+  diffuseColor.rgb = mix( diffuseColor.rgb, vMotifColor, dye );
 }`,
       );
   };
@@ -432,10 +451,10 @@ export class Kit {
     return this;
   }
 
-  /** Add cloth with a Javanese motif (see `paintMotif`), on the `batik` finish. */
-  addMotif(geom: THREE.BufferGeometry, base: THREE.ColorRepresentation, motif: THREE.ColorRepresentation, kind: Motif, period: number, t?: Xform): this {
+  /** Add cloth with a motif (see `paintMotif`), on the `batik` finish. */
+  addMotif(geom: THREE.BufferGeometry, base: THREE.ColorRepresentation, motif: THREE.ColorRepresentation, kind: Motif, period: number, t?: Xform, around = 0): this {
     if (t) xform(geom, t);
-    paintMotif(geom, base, motif, kind, period);
+    paintMotif(geom, base, motif, kind, period, around);
     const list = this.parts.get('batik') ?? [];
     list.push(normalize(geom));
     this.parts.set('batik', list);

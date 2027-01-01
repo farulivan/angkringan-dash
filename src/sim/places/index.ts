@@ -1,4 +1,4 @@
-import type { Animal, EventId, NightDef, PerkId, StarDecor } from '../content';
+import type { Animal, EventId, NightDef, OutfitId, PerkId, StarDecor } from '../content';
 import type { Layout } from '../layout';
 import { forest } from './forest';
 import { town } from './town';
@@ -24,8 +24,8 @@ export interface Place {
   /** The events a night can roll, the clear night first. */
   events: readonly EventId[];
   guests: readonly Animal[];
-  /** Guests' outfits, by id; the 3D view decides what each looks like (`guestOutfit` in view3d/world.ts). */
-  outfits: readonly string[];
+  /** What they wear. */
+  outfits: readonly OutfitId[];
 }
 
 export const PLACES: Record<PlaceId, Place> = { town, forest };

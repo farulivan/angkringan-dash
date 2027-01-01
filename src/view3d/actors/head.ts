@@ -124,6 +124,8 @@ export interface HeadSpec {
   /** Two front teeth showing under the mouth. */
   teeth?: boolean;
   tail?: TailSpec;
+  /** Something on the crown that no beanie fits over, or that the animal wouldn't be known without. */
+  hatless?: boolean;
 }
 
 /** Eye dome half-width, half-height and bulge, in metres. */
