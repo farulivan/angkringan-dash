@@ -136,8 +136,8 @@ src/
     plan.ts            The camera, shared heights and the click boxes. No DOM, so tests can load it.
     picking.ts         Turns a click into a target: a ray against boxes, then a careful snap.
     portraits.ts       Guests' 3D heads and the decor rendered to textures, for the tags over waiting plates and the night report.
-    actors/            Characters, built from rounded shapes in code.
-    env/               Everything else, built the same way: the cart, the furniture, perks and decor. forest.ts has the Pine Forest's plants and stones, camp.ts its tents, trail and spring, valley.ts the view from the ridge.
+    actors/            Characters, built from rounded shapes in code. species.ts has each animal's head, parts.ts the ears, horns and tails that go on it, and outfits.ts what everyone wears.
+    env/               Everything else, built the same way: the cart, the furniture, the food, perks and decor. dishes.ts has what's served, forest.ts the Pine Forest's plants and stones, camp.ts its tents, trail and spring, valley.ts the view from the ridge.
 tests/shift.test.ts    Rules tests, and what every place has to have.
 tests/balance/         The bot's balance report, a file for each place and speed so they play side by side.
 tests/iso-ux.test.ts   Layout checks for the diagonal camera: each screen's framing, click sizes, HUD clearance and overlapping marks, from phones to TVs.
@@ -161,6 +161,8 @@ Texture keys match the file names, and `src/view/assets.ts` lists them all. To c
 
 The world is 3D. The stall, furniture, dishes and characters are built in code from rounded shapes in `src/view3d`, with no model files. Parts that share a finish share one material, scenery is merged into a few meshes, and each character is one skinned mesh per finish, so a full house stays at a few hundred draw calls. Light comes from a lavender sky, a soft moon that casts the shadows, and warm point lights: at the cart, the tables and the lamp post in Town Park, and at the cart, the campfire and the trail's lamp in the Pine Forest. Phaser draws the HUD, bubbles and menus on a transparent canvas on top, placed with the camera's projection.
 
+A guest is an animal's head on the body everyone shares, in an outfit from the place's list. When the top or the hat is close to the colour of the fur, the guest wears another outfit from that list, so nobody blends into their clothes (`guestOutfit` in `src/view3d/actors/outfits.ts`).
+
 The Pine Forest's leaves and grass share one material that sways with the wind, and its floor is one mesh with a painted map of where it's worn, mossy or in shade. The valley under the ridge is a small model of its own, about twice as far from the camera as the clearing. Its light is painted into its colours, and no lamp in the clearing reaches it. Plants and stones are scattered from fixed seeds, clear of every route Rabbit and the guests take.
 
 The screens around the nights (title, language, perks, run end) show the stall on an ordinary evening, from `src/view/diorama.ts`: guests eating, a group in line, and Rabbit serving one table in a loop. The perk pick and the run's end show the stall as the run has built it, and the title and language screens show it with every perk. The face on the tag over a waiting plate is that guest's 3D head, rendered to a texture the first time it's needed, and the night report pictures a piece of decor by rendering its model the same way (`src/view3d/portraits.ts`).
@@ -175,7 +177,7 @@ The music is generated live in `src/view/music.ts`: a lo-fi loop in D major pent
 
 Town Park's goals are read for the 2 s bot. It clears nights 1 to 5 every time, then a little less often, down to about three runs in four on the last night. It takes three stars on night 1 almost every time and less and less often after it, until only its best runs get them: 4 in 90 over the last three nights. From night 11 the three-star coins are also read for the 1 s bot, which takes three stars on about half of nights 10 to 13 and a third of the last two. The faster bots clear nearly every night, and the fastest still takes three stars on most of them. At 2 s, a stall that never builds a table clears fewer of the nights from night 10 on than one that builds every table first. At the faster speeds both do about as well.
 
-In the Pine Forest each line also says how many logs the campfire got and how often it went out, and the 2 s bot plays a second time without ever feeding it. The forest still has Town Park's nights and only the four perks both places share, so its last nights are too hard for now: the 2 s bot clears night 12 in 20 runs of 30 and night 15 in 3. Never feeding the fire costs it few wins before night 12, and takes night 13 from 15 wins to 5.
+In the Pine Forest each line also says how many logs the campfire got and how often it went out, and the 2 s bot plays a second time without ever feeding it. Its nights are still as busy as Town Park's and it has only the four perks both places share, so the last ones are too hard for now: the 2 s bot clears night 12 in 23 runs of 30 and night 15 in 6. Never feeding the fire costs it five wins at most on any night before the 13th, and takes night 13 from 20 wins to 11.
 
 Re-run the report after changing anything in `content.ts`, `layout.ts` or `places/`.
 
