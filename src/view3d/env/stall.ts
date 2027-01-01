@@ -131,7 +131,7 @@ function valance(z0: number, z1: number, drop = 0.2, dip = 0.08): THREE.BufferGe
  * with a thick spout along +X and a handle arching over the lid. `lid` receives the lid instead
  * of the body kit, so one lid can rattle on its own.
  */
-function kettle(kit: Kit, lid: Kit, at: Xform) {
+export function kettle(kit: Kit, lid: Kit, at: Xform) {
   const body = G.lathe([[0.0005, 0], [0.1, 0], [0.108, 0.012], [0.104, 0.06], [0.092, 0.108], [0.072, 0.142], [0.052, 0.156]], 28);
   kit.addPainted('satin', xform(paintGradient(body, PAL.soot, PAL.alu, 0.0, 0.075), at));
   const spout = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(v3(0.07, 0.035, 0), v3(0.155, 0.045, 0), v3(0.18, 0.13, 0)), 12, 0.016, 8);

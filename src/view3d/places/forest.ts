@@ -6,6 +6,7 @@ import { M } from '../camera';
 import { buildMist } from '../env/air';
 import { buildBackpack, buildBoots, buildRailing, buildSpringPipe, buildTent, buildTrunkLamp, flagstone, trailStep, type TentTones } from '../env/camp';
 import { buildCampfire, buildChoppingBlock, buildLogRack, buildWoodpile } from '../env/campfire';
+import { Mugs, SARONG_COUNT, buildFireKettle, buildSarong, type CampThings } from '../env/campPerks';
 import { buildPines, crown, fern, flowers, grass, pineCone, stone, treeFern, type Pine } from '../env/forest';
 import { FloorPaint, buildForestFloor, lightPool } from '../env/ground';
 import { buildWashStation } from '../env/props';
@@ -143,6 +144,7 @@ export function buildForest(site: Site): Things {
   const things: Things = { cart, wash, tables: [], teaSteam: [], shells: new Map(), radioNotes: [] };
   things.tables = buildTables(site, () => {}, () => {});
   buildFire(site, things);
+  things.camp = setUpCamp(site);
   if (site.opts.build.perks.burner > 1) {
     const [helper, stove] = [middle(PERK_ROOM.helper), middle(PERK_ROOM.stove)];
     buildHelper(site, things, helper, Math.atan2(stove.x - helper.x, stove.y - helper.y));
@@ -489,6 +491,36 @@ function buildSpring({ scene, ticks }: Site): THREE.Object3D {
   scene.add(wash, pipe.object);
   ticks.push((_, now) => pipe.update(now / 1000));
   return wash;
+}
+
+/** What the perks put round the clearing, and what the scene needs to use it. */
+function setUpCamp({ scene, opts, reveals, ticks }: Site): CampThings {
+  const { perks } = opts.build;
+  const camp: CampThings = {};
+  if (perks.ginger) {
+    const kettle = (camp.kettle = buildFireKettle());
+    // Turned so the spout points right on screen.
+    put(kettle.object, FIRE.x, FIRE.y).rotation.y = FIRE.wood.face;
+    scene.add(kettle.object);
+    reveals.piece('ginger', kettle.object);
+    ticks.push((dt, now) => kettle.update(dt, now));
+    camp.mugs = new Mugs();
+    scene.add(camp.mugs.object);
+  }
+  if (perks.sarong) {
+    const { y0, y1 } = PERK_ROOM.sarongs;
+    camp.closet = new THREE.Group();
+    scene.add(camp.closet);
+    camp.sarongs = Array.from({ length: SARONG_COUNT }, (_, i) => {
+      // On the top rail, which is tied to the posts' near side.
+      const s = buildSarong(i, at(RAILING.x + 5.5, y0 + ((y1 - y0) * (i + 0.5)) / SARONG_COUNT, 88));
+      scene.add(s.hung);
+      camp.closet!.add(s.worn);
+      reveals.piece('sarong', s.hung);
+      return s;
+    });
+  }
+  return camp;
 }
 
 /** The campfire in the middle of the tables, and the firewood Rabbit takes logs from. */

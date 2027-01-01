@@ -75,6 +75,12 @@ export function tabletop(size: number): { meal: TableSpot; tea: TableSpot; peanu
   };
 }
 
+/** Where a mug stands in front of each guest, in the order of `seats`, in cm from the table's centre: clear of the meal and the jar, and at a big table off the runner. */
+export function mugSpots(size: number): TableSpot[] {
+  const at = size > 100 ? [[-49, -34], [-34, -49], [-49, 27], [27, -49]] : [[-31, 12], [12, -31]];
+  return at.map(([x, y]) => ({ x, y, r: 7 }));
+}
+
 /**
  * Benches stand on a table's two far sides, so every guest faces the camera and nobody hides
  * their own table. Seats are listed in the order a group fills them: a couple at a big table

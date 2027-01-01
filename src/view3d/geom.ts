@@ -438,6 +438,36 @@ export function finishMaterial(f: Finish): THREE.Material {
   return m;
 }
 
+const lampside = new Map<THREE.Material, THREE.Material>();
+
+/**
+ * Get `group` ready to stand right beside a lamp or in a fire. A point light has no size, so at arm's
+ * length it burns even dark wood out to white. Everything in the group takes its light as if it came
+ * from no nearer than 1.4 m.
+ */
+export function besideLamp(group: THREE.Group): THREE.Group {
+  group.traverse((o) => {
+    const mesh = o as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+    if (!(mesh.material instanceof THREE.MeshStandardMaterial)) return;
+    let m = lampside.get(mesh.material);
+    if (!m) {
+      const from = mesh.material;
+      m = from.clone();
+      m.onBeforeCompile = (shader, renderer) => {
+        from.onBeforeCompile(shader, renderer);
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <lights_pars_begin>',
+          THREE.ShaderChunk.lights_pars_begin.replace('max( pow( lightDistance, decayExponent ), 0.01 )', 'max( pow( lightDistance, decayExponent ), 2.0 )'),
+        );
+      };
+      m.customProgramCacheKey = () => `${from.customProgramCacheKey()}:lampside`;
+      lampside.set(from, m);
+    }
+    mesh.material = m;
+  });
+  return group;
+}
+
 /** Collects painted primitives and merges them into one mesh per finish. */
 export class Kit {
   private readonly parts = new Map<Finish, THREE.BufferGeometry[]>();

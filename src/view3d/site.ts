@@ -7,6 +7,7 @@ import { Character, seatOffset } from './actors/character';
 import { OUTFITS } from './actors/outfits';
 import { M } from './camera';
 import type { CampfireModel } from './env/campfire';
+import type { CampThings } from './env/campPerks';
 import { STREET_Y, lightPool } from './env/ground';
 import { MAT_TOP, buildBench, buildTable } from './env/props';
 import { STALL, bambooFan, buildStall } from './env/stall';
@@ -163,6 +164,8 @@ export interface Things {
   fire?: CampfireModel;
   /** Where Rabbit takes its next log from, in world metres. */
   logs?: THREE.Vector3;
+  /** What the Pine Forest's perks put up. */
+  camp?: CampThings;
 }
 
 // ---------------------------------------------------------------------------

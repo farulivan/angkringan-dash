@@ -17,7 +17,8 @@ const TOSS = 0.32;
 /** Milliseconds between two sparks, with plenty of fire left and with little. */
 const SPARKS = { high: 210, low: 620 };
 
-type Fly = (obj: THREE.Object3D, to: (out: THREE.Vector3) => THREE.Vector3, dur: number, arc: number, done?: () => void) => void;
+/** Send a thing through the air to a point that may move, in `dur` seconds, `arc` metres over the straight line. */
+export type Fly = (obj: THREE.Object3D, to: (out: THREE.Vector3) => THREE.Vector3, dur: number, arc: number, done?: () => void) => void;
 
 /**
  * The campfire's side of a night. The sim says how much of it is left; this burns the flames down
@@ -28,6 +29,8 @@ export class FireView {
   turned: number | null = null;
   private readonly at: Campfire;
   private readonly gauge: Gauge;
+  /** How high the gauge floats, in cm. */
+  private readonly high: number;
   private readonly sparks: Phaser.GameObjects.Particles.ParticleEmitter;
   private readonly smoke: Phaser.GameObjects.Particles.ParticleEmitter;
   /** How much of the fire the flames and the gauge show. */
@@ -45,6 +48,7 @@ export class FireView {
     private readonly fly: Fly,
   ) {
     this.at = plan().fire!;
+    this.high = world.camp?.kettle ? MARK.fire.h.kettle : MARK.fire.h.flames;
     this.sparks = scene.add
       .particles(0, 0, 'spark', {
         x: { min: -16, max: 16 },
@@ -86,6 +90,11 @@ export class FireView {
     this.scene.tweens.add({ targets: this.gauge.container, alpha: 0, duration: 250 });
   }
 
+  /** Where the gauge floats, on screen. */
+  get over(): { x: number; y: number } {
+    return this.world.project(this.at.x, this.at.y, this.high);
+  }
+
   /** Whether a press at this pixel, `r` px round the gauge's middle at design size, is on the gauge. */
   pressed(x: number, y: number, r: number): boolean {
     const c = this.gauge.container;
@@ -115,7 +124,7 @@ export class FireView {
 
     const now = this.scene.time.now;
     const beat = band === 'high' ? 0 : band === 'low' ? Math.sin(now / 150) * 0.06 : Math.sin(now / 110) * 0.09;
-    const over = world.project(at.x, at.y, MARK.fire.h);
+    const { over } = this;
     this.gauge.set(this.onGauge, band !== 'high');
     this.gauge.container.setPosition(over.x, over.y).setScale(markScale() * (1 + beat));
   }

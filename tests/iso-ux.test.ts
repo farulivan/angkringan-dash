@@ -23,7 +23,7 @@ import {
   type HitTarget,
   type PickState,
 } from '../src/view3d/plan';
-import { ACROSS, TABLE_SIZE, blockAt, seats, tabletop, type Block, type Vec } from '../src/sim/layout';
+import { ACROSS, TABLE_SIZE, blockAt, mugSpots, seats, tabletop, type Block, type Vec } from '../src/sim/layout';
 import { PLACES, type PlaceId } from '../src/sim/places';
 import { DECOR_ROOM, PERK_ROOM } from '../src/sim/places/forestLayout';
 import { BIRDCAGE_ARM, DECOR, HELPER_TURN, PERK_SPOTS, QUEUE_ROPE, ROOM, SPEAKER_OFF, STOVE_OFF, STREET_DROP, TIP_BOX } from '../src/sim/places/townLayout';
@@ -336,16 +336,17 @@ for (const place of Object.values(PLACES)) {
             const a = cam.project(q.x, q.y, layout.ground(q.x, q.y) + GROUP_UI.queue);
             groups.push(groupUiParts(a.x, a.y, false, k));
           }
-          if (layout.fire) {
-            const a = cam.project(layout.fire.x, layout.fire.y, MARK.fire.h);
+          // The gauge floats in one of two places, depending on whether a kettle hangs over the fire.
+          const gauges = layout.fire ? Object.values(MARK.fire.h).map((h) => cam.project(layout.fire!.x, layout.fire!.y, h)) : [null];
+          for (const a of gauges) {
             const { box } = MARK.fire;
-            groups.push([{ x0: a.x + box.x0 * k, y0: a.y + box.y0 * k, x1: a.x + box.x1 * k, y1: a.y + box.y1 * k }]);
+            const all = a ? [...groups, [{ x0: a.x + box.x0 * k, y0: a.y + box.y0 * k, x1: a.x + box.x1 * k, y1: a.y + box.y1 * k }]] : groups;
+            all.forEach((g, i) =>
+              all.forEach((o, j) => {
+                if (j > i) for (const a of g) for (const b of o) expect(overlaps(a, b), `group UI ${i} and ${j} on ${name}`).toBe(false);
+              }),
+            );
           }
-          groups.forEach((g, i) =>
-            groups.forEach((o, j) => {
-              if (j > i) for (const a of g) for (const b of o) expect(overlaps(a, b), `group UI ${i} and ${j} on ${name}`).toBe(false);
-            }),
-          );
         });
       }
     });
@@ -436,6 +437,22 @@ describe('a table top', () => {
       // The perks' things face the camera, past the middle toward the front corner.
       const { tea, peanuts } = tabletop(size);
       for (const s of [tea, peanuts]) expect(s.x + s.y).toBeGreaterThan(0);
+    }
+  });
+
+  it('gives every guest a mug of their own, in reach and clear of the food and the jar', () => {
+    for (const d of PLACES.forest.layout.tables) {
+      const { meal, jar } = tabletop(d.size);
+      const mugs = mugSpots(d.size);
+      const guests = seats(d);
+      expect(mugs).toHaveLength(guests.length);
+      mugs.forEach((m, i) => {
+        const where = `mug ${i} at table ${d.id}`;
+        expect(Math.abs(m.x) + m.r, where).toBeLessThanOrEqual(d.size / 2 - 0.5);
+        expect(Math.abs(m.y) + m.r, where).toBeLessThanOrEqual(d.size / 2 - 0.5);
+        for (const s of [meal, jar, ...mugs.slice(i + 1)]) expect(Math.hypot(m.x - s.x, m.y - s.y), where).toBeGreaterThanOrEqual(m.r + s.r + 1);
+        expect(Math.hypot(d.x + m.x - guests[i].x, d.y + m.y - guests[i].y), where).toBeLessThanOrEqual(40);
+      });
     }
   });
 });

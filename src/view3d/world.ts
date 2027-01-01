@@ -4,6 +4,7 @@ import { IsoCamera, M, type ScreenPoint } from './camera';
 import { frameFor, gameView, passPoint, plan, setPlace } from './plan';
 import { Stage } from './stage';
 import { buildLog, type CampfireModel } from './env/campfire';
+import type { CampThings } from './env/campPerks';
 import { buildDish, type Food } from './env/dishes';
 import { SHELLS, buildWovenTray } from './env/upgrades';
 import { Character } from './actors/character';
@@ -385,6 +386,11 @@ export class World3D {
     return this.things.fire ?? null;
   }
 
+  /** What the Pine Forest's perks put up, in that place. */
+  get camp(): CampThings | null {
+    return this.things.camp ?? null;
+  }
+
   /** Where the service bell's dome is in the world, if the stall has one. */
   get bellAt(): THREE.Vector3 | null {
     return this.things.bell?.at ?? null;
@@ -498,6 +504,7 @@ export class World3D {
       this.iso.set({ target: { x: this.baseTarget.x + (Math.random() - 0.5) * a, y: this.baseTarget.y + (Math.random() - 0.5) * a } });
     }
     this.onFrame?.(dt, now);
+    this.things.camp?.mugs?.update();
   }
 
   /** Stop drawing and free the GPU memory this world used. */

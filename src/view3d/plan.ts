@@ -116,8 +116,8 @@ export const MARK = {
   badge: { h: 165, x: 50, box: { x0: -36, y0: -22, x1: 36, y1: 22 } },
   /** A request bubble takes presses this far round its middle. */
   bubbleHit: 48,
-  /** The gauge over the campfire: how high it floats (cm), its radius, press radius. */
-  fire: { h: 118, r: 26, hit: 30, hitTouch: 40, box: { x0: -29, y0: -29, x1: 29, y1: 31 } },
+  /** The gauge over the campfire: how high it floats (cm) over the flames, and over the kettle once one hangs there, its radius, press radius. */
+  fire: { h: { flames: 118, kettle: 142 }, r: 26, hit: 30, hitTouch: 40, box: { x0: -29, y0: -29, x1: 29, y1: 31 } },
 };
 
 // ---------------------------------------------------------------------------
@@ -259,7 +259,7 @@ export function colliders(s: PickState, opts: { tablesOnly?: boolean } = {}): { 
   if (fire) {
     // Flames and stones, and the logs, stacked as high as they ever are.
     const target: HitTarget = { kind: 'fire' };
-    parts.push(boxAt(target, fire.x, fire.y, fire.r * 2, 0, 62), boxAt(target, fire.wood.x, fire.wood.y, 60, 0, 70));
+    parts.push(boxAt(target, fire.x, fire.y, fire.r * 2, 0, 76), boxAt(target, fire.wood.x, fire.wood.y, 60, 0, 70));
     anchors.push({ target, x: fire.x, y: fire.y, h: 30 });
   }
   return { parts, anchors };
@@ -330,7 +330,7 @@ function stallParts(): { world: Rect[]; marks: MarkBox[]; crowd: number; focus: 
       return groupUiParts(0, 0, false).map((box) => ({ ...p, box }));
     }),
     // The gauge keeps clear of the groups' marks the way they keep clear of each other.
-    ...(fire ? [[{ ...at(fire.x, fire.y, MARK.fire.h), box: MARK.fire.box }]] : []),
+    ...(fire ? [[{ ...at(fire.x, fire.y, MARK.fire.h.kettle), box: MARK.fire.box }]] : []),
   ];
   for (const g of groups) marks.push(...g);
   const plates = PASS_SLOTS.map((_, i) => {

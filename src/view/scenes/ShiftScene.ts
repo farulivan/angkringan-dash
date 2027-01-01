@@ -19,7 +19,8 @@ import { music } from '../music';
 import { Hud, HintBanner } from '../hud';
 import { newNightLog, showReport, type NightLog, type ReportAction, type ReportOpts } from '../report';
 import { Fx } from '../fx';
-import { FireView } from '../campfire';
+import { FireView, type Fly } from '../campfire';
+import { CampPerks } from '../campPerks';
 import { fitPanel, fitScene, onResize } from '../screen';
 import { safe, screen, visible } from '../size';
 import { Reviews } from '../review';
@@ -160,6 +161,8 @@ export class ShiftScene extends Phaser.Scene {
   private fx!: Fx;
   /** The campfire, in a place that has one. */
   private fire?: FireView;
+  /** The Pine Forest's perks at work. */
+  private camp?: CampPerks;
   private reviews!: Reviews;
   private washBubbles!: Phaser.GameObjects.Particles.ParticleEmitter;
   /** Dust kicked up by Rabbit's sandals, once the stall has bought them. */
@@ -209,6 +212,7 @@ export class ShiftScene extends Phaser.Scene {
     this.tray = null;
     this.flights = [];
     this.fire = undefined;
+    this.camp = undefined;
     this.ticketViews = [];
     this.markers = new Map();
     this.pinned = [];
@@ -274,7 +278,9 @@ export class ShiftScene extends Phaser.Scene {
     if (mod.fireworks) addFireworks(this);
 
     this.fx = new Fx(this, () => markScale());
-    if (this.world.fire) this.fire = new FireView(this, this.sim, this.world, this.fx, (...flight) => this.fly(...flight));
+    const fly: Fly = (...flight) => this.fly(...flight);
+    if (this.world.fire) this.fire = new FireView(this, this.sim, this.world, this.fx, fly);
+    if (this.world.camp) this.camp = new CampPerks(this, this.sim, this.world, this.fx, fly, (id) => this.unseen !== id);
     this.reviews = new Reviews(this);
     this.hud = new Hud(this, this.run, this.sim, () => this.togglePause());
     const front = this.plan.line.spots[0];
@@ -870,6 +876,7 @@ export class ShiftScene extends Phaser.Scene {
     this.syncMarkers();
     this.syncHover();
     this.fire?.update(dt);
+    this.camp?.update(dt, live);
     this.hud.update(this.sim, dt);
     if (live) {
       this.updateCoach(dt);
@@ -979,6 +986,7 @@ export class ShiftScene extends Phaser.Scene {
       }
       case 'bussed':
         sfx(this, 'clear');
+        this.camp?.bussed(e.tableId);
         if (this.run.night === 0) this.hints.show('bus', () => t().hints.bus);
         break;
       case 'washed':
@@ -1004,6 +1012,13 @@ export class ShiftScene extends Phaser.Scene {
       case 'upset': {
         const v = this.groupViews.get(e.groupId);
         if (v) this.fx.emote(v.uiAt.x + 30, v.uiAt.y - 10, 'emote_angry', 48);
+        break;
+      }
+      case 'wrapped': {
+        const v = this.groupViews.get(e.groupId);
+        if (!v) break;
+        this.camp?.wrapped(v.members);
+        this.fx.emote(v.uiAt.x, v.uiAt.y - 16, 'emote_hearts', 58);
         break;
       }
       case 'cheered': {
@@ -1302,6 +1317,7 @@ export class ShiftScene extends Phaser.Scene {
       } else if (g.tableId !== null && v.placement !== 'table') {
         v.tableId = g.tableId;
         this.seatMembers(v, g.tableId);
+        this.camp?.seated(v.members, g.tableId);
         v.placement = 'table';
       }
 
@@ -1418,6 +1434,7 @@ export class ShiftScene extends Phaser.Scene {
 
   private removeGroupView(v: GroupView) {
     v.ui.destroy();
+    this.camp?.gone(v.members);
     for (const m of v.members) this.world.removeActor(m);
     this.groupViews.delete(v.id);
   }
@@ -1518,6 +1535,7 @@ export class ShiftScene extends Phaser.Scene {
     const { tables, line, tableExit, dropExit } = this.plan;
     const { stools } = this;
     const ss = v.tableId !== null ? seats(tables[v.tableId]) : [];
+    this.camp?.leaving(v.members);
     const drop = carried ? dropExit(this.uiAnchor(v)) : [];
     let left = v.members.length;
     const gone = () => {
@@ -2566,8 +2584,7 @@ export class ShiftScene extends Phaser.Scene {
         return this.sp(wash.x + 20, wash.y + 20, 150);
       }
       case 'fire': {
-        const fire = this.plan.fire!;
-        const p = this.sp(fire.x, fire.y, MARK.fire.h);
+        const p = this.fire!.over;
         return { x: p.x, y: p.y - 72 * markScale() };
       }
       default:

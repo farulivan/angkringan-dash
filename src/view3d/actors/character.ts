@@ -16,6 +16,8 @@ import { SPECIES, type Species } from './species';
 
 export type Pose = 'stand' | 'walk' | 'sit';
 
+/** How far out to the side the shoulders are. */
+const SHOULDER_X = 0.2;
 /** The arm's length from the shoulder pivot to the centre of the hand. */
 const ARM = 0.21;
 /** Radius of the ball hands: a carried plate rests this far above a hand's centre. */
@@ -54,6 +56,8 @@ export class Character {
    * or setting one down on a table.
    */
   reach = 0;
+  /** How far the hands hold a wrap closed at the chest, 0 to 1. */
+  wrapped = 0;
   /** A seated guest nodding over their food. */
   eating = false;
   /** Waving the tool in the right hand (see `grip`), the way a satay seller fans the charcoal. */
@@ -115,7 +119,7 @@ export class Character {
       sleeve(k, o);
       k.add('fur', G.ball(0.068, 16, 12), furHand, { y: -0.21 });
       parts.push([k, arm, null]);
-      arm.position.set(s * 0.2, BODY.shoulderY, 0);
+      arm.position.set(s * SHOULDER_X, BODY.shoulderY, 0);
       arm.rotation.z = s * 0.28;
     }
     this.body.add(this.armL, this.armR);
@@ -273,6 +277,16 @@ export class Character {
     this.armL.rotation.set(lerp(carrying ? forward : -swing, -1.95, r), 0, lerp(inward, 0.35, r));
     this.armR.rotation.set(lerp(carrying ? forward : swing, -1.95, r), 0, -lerp(inward, 0.35, r));
     this.armL.position.z = this.armR.position.z = (carrying ? 0.05 : 0) + r * 0.04;
+    // Holding a wrap closed, the shoulders come in under it and the hands meet at the chest.
+    // Reaching for something lets go of it.
+    const held = this.wrapped * (1 - r);
+    for (const [arm, s] of [[this.armL, 1], [this.armR, -1]] as const) {
+      arm.position.x = -s * lerp(SHOULDER_X, 0.166, held);
+      if (!held) continue;
+      arm.rotation.x = lerp(arm.rotation.x, -1.19, held);
+      arm.rotation.z = lerp(arm.rotation.z, s * 0.44, held);
+      arm.position.z = lerp(arm.position.z, 0.05, held);
+    }
     if (this.fanning) {
       // The right arm held out low over the coals and a little inward, the fan flapping about its
       // handle like a wrist would turn it; the left hand rests on the counter's edge. The arm
