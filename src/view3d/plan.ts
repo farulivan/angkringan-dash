@@ -257,9 +257,9 @@ export function colliders(s: PickState, opts: { tablesOnly?: boolean } = {}): { 
   parts.push({ target: tub, x0: wash.x - 32, x1: wash.x + 34, y0: wash.y - 95, y1: wash.y + 95, h0: 0, h1: 92 });
   anchors.push({ target: tub, x: wash.x, y: wash.y, h: 60 });
   if (fire) {
-    // Flames and stones, and the pile the logs come from.
+    // Flames and stones, and the logs, stacked as high as they ever are.
     const target: HitTarget = { kind: 'fire' };
-    parts.push(boxAt(target, fire.x, fire.y, fire.r * 2, 0, 62), boxAt(target, fire.wood.x, fire.wood.y, 60, 0, 40));
+    parts.push(boxAt(target, fire.x, fire.y, fire.r * 2, 0, 62), boxAt(target, fire.wood.x, fire.wood.y, 60, 0, 70));
     anchors.push({ target, x: fire.x, y: fire.y, h: 30 });
   }
   return { parts, anchors };

@@ -430,9 +430,10 @@ export class World3D {
     return g;
   }
 
-  /** A log off the woodpile, added to the scene at the origin. */
+  /** The next log for the campfire, where it lies among the others. */
   log(): THREE.Group {
     const g = buildLog();
+    if (this.things.logs) g.position.copy(this.things.logs);
     this.scene.add(g);
     return g;
   }

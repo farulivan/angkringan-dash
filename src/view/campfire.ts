@@ -4,7 +4,6 @@ import { TUNING } from '../sim/content';
 import type { Campfire } from '../sim/layout';
 import type { ShiftSim } from '../sim/shift';
 import { MARK, markScale, plan } from '../view3d/plan';
-import { put } from '../view3d/site';
 import type { World3D } from '../view3d/world';
 import { sfx } from './audio';
 import type { Fx } from './fx';
@@ -142,8 +141,7 @@ export class FireView {
     const { wood, spot } = at;
     const hands = world.hero.char;
     const log = world.log();
-    put(log, wood.x, wood.y, 24);
-    // Lying the way the pile's logs do, then across the hands.
+    // Lying the way the others do, then across the hands.
     log.rotation.y = wood.face - Math.PI / 2;
     this.flying++;
     this.turned = Math.atan2(wood.x - spot.x, wood.y - spot.y);

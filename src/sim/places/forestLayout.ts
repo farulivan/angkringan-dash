@@ -52,6 +52,10 @@ export const FIRE: Campfire = {
  * (tests/routes.test.ts) and every screen shows them whole (tests/iso-ux.test.ts).
  */
 export const PERK_ROOM = {
+  /** The stones of the large hearth, in place of the small ring. */
+  hearth: blockAt(FIRE.x, FIRE.y, 53, 53, 0, 30),
+  /** The chopping block, in front of the firewood and to its left on screen. */
+  block: blockAt(140, 216, 18, 18, 0, 55),
   /** A frame at the railing, over the town's lights. */
   photo: blockAt(-436, 70, 24, 50, 0, 165),
   /** The stand every diner passes on the way out. */

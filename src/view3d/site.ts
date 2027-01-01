@@ -161,6 +161,8 @@ export interface Things {
   bell?: { ring(): void; at: THREE.Vector3 };
   /** The campfire Rabbit feeds, in a place that has one. */
   fire?: CampfireModel;
+  /** Where Rabbit takes its next log from, in world metres. */
+  logs?: THREE.Vector3;
 }
 
 // ---------------------------------------------------------------------------

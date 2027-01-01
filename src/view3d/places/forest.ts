@@ -5,7 +5,7 @@ import { seeded } from '../../view/art';
 import { M } from '../camera';
 import { buildMist } from '../env/air';
 import { buildBackpack, buildBoots, buildRailing, buildSpringPipe, buildTent, buildTrunkLamp, flagstone, trailStep, type TentTones } from '../env/camp';
-import { buildCampfire, buildWoodpile } from '../env/campfire';
+import { buildCampfire, buildChoppingBlock, buildLogRack, buildWoodpile } from '../env/campfire';
 import { buildPines, crown, fern, flowers, grass, pineCone, stone, treeFern, type Pine } from '../env/forest';
 import { FloorPaint, buildForestFloor, lightPool } from '../env/ground';
 import { buildWashStation } from '../env/props';
@@ -212,6 +212,7 @@ function wearTheFloor({ paint, opts, rand }: Clearing) {
   shade({ x: plan().cart.x + 10, y: plan().cart.y + 14 }, 230, 0.5, 0.46);
   shade(SPRING_AT, 130, 0.42, 0.42, Math.PI / 2);
   shade(FIRE.wood, 52, 0.45);
+  if (opts.build.perks.firewood > 1) shade(middle(PERK_ROOM.block), 34, 0.5);
 }
 
 /** A stone `w` across in `kit`, flatter the larger it is, and the shade that beds it into the ground. */
@@ -490,14 +491,34 @@ function buildSpring({ scene, ticks }: Site): THREE.Object3D {
   return wash;
 }
 
-/** The campfire in the middle of the tables, and the woodpile Rabbit takes logs from. */
-function buildFire({ scene, ticks }: Site, things: Things) {
-  const fire = buildCampfire(FIRE.r * M);
+/** The campfire in the middle of the tables, and the firewood Rabbit takes logs from. */
+function buildFire({ scene, statics, opts, reveals, ticks }: Site, things: Things) {
+  const { firewood, hearth } = opts.build.perks;
+  const fire = buildCampfire(FIRE.r * M, hearth > 0);
   scene.add(put(fire.object, FIRE.x, FIRE.y));
   fire.object.updateMatrixWorld(true);
   ticks.push((dt, now) => fire.update(dt, now));
   things.fire = fire;
-  const pile = put(buildWoodpile(), FIRE.wood.x, FIRE.wood.y);
-  pile.rotation.y = FIRE.wood.face;
-  scene.add(pile);
+  if (fire.hearth) {
+    if (!reveals.isNew('hearth')) fire.ring.removeFromParent();
+    reveals.piece('hearth', fire.hearth, { replaces: [fire.ring] });
+    reveals.warm('hearth', fire.spread);
+  }
+
+  const { x, y, face } = FIRE.wood;
+  const beside = (o: THREE.Object3D, p: Vec) => {
+    put(o, p.x, p.y).rotation.y = face;
+    return o;
+  };
+  const pile = beside(buildWoodpile(), FIRE.wood);
+  if (!firewood) scene.add(pile);
+  else if (firewood > 1) statics.add(beside(buildLogRack(), FIRE.wood));
+  else {
+    // The rack takes the pile's place as it pops in.
+    if (reveals.isNew('firewood')) scene.add(pile);
+    reveals.keep('firewood', beside(buildLogRack(), FIRE.wood), statics, { replaces: [pile] });
+  }
+  if (firewood > 1) reveals.keep('firewood', beside(buildChoppingBlock(), middle(PERK_ROOM.block)), statics);
+  // Off the top, from Rabbit's side.
+  things.logs = at(x - 4, y - 8, firewood ? 42 : 24);
 }
