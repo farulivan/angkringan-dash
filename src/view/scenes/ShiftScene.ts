@@ -27,7 +27,7 @@ import { howToTab, settingsTab } from '../menuTabs';
 import { MENU, MenuSheet, type MenuTab } from '../menu';
 import { settings } from '../settings';
 import { clearRun, markSeen, recordRun, saveRun } from '../save';
-import { shownDecor, shownReveal, shownStall } from '../devStall';
+import { playShown, shownDecor, shownReveal, shownStall } from '../devStall';
 import { decorTexture, headTexture } from '../../view3d/portraits';
 import { num, t, t as tr } from '../i18n';
 
@@ -230,17 +230,16 @@ export class ShiftScene extends Phaser.Scene {
   create() {
     this.run.ensureModifier();
     saveRun(this.run);
-    const cfg = this.run.shiftConfig();
     const { place } = this.run;
     const build = shownStall(place, this.run.stall());
     this.build = build;
+    playShown(this.run, build);
+    const cfg = { ...this.run.shiftConfig(), tables: build.tables };
     const firstTry = !this.run.results[this.run.night];
     this.reveal = shownReveal(firstTry ? (this.run.perks.at(-1) as PerkId | undefined) : undefined);
     this.newDecor = shownDecor(place, firstTry ? this.run.decorFrom(this.run.night - 1) : []);
     this.unseen = this.reveal;
     this.waiting = [];
-    // A dev view of another stall seats guests at its tables.
-    cfg.tables = build.tables;
     this.sim = new ShiftSim(cfg);
     fitScene(this);
     this.cameras.main.fadeIn(350, 18, 10, 30);

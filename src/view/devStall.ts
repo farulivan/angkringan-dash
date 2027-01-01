@@ -1,5 +1,5 @@
 import { Bot, pickPerk } from '../sim/bot';
-import { UPGRADES, type DecorId, type Difficulty, type PerkId } from '../sim/content';
+import { BASE_STATS, UPGRADES, type DecorId, type Difficulty, type PerkId } from '../sim/content';
 import { PLACES, type Place, type PlaceId } from '../sim/places';
 import { Run, type RunMode } from '../sim/run';
 import { FIXED_DT, ShiftSim } from '../sim/shift';
@@ -51,6 +51,16 @@ export function shownStall(place: Place, build: StallBuild): StallBuild {
   const pick = new URLSearchParams(location.search).get('stall');
   const mid = MID[place.id];
   return pick === 'bare' ? bareStall(place) : pick === 'mid' ? stallFrom(place, mid.perks, mid.stars) : pick === 'full' ? fullStall(place) : build;
+}
+
+/**
+ * In development, a night on a stall from the address plays by that stall's tables and perks, so
+ * each of them can be tried without a run behind it.
+ */
+export function playShown(run: Run, build: StallBuild) {
+  if (!import.meta.env.DEV || !new URLSearchParams(location.search).has('stall')) return;
+  run.stats = { ...BASE_STATS };
+  for (const [id, level] of Object.entries(build.perks)) for (let i = 0; i < level; i++) UPGRADES[id as PerkId].apply(run.stats);
 }
 
 /**
