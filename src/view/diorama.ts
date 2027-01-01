@@ -47,17 +47,18 @@ const CAST: Record<PlaceId, { diners: Party[]; served: Party; line: Party['guest
   },
   forest: {
     diners: [
-      { table: 3, guests: [['bear', 'sweater'], ['cat', 'stripes'], ['chick', 'overalls']], food: 'sate' },
-      { table: 1, guests: [['kancil', 'dress'], ['sheep', 'cardigan']], food: 'bakmiGodhog' },
-      { table: 4, guests: [['owl', 'vest']], food: 'kopiJoss' },
+      { table: 3, guests: [['deer', 'downJacket'], ['luwak', 'flannel'], ['squirrel', 'fleece']], food: 'jadahTempe' },
+      { table: 1, guests: [['leopard', 'halfZip'], ['loris', 'puffer']], food: 'miOngklok' },
+      { table: 4, guests: [['owl', 'jumper']], food: 'wedangUwuh' },
     ],
-    served: { table: 0, guests: [['penguin', 'hoodie'], ['duck', 'scarf']], food: 'nasiKucing' },
+    served: { table: 0, guests: [['porcupine', 'anorak'], ['duck', 'windbreaker']], food: 'nasiKucing' },
     line: [
-      [['giraffe', 'jacket'], ['monkey', 'tee']],
-      [['frog', 'hoodie']],
+      [['peafowl', 'gilet'], ['boar', 'flannelBlue']],
+      [['flyingFox', 'halfZip']],
     ],
   },
 };
+
 const WALK_SPEED = 230;
 
 type Step = { walk: Vec; from: Vec } | { act: 'take' | 'give' | 'wait' | 'bus' | 'wash'; secs: number; face: number };
