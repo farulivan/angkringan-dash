@@ -132,14 +132,15 @@ src/
     scenes/            Boot, Language (first launch), Title, Shift (gameplay), Upgrade (perk pick), RunEnd.
   view3d/              The 3D stall the nights are played in (three.js), drawn under Phaser's canvas.
     world.ts           The stall on screen: puts up the place, then animates it, Rabbit and the guests.
+    mist.ts            The mist in the clearing on a misty night, drawn over the finished picture from its depth.
     places/            What each place looks like, built from its floor plan and what the run has built.
     site.ts            The steps every place shares: the cart, the tables, setting things down on the floor plan.
     reveal.ts          Pops in tonight's new perk or decor piece by piece.
     plan.ts            The camera, shared heights and the click boxes. No DOM, so tests can load it.
     picking.ts         Turns a click into a target: a ray against boxes, then a careful snap.
     portraits.ts       Guests' 3D heads and the decor rendered to textures, for the tags over waiting plates and the night report.
-    actors/            Characters, built from rounded shapes in code. species.ts has each animal's head, parts.ts the ears, horns and tails that go on it, and outfits.ts what everyone wears. spacing.ts keeps guests who walk the same way a step apart.
-    env/               Everything else, built the same way: the cart, the furniture, the food, perks and decor. dishes.ts has what's served, forest.ts the Pine Forest's plants and stones, camp.ts its tents, trail and spring, campPerks.ts and stops.ts its perks, wicker.ts anything woven, valley.ts the view from the ridge.
+    actors/            Characters, built from rounded shapes in code. species.ts has each animal's head, parts.ts the ears, horns and tails that go on it, outfits.ts what everyone wears, and gear.ts the packs, headlamps, neckerchiefs and berets of the event nights. spacing.ts keeps guests who walk the same way a step apart.
+    env/               Everything else, built the same way: the cart, the furniture, the food, perks and decor. dishes.ts has what's served, forest.ts the Pine Forest's plants and stones, camp.ts its tents, trail and spring, campPerks.ts and stops.ts its perks, forestDecor.ts, jeep.ts and tentLights.ts its decor, cold.ts, torches.ts and headlamps.ts what its events add, flames.ts and motes.ts anything that burns or glows, wicker.ts anything woven, valley.ts the view from the ridge.
 tests/shift.test.ts    Rules tests, and what every place has to have.
 tests/forest-perks.test.ts  What each of the Pine Forest's own perks does to a night.
 tests/balance/         The bot's balance report, a file for each place and speed so they play side by side.
@@ -169,6 +170,8 @@ A guest is an animal's head on the body everyone shares, in an outfit from the p
 
 The Pine Forest's leaves and grass share one material that sways with the wind, and its floor is one mesh with a painted map of where it's worn, mossy or in shade. The valley under the ridge is a small model of its own, about twice as far from the camera as the clearing. Its light is painted into its colours, and no lamp in the clearing reaches it. Plants and stones are scattered from fixed seeds, clear of every route Rabbit and the guests take.
 
+The forest's own events show in the clearing or on the guests. On a misty night the mist reaches up to the tabletops and only the hilltops stand out of the valley. On a Cold Snap frost covers everything the campfire doesn't warm, and guests outside its warmth breathe out small clouds. When the fire goes out, the frost closes in on it. On a Campfire Night the logs stand in a cone and three torches light the edges. Hikers wear headlamps and carry packs, and scouts come in uniform.
+
 The screens around the nights (title, language, perks, run end) show the stall on an ordinary evening, from `src/view/diorama.ts`: guests eating, a group in line, and Rabbit serving one table in a loop. The perk pick and the run's end show the stall as the run has built it, and the title and language screens show it with every perk. The face on the tag over a waiting plate is that guest's 3D head, rendered to a texture the first time it's needed, and the night report pictures a piece of decor by rendering its model the same way (`src/view3d/portraits.ts`).
 
 ## Music and sound
@@ -181,7 +184,7 @@ The music is generated live in `src/view/music.ts`: a lo-fi loop in D major pent
 
 Town Park's goals are read for the 2 s bot. It clears nights 1 to 5 every time, then a little less often, down to about three runs in four on the last night. It takes three stars on night 1 almost every time and less and less often after it, until only its best runs get them: 4 in 90 over the last three nights. From night 11 the three-star coins are also read for the 1 s bot, which takes three stars on about half of nights 10 to 13 and a third of the last two. The faster bots clear nearly every night, and the fastest still takes three stars on most of them. At 2 s, a stall that never builds a table clears fewer of the nights from night 10 on than one that builds every table first. At the faster speeds both do about as well.
 
-In the Pine Forest each line also says how many logs the campfire got and how often it went out, and the 2 s bot plays a second time without ever feeding it. Its nights are still as busy as Town Park's, with the same goals, and the forest's own perks make them a little too easy for now: the 2 s bot clears the last night in 26 runs of 30, against 22 in Town Park. Never feeding the fire costs it no wins before night 10, and 3 to 12 a night from there on.
+In the Pine Forest each line also says how many logs the campfire got and how often it went out, and the 2 s bot plays a second time without ever feeding it. Its nights are still as busy as Town Park's, with the same goals, and the forest's own perks make them a little too easy for now: the 2 s bot clears the last night in 26 runs of 30, against 22 in Town Park. Never feeding the fire costs it at most 2 wins a night up to night 10, and 7 to 12 a night from there on.
 
 Re-run the report after changing anything in `content.ts`, `layout.ts` or `places/`.
 
