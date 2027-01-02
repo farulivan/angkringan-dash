@@ -136,7 +136,8 @@ src/
     plan.ts            The camera, shared heights and the click boxes. No DOM, so tests can load it.
     picking.ts         Turns a click into a target: a ray against boxes, then a careful snap.
     portraits.ts       Guests' 3D heads and the decor rendered to textures, for the tags over waiting plates and the night report.
-    actors/, env/      Characters and props built from rounded shapes in code.
+    actors/            Characters, built from rounded shapes in code.
+    env/               Everything else, built the same way: the cart, the furniture, perks and decor. forest.ts has the Pine Forest's plants and stones, camp.ts its tents, trail and spring, valley.ts the view from the ridge.
 tests/shift.test.ts    Rules tests, and what every place has to have.
 tests/balance/         The bot's balance report, a file for each place and speed so they play side by side.
 tests/iso-ux.test.ts   Layout checks for the diagonal camera: each screen's framing, click sizes, HUD clearance and overlapping marks, from phones to TVs.
@@ -158,7 +159,9 @@ The stall and everyone in it are 3D, built in code (see below). The flat art is 
 
 Texture keys match the file names, and `src/view/assets.ts` lists them all. To change a piece, open the SVG in Figma or Inkscape, edit it, keep the canvas size (positions in the code assume it) and reload. To use a PNG instead, load it under the same key in `queueAssets` in `src/view/assets.ts`.
 
-The world is 3D. The stall, furniture, dishes and characters are built in code from rounded shapes in `src/view3d`, with no model files. Parts that share a finish share one material, scenery is merged into a few meshes, and each character is one skinned mesh per finish, so a full house stays at a few hundred draw calls. Light comes from a lavender sky, a soft moon that casts the shadows, and warm point lights at the cart, the tables and the lamp post. Phaser draws the HUD, bubbles and menus on a transparent canvas on top, placed with the camera's projection.
+The world is 3D. The stall, furniture, dishes and characters are built in code from rounded shapes in `src/view3d`, with no model files. Parts that share a finish share one material, scenery is merged into a few meshes, and each character is one skinned mesh per finish, so a full house stays at a few hundred draw calls. Light comes from a lavender sky, a soft moon that casts the shadows, and warm point lights: at the cart, the tables and the lamp post in Town Park, and at the cart, the campfire and the trail's lamp in the Pine Forest. Phaser draws the HUD, bubbles and menus on a transparent canvas on top, placed with the camera's projection.
+
+The Pine Forest's leaves and grass share one material that sways with the wind, and its floor is one mesh with a painted map of where it's worn, mossy or in shade. The valley under the ridge is a small model of its own, about twice as far from the camera as the clearing. Its light is painted into its colours, and no lamp in the clearing reaches it. Plants and stones are scattered from fixed seeds, clear of every route Rabbit and the guests take.
 
 The screens around the nights (title, language, perks, run end) show the stall on an ordinary evening, from `src/view/diorama.ts`: guests eating, a group in line, and Rabbit serving one table in a loop. The perk pick and the run's end show the stall as the run has built it, and the title and language screens show it with every perk. The face on the tag over a waiting plate is that guest's 3D head, rendered to a texture the first time it's needed, and the night report pictures a piece of decor by rendering its model the same way (`src/view3d/portraits.ts`).
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ACROSS, benches, clusterOffsets, seats, type Block, type TableDef, type Vec } from '../src/sim/layout';
 import { PLACES, type PlaceId } from '../src/sim/places';
-import { DECOR_ROOM, FIRE, PERK_ROOM, RAILING, SPRING_AT } from '../src/sim/places/forestLayout';
+import { DECOR_ROOM, FIRE, PERK_ROOM, RAILING, SCENERY, SPRING_AT } from '../src/sim/places/forestLayout';
 import {
   BIRDCAGE_ARM,
   DECOR,
@@ -122,6 +122,9 @@ const STANDING: Record<PlaceId, Shape[]> = {
     // Logs 60 long stacked 40 deep, their ends to the camera.
     box('the woodpile', FIRE.wood, 30, 20, -Math.PI / 4),
     box('the railing', { x: RAILING.x, y: (RAILING.y0 + RAILING.y1) / 2 }, 6, (RAILING.y1 - RAILING.y0) / 2),
+    // forest.ts: a trunk half as wide again where it spreads into its roots. camp.ts: a tent's floor 124 across.
+    circle("the lamp's pine", SCENERY.pine, SCENERY.pine.r * 1.5),
+    ...SCENERY.tents.map((t) => box('a tent', t, 62, 62, -t.face)),
     ...Object.entries({ ...PERK_ROOM, ...DECOR_ROOM }).map(([name, b]) => block(name, b)),
   ],
 };

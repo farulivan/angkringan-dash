@@ -128,6 +128,8 @@ export interface TableHandle {
 export interface Cart {
   group: THREE.Group;
   cook: Character;
+  /** The light of the petromax under its front beam. */
+  lamp: THREE.PointLight;
   /** Kettle spouts and the grill, where steam and smoke rise, in world metres. */
   steam: THREE.Vector3[];
   smoke: THREE.Vector3[];
@@ -188,7 +190,7 @@ export function buildCart(site: Site): Cart {
   const inWorld = (p: THREE.Vector3) => p.clone().applyMatrix4(group.matrixWorld);
 
   const [petromaxAt, coalsAt] = stall.lamps.map(inWorld);
-  warmLight(scene, petromaxAt.add(new THREE.Vector3(out.x * 0.3, -0.3, out.y * 0.3)), '#ffe6c4', 5, 6.5);
+  const lamp = warmLight(scene, petromaxAt.add(new THREE.Vector3(out.x * 0.3, -0.3, out.y * 0.3)), '#ffe6c4', 5, 6.5);
   const coals = warmLight(scene, coalsAt, '#ffc49c', 1.3, 4);
   const coalBase = coals.intensity;
   const lit = onCart(120, 20);
@@ -218,7 +220,7 @@ export function buildCart(site: Site): Cart {
       coals.intensity = coalBase * (cooking ? (fanned ? 1.6 : 1.25) : 1);
     }
   });
-  return { group, cook, steam: stall.steam.map(inWorld), smoke: stall.smoke.map(inWorld) };
+  return { group, cook, lamp, steam: stall.steam.map(inWorld), smoke: stall.smoke.map(inWorld) };
 }
 
 /** Bamboo Tray: spare trays hung by a loop of string on the cart's near front post, face to the guests. */

@@ -12,8 +12,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
  * Surface finishes. `fur` and `fabric` are for characters: matte, with a soft rim light so a
  * light-coloured guest still separates from a light floor. `eye` is a dark, low-shine dome; the
  * catch-lights are painted on as separate pieces, so no stray specular dot ever competes with them.
+ * `leaf` is for thin blades, seen and lit alike from both sides: it has the rim light too, and moves
+ * in the wind (see `wind`).
  */
-export type Finish = 'matte' | 'toy' | 'satin' | 'gloss' | 'metal' | 'cloth' | 'glow' | 'fur' | 'furMask' | 'fabric' | 'eye' | 'batik';
+export type Finish = 'matte' | 'toy' | 'satin' | 'gloss' | 'metal' | 'cloth' | 'glow' | 'fur' | 'furMask' | 'fabric' | 'eye' | 'batik' | 'leaf';
 
 /**
  * Javanese textile motifs, drawn per pixel by the `batik` finish. `lurik` is the woven stripe of
@@ -84,6 +86,23 @@ export const G = {
     }
     pts.push([0.0005, outer[0][1] + wall]);
     return new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+  },
+  /** A round limb along a smooth curve through `pts`, `r0` thick at its foot and `r1` at its tip (roots, branches, stems). */
+  limb: (pts: THREE.Vector3[], r0: number, r1: number, seg = 7, steps = 10) => {
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const g = new THREE.TubeGeometry(curve, steps, 1, seg);
+    // The tube comes out a metre thick all along, so each ring is drawn in to its own radius.
+    const pos = g.attributes.position;
+    const c = new THREE.Vector3();
+    for (let i = 0; i <= steps; i++) {
+      curve.getPointAt(i / steps, c);
+      const r = r0 + ((r1 - r0) * i) / steps;
+      for (let j = 0; j <= seg; j++) {
+        const k = i * (seg + 1) + j;
+        pos.setXYZ(k, c.x + (pos.getX(k) - c.x) * r, c.y + (pos.getY(k) - c.y) * r, c.z + (pos.getZ(k) - c.z) * r);
+      }
+    }
+    return g;
   },
   /** A round rod from point a to point b (bamboo poles, rafters, cords). */
   between: (a: THREE.Vector3, b: THREE.Vector3, r: number, seg = 10) => {
@@ -309,6 +328,32 @@ if ( vMotif.x > 0.5 ) {
   return m;
 }
 
+/** The wind's clock, in seconds. A place with anything on the `leaf` finish moves it on each frame. */
+export const wind = { value: 0 };
+
+/**
+ * Sway each vertex by its `uv.y`, which holds how far the wind can push it, in metres. Both sides of
+ * a blade take the light by the normal it was given: turned over for the back, as three.js does,
+ * half of every fern would go dark.
+ */
+function withWind(m: THREE.MeshStandardMaterial) {
+  const prev = m.onBeforeCompile;
+  const prevKey = m.customProgramCacheKey;
+  m.onBeforeCompile = (shader, renderer) => {
+    prev.call(m, shader, renderer);
+    shader.uniforms.wind = wind;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float wind;').replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+float gust = 0.65 + 0.35 * sin( wind * 0.31 + position.x * 0.23 );
+transformed.xz += uv.y * gust * vec2( sin( wind * 1.3 + position.x * 1.7 + position.z ), sin( wind * 1.04 + position.z * 1.9 + 1.7 ) );`,
+    );
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize( vNormal );');
+  };
+  m.customProgramCacheKey = () => `${prevKey.call(m)}:wind`;
+  return m;
+}
+
 const finishes = new Map<Finish, THREE.Material>();
 
 /** One shared material per finish; colour comes from the vertices. */
@@ -346,6 +391,9 @@ export function finishMaterial(f: Finish): THREE.Material {
       break;
     case 'eye':
       m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, envMapIntensity: 0.3 });
+      break;
+    case 'leaf':
+      m = withWind(withRim(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84, metalness: 0, side: THREE.DoubleSide }), '#d6e2e6', 0.16));
       break;
     case 'batik':
       m = withMotif(withRim(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }), '#d9d2ff', 0.18));

@@ -345,10 +345,11 @@ export function buildLampPost(): { group: THREE.Group; light: THREE.Vector3 } {
 
 /**
  * The washing-up corner, built facing +X with its length along Z. An angkringan has no plumbing:
- * water comes from a jerry can, and dishes go one way along a low bamboo bench, from the dirty
- * basin at -Z through the wash and rinse basins to a drying rack at +Z, the end nearest the cart.
+ * water comes from a jerry can, unless the place has a spring (`can: false`). Dishes go one way
+ * along a low bamboo bench, from the dirty basin at -Z through the wash and rinse basins to a
+ * drying rack at +Z, the end nearest the cart.
  */
-export function buildWashStation(): THREE.Group {
+export function buildWashStation({ can = true } = {}): THREE.Group {
   const k = new Kit();
   const L = 1.9;
   const D = 0.62;
@@ -395,11 +396,14 @@ export function buildWashStation(): THREE.Group {
   // Soap bar and a cloth on the bench.
   k.add('satin', G.box(0.07, 0.025, 0.045, 0.01), PAL.sage, { x: 0.2, y: topY + 0.012, z: 0.14 });
   k.add('cloth', G.box(0.15, 0.025, 0.1, 0.01), PAL.butter, { x: 0.2, y: topY + 0.012, z: -0.4 });
-  // The jerry can that supplies the water, with its little tap, and a bucket under the bench.
-  k.add('toy', G.box(0.2, 0.36, 0.3, 0.05), '#9fc0e6', { x: -0.08, y: 0.18, z: -L / 2 - 0.22 });
-  k.add('toy', G.torus(0.06, 0.016, Math.PI, 6, 12), '#8aaedb', { x: -0.08, y: 0.36, z: -L / 2 - 0.28, ry: Math.PI / 2 });
-  k.add('satin', G.cyl(0.03, 0.03, 0.03, 12), PAL.coralDark, { x: -0.08, y: 0.375, z: -L / 2 - 0.12 });
-  k.add('satin', G.cyl(0.012, 0.012, 0.05, 8), PAL.steel, { x: 0.03, y: 0.06, z: -L / 2 - 0.22, rz: Math.PI / 2 });
+  if (can) {
+    // The jerry can that supplies the water, with its little tap.
+    k.add('toy', G.box(0.2, 0.36, 0.3, 0.05), '#9fc0e6', { x: -0.08, y: 0.18, z: -L / 2 - 0.22 });
+    k.add('toy', G.torus(0.06, 0.016, Math.PI, 6, 12), '#8aaedb', { x: -0.08, y: 0.36, z: -L / 2 - 0.28, ry: Math.PI / 2 });
+    k.add('satin', G.cyl(0.03, 0.03, 0.03, 12), PAL.coralDark, { x: -0.08, y: 0.375, z: -L / 2 - 0.12 });
+    k.add('satin', G.cyl(0.012, 0.012, 0.05, 8), PAL.steel, { x: 0.03, y: 0.06, z: -L / 2 - 0.22, rz: Math.PI / 2 });
+  }
+  // A bucket under the bench.
   k.add('toy', G.cyl(0.15, 0.12, 0.26, 24), PAL.periwinkle, { x: 0.0, y: 0.13, z: 0.1 });
   k.add('satin', G.torus(0.145, 0.01, Math.PI, 6, 18), PAL.steel, { x: 0.0, y: 0.26, z: 0.1, ry: Math.PI / 2 });
   return k.build();
