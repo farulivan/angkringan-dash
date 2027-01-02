@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { DecorId, PerkId } from '../sim/content';
+import type { DecorId, EventId, PerkId } from '../sim/content';
 import { benches, type TableDef, type Vec } from '../sim/layout';
 import type { Place } from '../sim/places';
 import type { StallBuild } from '../sim/stall';
@@ -79,12 +79,8 @@ export interface WorldOptions {
   name: string;
   /** What the stall has built: which tables stand, the perks' things, the decor. */
   build: StallBuild;
-  /** Drizzle: a cooler, damper night. */
-  rain?: boolean;
-  /** Full moon: a brighter key light. */
-  moon?: boolean;
-  /** Damp charcoal: the coals sputter. */
-  flicker?: boolean;
+  /** Tonight's event, for the look some of them give the night. */
+  event?: EventId;
   /** A perk on its first night: what it put in the stall stays hidden until `reveal`. */
   reveal?: PerkId;
   /** Decor on its first night, the stars having brought it last night: hidden the same way. */
@@ -217,7 +213,7 @@ export function buildCart(site: Site): Cart {
     cook.fanning = cooking;
     cook.update(dt, now);
     if (cooking) cook.body.position.y += Math.abs(Math.sin(now / 420)) * 0.012;
-    if (opts.flicker) {
+    if (opts.event === 'dampCharcoal') {
       // Damp charcoal sputters: the coal light dips now and then.
       const t = now / 1000;
       const dip = Math.max(0, Math.sin(t * 2.3) * Math.sin(t * 7.1 + 1.3)) * 0.85;

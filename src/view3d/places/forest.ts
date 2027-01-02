@@ -172,7 +172,7 @@ function lightTheNight({ scene, stage, opts, ticks }: Site) {
   hemi.color.set('#bcc0f0');
   hemi.intensity *= 0.92;
   moon.color.set('#dde4ff');
-  if (opts.moon) moon.intensity *= 1.45;
+  if (opts.event === 'moon') moon.intensity *= 1.45;
   scene.fog = new THREE.Fog('#7d79ab', 34, 43);
   const bank = (right: number, down: number, wide: number, tall: number, thick: number) => {
     const p = onScreen(right, down);

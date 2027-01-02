@@ -1,5 +1,5 @@
 import { Bot, pickPerk } from '../sim/bot';
-import { BASE_STATS, UPGRADES, type DecorId, type Difficulty, type PerkId } from '../sim/content';
+import { BASE_STATS, MODIFIERS, UPGRADES, type DecorId, type Difficulty, type EventId, type PerkId } from '../sim/content';
 import { PLACES, type Place, type PlaceId } from '../sim/places';
 import { Run, type RunMode } from '../sim/run';
 import { FIXED_DT, ShiftSim } from '../sim/shift';
@@ -73,6 +73,14 @@ export function shownReveal(perk: PerkId | undefined): PerkId | undefined {
   const pick = q.get('reveal');
   if (pick && pick in UPGRADES) return pick as PerkId;
   return q.has('stall') ? undefined : perk;
+}
+
+/** Roll tonight's event. In development, `?event=moon` in the address plays that one instead, on any night. */
+export function rollEvent(run: Run) {
+  run.ensureModifier();
+  if (!import.meta.env.DEV) return;
+  const pick = new URLSearchParams(location.search).get('event');
+  if (pick && pick in MODIFIERS) run.modifier = MODIFIERS[pick as EventId];
 }
 
 /** The decor to show off as new tonight, the same way: `?reveal=` takes a piece of decor's id too. */

@@ -112,7 +112,7 @@ src/
     assets.ts          Manifest of every file the game loads.
     art.ts             Textures drawn in code: soft particles, hearts, coins, speech bubbles.
     diorama.ts         The stall on an ordinary evening, behind the title and the screens between nights.
-    devStall.ts        In development, the address picks what to show: ?place= and ?night= for a new run, ?stall= for a given stall and its perks, ?reveal= for the reveal of a perk or a piece of decor.
+    devStall.ts        In development, the address picks what to show: ?place= and ?night= for a new run, ?stall= for a given stall and its perks, ?event= for tonight's event, ?reveal= for the reveal of a perk or a piece of decor.
     campfire.ts        The campfire on screen: its flames, its gauge, and Rabbit putting a log on.
     campPerks.ts       The forest's perks in use: a ginger drink for everyone who sits down, sarongs for cold guests, the basket on Rabbit's back, Panda's drum, and the songs by the fire.
     wayOut.ts          Guests leaving the forest in file, with a photo or a box of snacks on the way.

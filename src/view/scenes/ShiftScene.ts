@@ -29,7 +29,7 @@ import { howToTab, settingsTab } from '../menuTabs';
 import { MENU, MenuSheet, type MenuTab } from '../menu';
 import { settings } from '../settings';
 import { clearRun, markSeen, recordRun, saveRun } from '../save';
-import { playShown, shownDecor, shownReveal, shownStall } from '../devStall';
+import { playShown, rollEvent, shownDecor, shownReveal, shownStall } from '../devStall';
 import { decorTexture, headTexture } from '../../view3d/portraits';
 import { num, t, t as tr } from '../i18n';
 
@@ -239,7 +239,7 @@ export class ShiftScene extends Phaser.Scene {
   }
 
   create() {
-    this.run.ensureModifier();
+    rollEvent(this.run);
     saveRun(this.run);
     const { place } = this.run;
     const build = shownStall(place, this.run.stall());
@@ -264,9 +264,7 @@ export class ShiftScene extends Phaser.Scene {
       place,
       name: t().brand.stall,
       build,
-      rain: !!mod.rain,
-      moon: mod.id === 'moon',
-      flicker: mod.id === 'dampCharcoal',
+      event: mod.id,
       reveal: this.reveal,
       newDecor: this.newDecor,
     });

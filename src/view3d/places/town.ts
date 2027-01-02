@@ -102,12 +102,13 @@ function lightTheNight({ scene, stage, opts, reveals }: Site) {
   const dim = dims[lights] ?? 1;
   hemi.intensity *= dim;
   moon.intensity *= 0.5 + dim / 2;
-  if (opts.rain) {
+  // Drizzle makes for a cooler, damper night.
+  if (opts.event === 'drizzle') {
     hemi.color.set('#b4b8ea');
     hemi.intensity *= 0.92;
     scene.fog = new THREE.Fog('#454a6e', 30, 58);
   }
-  if (opts.moon) moon.intensity *= 1.45;
+  if (opts.event === 'moon') moon.intensity *= 1.45;
   // On the lights' first night the stall opens as dim as the night before, and warms up as the
   // new bulbs come on.
   const was = dims[lights - 1] ?? dim;
