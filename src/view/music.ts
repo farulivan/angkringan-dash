@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { audioContext } from './audio';
 import { onSettingsChange, settings } from './settings';
 
 /**
@@ -427,8 +428,8 @@ let instance: Music | null = null;
 
 export function music(scene: Phaser.Scene): Music | null {
   if (instance) return instance;
-  const ctx = (scene.sound as Phaser.Sound.WebAudioSoundManager).context as AudioContext | undefined;
-  if (!ctx || typeof ctx.createOscillator !== 'function') return null;
+  const ctx = audioContext(scene);
+  if (!ctx) return null;
   instance = new Music(ctx);
   instance.setVolume(settings().music);
   instance.setEffectsVolume(settings().sfx);

@@ -341,6 +341,9 @@ export function buildHydrangeas(): THREE.Group {
 // Bamboo wind chimes
 // ---------------------------------------------------------------------------
 
+/** How hard the wind blows at a moment in seconds, from 0.1 to 1. The chimes swing by it, and `CampSound` has them ring by it. */
+export const gust = (now: number) => 0.55 + 0.45 * Math.sin(now * 0.43) * Math.sin(now * 0.27 + 1);
+
 /** How long each tube is, going round, and how thick, and how far out from the middle they hang. */
 const TUBES = [0.36, 0.43, 0.51, 0.61, 0.54, 0.44];
 const TUBE = { r: 0.0255, out: 0.078 };
@@ -408,15 +411,15 @@ export function buildWindChimes(): LiveDecor {
 
   const [m, q, at, size, lean] = [new THREE.Matrix4(), new THREE.Quaternion(), v3(0, 0, 0), v3(0, 0, 0), new THREE.Euler()];
   const swing = (now: number) => {
-    const gust = 0.55 + 0.45 * Math.sin(now * 0.43) * Math.sin(now * 0.27 + 1);
-    object.rotation.set(Math.sin(now * 1.15) * 0.03 * gust, Math.PI / 4 + Math.sin(now * 0.37) * 0.3, Math.sin(now * 1.4 + 0.6) * 0.045 * gust);
+    const blow = gust(now);
+    object.rotation.set(Math.sin(now * 1.15) * 0.03 * blow, Math.PI / 4 + Math.sin(now * 0.37) * 0.3, Math.sin(now * 1.4 + 0.6) * 0.045 * blow);
     TUBES.forEach((len, i) => {
       const a = (i / TUBES.length) * TAU + 0.4;
-      lean.set(Math.sin(now * 2.2 + i * 1.9) * 0.085 * gust, 0, Math.sin(now * 1.8 + i * 2.7) * 0.085 * gust);
+      lean.set(Math.sin(now * 2.2 + i * 1.9) * 0.085 * blow, 0, Math.sin(now * 1.8 + i * 2.7) * 0.085 * blow);
       tubes.setMatrixAt(i, m.compose(at.set(Math.sin(a) * TUBE.out, 0, Math.cos(a) * TUBE.out), q.setFromEuler(lean), size.set(1, len, 1)));
     });
     tubes.instanceMatrix.needsUpdate = true;
-    clapper.rotation.set(Math.sin(now * 1.6 + 2) * 0.07 * gust, Math.sin(now * 0.9) * 0.9 * gust, Math.sin(now * 1.3) * 0.08 * gust);
+    clapper.rotation.set(Math.sin(now * 1.6 + 2) * 0.07 * blow, Math.sin(now * 0.9) * 0.9 * blow, Math.sin(now * 1.3) * 0.08 * blow);
   };
   swing(0);
   return { object, update: (_, now) => swing(now) };
