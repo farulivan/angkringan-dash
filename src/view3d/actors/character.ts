@@ -16,6 +16,8 @@ import { SPECIES, type Species } from './species';
 
 export type Pose = 'stand' | 'walk' | 'sit';
 
+/** How far out to the side the shoulders are. */
+const SHOULDER_X = 0.2;
 /** The arm's length from the shoulder pivot to the centre of the hand. */
 const ARM = 0.21;
 /** Radius of the ball hands: a carried plate rests this far above a hand's centre. */
@@ -54,6 +56,8 @@ export class Character {
    * or setting one down on a table.
    */
   reach = 0;
+  /** How far the hands hold a wrap closed at the chest, 0 to 1. */
+  wrapped = 0;
   /** A seated guest nodding over their food. */
   eating = false;
   /** Waving the tool in the right hand (see `grip`), the way a satay seller fans the charcoal. */
@@ -62,6 +66,11 @@ export class Character {
   fanRate = 1;
   /** Playing a guitar hung across the body, its neck out to the character's left (+X). */
   strumming = false;
+  /** A tilt to the side while sitting or standing, in radians, for swaying along to a song. */
+  lean = 0;
+  /** Striking a pose: how far each arm has gone to its turn about X and then Z in `arms`, 0 to 1. */
+  posing = 0;
+  arms: Record<'left' | 'right', [x: number, z: number]> = { left: [0, 0], right: [0, 0] };
   /** How fast the legs go round: 1 for a stroll, more for someone hurrying between tables. */
   cadence = 1;
   /** How high each step lifts the body: the bouncy sandals put a spring in it. */
@@ -115,7 +124,7 @@ export class Character {
       sleeve(k, o);
       k.add('fur', G.ball(0.068, 16, 12), furHand, { y: -0.21 });
       parts.push([k, arm, null]);
-      arm.position.set(s * 0.2, BODY.shoulderY, 0);
+      arm.position.set(s * SHOULDER_X, BODY.shoulderY, 0);
       arm.rotation.z = s * 0.28;
     }
     this.body.add(this.armL, this.armR);
@@ -251,7 +260,7 @@ export class Character {
     const w = this.walkT;
 
     this.body.position.y = sitting ? 0.06 : walking ? Math.abs(Math.sin(w)) * this.hop : 0;
-    this.body.rotation.z = walking ? Math.sin(w) * 0.07 : 0;
+    this.body.rotation.z = walking ? Math.sin(w) * 0.07 : this.lean;
     this.body.scale.y = 1 + Math.sin(t * 2.4) * (walking ? 0 : 0.018);
     this.head.rotation.z = walking ? -Math.sin(w) * 0.05 : Math.sin(t * 1.3) * 0.03;
     this.head.rotation.x = (sitting ? 0.06 : 0) + (this.eating ? Math.max(0, Math.sin(t * 7)) * 0.16 : 0);
@@ -273,6 +282,22 @@ export class Character {
     this.armL.rotation.set(lerp(carrying ? forward : -swing, -1.95, r), 0, lerp(inward, 0.35, r));
     this.armR.rotation.set(lerp(carrying ? forward : swing, -1.95, r), 0, -lerp(inward, 0.35, r));
     this.armL.position.z = this.armR.position.z = (carrying ? 0.05 : 0) + r * 0.04;
+    // Holding a wrap closed, the shoulders come in under it and the hands meet at the chest.
+    // Reaching for something lets go of it.
+    const held = this.wrapped * (1 - r);
+    for (const [arm, s] of [[this.armL, 1], [this.armR, -1]] as const) {
+      arm.position.x = -s * lerp(SHOULDER_X, 0.166, held);
+      if (!held) continue;
+      arm.rotation.x = lerp(arm.rotation.x, -1.19, held);
+      arm.rotation.z = lerp(arm.rotation.z, s * 0.44, held);
+      arm.position.z = lerp(arm.position.z, 0.05, held);
+    }
+    if (this.posing) {
+      for (const [arm, [x, z]] of [[this.armL, this.arms.left], [this.armR, this.arms.right]] as const) {
+        arm.rotation.x = lerp(arm.rotation.x, x, this.posing);
+        arm.rotation.z = lerp(arm.rotation.z, z, this.posing);
+      }
+    }
     if (this.fanning) {
       // The right arm held out low over the coals and a little inward, the fan flapping about its
       // handle like a wrist would turn it; the left hand rests on the counter's edge. The arm

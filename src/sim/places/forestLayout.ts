@@ -1,4 +1,4 @@
-import { TABLE_SIZE, blockAt, buildWalkways, tableSpot, type Block, type Campfire, type Layout, type Seat, type Stand, type TableDef, type Vec } from '../layout';
+import { TABLE_SIZE, blockAt, buildWalkways, tableSpot, type Block, type Campfire, type Layout, type PhotoPlace, type Seat, type Stand, type Stops, type TableDef, type Vec } from '../layout';
 
 /**
  * The Pine Forest's floor plan, in centimetres: a clearing on a ridge, open to the valley on the
@@ -48,32 +48,71 @@ export const FIRE: Campfire = {
 };
 
 /**
+ * The photo spot: a round deck reaching out over the drop, a heart-shaped frame across its far side
+ * and a bench in front of that. Each is `down` cm nearer the camera than the deck's middle.
+ */
+export const PHOTO = {
+  x: -460,
+  y: 6,
+  r: 82,
+  /** The deck's top over the ground. */
+  h: 12,
+  /** `h` is its top over the deck. */
+  bench: { down: -14, half: 62, deep: 15, h: 32 },
+  frame: { down: -38, half: 76, h: 205 },
+  /** Where the front row stands. */
+  front: 44,
+};
+/** A point on the deck by where it shows on screen, from the deck's middle. */
+export function onDeck(right: number, down: number): Vec {
+  const p = onScreen(right, down);
+  return { x: PHOTO.x + p.x, y: PHOTO.y + p.y };
+}
+
+/**
  * The room each perk that stands on its own takes. Every route runs clear of these
  * (tests/routes.test.ts) and every screen shows them whole (tests/iso-ux.test.ts).
  */
 export const PERK_ROOM = {
-  /** A frame at the railing, over the town's lights. */
-  photo: blockAt(-436, 70, 24, 50, 0, 165),
+  /** The stones of the large hearth, in place of the small ring. */
+  hearth: blockAt(FIRE.x, FIRE.y, 53, 53, 0, 30),
+  /** The chopping block, in front of the firewood and to its left on screen. */
+  block: blockAt(149, 216, 18, 18, 0, 55),
+  /** The photo spot's deck, as wide on screen as the round one, and the two sides of its frame. */
+  photo: blockAt(PHOTO.x, PHOTO.y, PHOTO.r * Math.SQRT1_2, PHOTO.r * Math.SQRT1_2, 0, PHOTO.h),
+  heart1: heart(-1),
+  heart2: heart(1),
   /** The stand every diner passes on the way out. */
-  snacks: blockAt(-232, 338, 42, 25, 0, 105),
+  snacks: blockAt(-232, 338, 42, 25, 0, 118),
   /** Hung over the railing. */
   sarongs: blockAt(-400, 170, 6, 44, 40, 95),
   /** On a log on the far side of the fire from the cart. */
-  singer: blockAt(216, 128, 24, 24, 0, 125),
-  /** On its post at the cart's near end. */
-  drum: blockAt(-408, -322, 14, 14, 0, 165),
+  singer: blockAt(215, 138, 24, 27, 0, 125),
+  /** Hung from the tent, off the cook's free hand. */
+  drum: blockAt(CART_AT.x - 60, CART_AT.y - 50, 11, 11, 89, 133),
   /** The helper past the cart's far end, and the clay stove in front of them. */
   helper: blockAt(40, -455, 26, 26, 0, 150),
   stove: blockAt(62, -410, 22, 22, 0, 62),
   /** Lanterns along the open side of the line. */
-  lantern1: lantern(405, -150),
-  lantern2: lantern(405, 0),
-  lantern3: lantern(372, 150),
+  lantern1: lantern(410, -165),
+  lantern2: lantern(426, -15),
+  lantern3: lantern(376, 160),
 };
 
+/** One side of the photo spot's frame. */
+function heart(side: -1 | 1): Block {
+  const { down, half, h } = PHOTO.frame;
+  const p = onDeck(side * (half - 11), down);
+  return blockAt(p.x, p.y, 8, 8, 0, h);
+}
+
+/** The Back Basket: how far it reaches behind the middle of whoever wears it, and half its width. */
+export const BASKET = { reach: 38, half: 17 };
+
+/** Its post, the bend at the top and the lantern hanging off it. */
 function lantern(right: number, down: number): Block {
   const p = onScreen(right, down);
-  return blockAt(p.x, p.y, 9, 9, 0, 140);
+  return blockAt(p.x, p.y, 14, 14, 0, 127);
 }
 
 /** The room the decor on the floor takes. */
@@ -220,41 +259,89 @@ export function turnBack(i: number, size: number): { look: Vec; away: Vec[] } {
 const LANE_X = -354;
 /** Past the end of the railing and off to the left. */
 const OUT: Vec[] = [{ x: LANE_X, y: 440 }, { x: -900, y: 520 }];
-/** Between tables 2 and 3, past the snack stand and out. Everyone from the other side of the fire comes this way. */
-const THROUGH_GAP: Vec[] = [{ x: PATHS.gap.x, y: 330 }, { x: -190, y: 404 }, ...OUT];
-const FROM_LEFT: Vec[] = [PATHS.left, PATHS.gap, ...THROUGH_GAP];
+/** Between tables 2 and 3 and round the front of the snack stand. Everyone from the other side of the fire comes this way. */
+const THROUGH_GAP: Vec[] = [{ x: PATHS.gap.x, y: 330 }, { x: -190, y: 404 }];
+/** From there to the snacks: between table 2 and the back of the stand, so nobody meets the one before them on their way out. */
+const BEHIND_STAND: Vec[] = [{ x: PATHS.gap.x, y: 282 }, { x: -288, y: 282 }];
+/** From the gap to the railing's lane, between tables 0 and 2. */
+const PASSAGE: Vec = { x: -330, y: 95 };
+const FROM_LEFT: Vec[] = [PATHS.left, PATHS.gap];
 const FROM_BACK: Vec[] = [PATHS.back, ...FROM_LEFT];
 const FROM_RIGHT: Vec[] = [PATHS.right, ...FROM_BACK];
+
+/** At the snack stand's left end on screen, by the shelf with the boxes: turned to it and half to the camera. */
+export const SNACK_STOP: Stand = { x: -302, y: 312, face: 1.35 };
+/** Where a group steps onto the photo spot's deck, off the railing's lane. */
+const ONTO_DECK: Vec = { x: -372, y: 62 };
+
+/** One guest in front of the heart, or two side by side with the rest up on the bench behind them. */
+export function photoPlaces(size: number): PhotoPlace[] {
+  const { front, bench } = PHOTO;
+  const face = Math.PI / 4;
+  const across = (n: number) => (n === 1 ? [0] : [-32, 32]);
+  return [
+    ...(size > 2 ? across(size - 2) : []).map((right) => ({ ...onDeck(right, bench.down), face, foot: onDeck(right, bench.down + bench.deep + 16) })),
+    ...across(Math.min(2, size)).map((right) => ({ ...onDeck(right, front), face })),
+  ];
+}
 
 const nearest = <T extends Vec>(points: readonly T[], p: Vec): T =>
   points.reduce((best, q) => (Math.hypot(q.x - p.x, q.y - p.y) < Math.hypot(best.x - p.x, best.y - p.y) ? q : best));
 
-/** Up from a seat: a step back off the bench, then round the tables to a way out. */
-export function tableExit(s: Seat): Vec[] {
+/** Up from a seat: a step back off the bench, then round the tables to the railing's lane or to the gap between tables 2 and 3. */
+function upFrom(s: Seat): { way: Vec[]; lane: boolean } {
   const rear = Math.abs(s.face) < 0.1;
   const back = rear ? { x: s.x, y: s.y - 38 } : { x: s.x - 38, y: s.y };
   switch (nearest(TABLES, s).id) {
     case 0:
     case 2:
-      return [back, { x: LANE_X, y: back.y }, ...OUT];
+      return { way: [back, { x: LANE_X, y: back.y }], lane: true };
     case 1:
       // Behind the bench at the back, round the far end: the cart's post and its trays are at the near one.
-      return rear ? [back, { x: 78, y: back.y }, ...FROM_RIGHT] : [back, { x: -118, y: -170 }, ...FROM_BACK];
+      return { way: rear ? [back, { x: 78, y: back.y }, ...FROM_RIGHT] : [back, { x: -118, y: -170 }, ...FROM_BACK], lane: false };
     case 3:
-      return rear ? [back, ...FROM_LEFT] : [back, { x: PATHS.gap.x, y: back.y }, ...THROUGH_GAP];
+      return { way: rear ? [back, ...FROM_LEFT] : [back, { x: PATHS.gap.x, y: back.y }], lane: false };
     case 4:
-      return [back, ...(rear ? [{ x: 85, y: back.y }] : []), ...FROM_RIGHT];
+      return { way: [back, ...(rear ? [{ x: 85, y: back.y }] : []), ...FROM_RIGHT], lane: false };
     default:
-      return [back, ...(rear ? [{ x: 180, y: -103 }] : []), ...FROM_RIGHT];
+      return { way: [back, ...(rear ? [{ x: 180, y: -103 }] : []), ...FROM_RIGHT], lane: false };
   }
 }
+
+/** The way out from a seat in legs: to the photo spot, to the snack stand, and off to the left. */
+export function exitBy(s: Seat, { photo, snacks }: Stops): Vec[][] {
+  const { way, lane } = upFrom(s);
+  const legs = [way];
+  const go = (...to: Vec[]) => legs[legs.length - 1].push(...to);
+  if (photo) {
+    go(...(lane ? [] : [PATHS.gap, PASSAGE]), ONTO_DECK);
+    legs.push([{ x: LANE_X, y: PASSAGE.y }]);
+  }
+  if (snacks) {
+    go(...(lane || photo ? [{ x: LANE_X, y: 290 }] : BEHIND_STAND), SNACK_STOP);
+    legs.push([{ x: -322, y: 370 }]);
+  } else if (!lane && !photo) go(...THROUGH_GAP);
+  go(...OUT);
+  return legs;
+}
+
+export const tableExit = (s: Seat): Vec[] => exitBy(s, {})[0];
 
 /** For a group that gives up while the player is carrying it: set down on the paths round the fire, then out like a diner. */
 export function dropExit(at: Vec): Vec[] {
   const { back, backLeft, left, front, right, backRight } = PATHS;
   const land = nearest([back, backLeft, left, front, right, backRight], at);
   const { nodeAt, nodePos, route } = WALKWAYS;
-  return [land, ...route(nodeAt(land), nodeAt(left)).map(nodePos), PATHS.gap, ...THROUGH_GAP];
+  return [land, ...route(nodeAt(land), nodeAt(left)).map(nodePos), PATHS.gap, ...THROUGH_GAP, ...OUT];
+}
+
+/** The clearing is level. The photo spot's deck is a step up, and its bench another. */
+function ground(x: number, y: number): number {
+  const { r, h, bench } = PHOTO;
+  const p = { x: x - PHOTO.x, y: y - PHOTO.y };
+  if (Math.abs(rightOf(p)) < bench.half && Math.abs(downOf(p) - bench.down) < bench.deep) return h + bench.h;
+  // The step up is as long as a foot.
+  return h * Math.min(1, Math.max(0, (r + 6 - Math.hypot(p.x, p.y)) / 12));
 }
 
 // ---------------------------------------------------------------------------
@@ -266,7 +353,7 @@ const onCart = (out: number, along: number): Vec => ({ x: CART_AT.x + along, y: 
 
 export const FOREST_LAYOUT: Layout = {
   view: { x: 90, y: -110 },
-  keep: [PERK_ROOM.photo, PERK_ROOM.snacks, PERK_ROOM.singer],
+  keep: [PERK_ROOM.photo, PERK_ROOM.heart1, PERK_ROOM.heart2, PERK_ROOM.snacks, PERK_ROOM.singer],
   tables: TABLES,
   cart: CART_AT,
   onCart,
@@ -287,7 +374,10 @@ export const FOREST_LAYOUT: Layout = {
     exit: lineExit,
     turnBack,
   },
-  ground: () => 0,
+  ground,
   tableExit,
+  exitBy,
+  photo: { way: ONTO_DECK, places: photoPlaces },
+  snacks: SNACK_STOP,
   dropExit,
 };

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <!-- hot ginger drink in a speckled enamel mug, with the root beside it -->
+  <g stroke="#cfd3e6" stroke-width="4" fill="none" stroke-linecap="round"><path d="M30 23 q-7 -8 0 -17"/><path d="M45 23 q-7 -8 0 -17"/></g>
+  <path d="M62 44 H70 Q80 44 80 54 Q80 66 66 67" stroke="#4f8f7c" stroke-width="7" fill="none" stroke-linecap="round"/>
+  <path d="M12 34 H64 V76 Q64 88 52 88 H24 Q12 88 12 76 Z" fill="#6fb79f"/>
+  <path d="M12 34 H22 V88 Q12 87 12 76 Z" fill="#fff" opacity="0.25"/>
+  <g fill="#eef8ef"><circle cx="28" cy="52" r="2.6"/><circle cx="40" cy="48" r="1.9"/><circle cx="52" cy="54" r="2.8"/><circle cx="34" cy="64" r="2"/><circle cx="46" cy="67" r="2.7"/><circle cx="26" cy="75" r="2.4"/><circle cx="57" cy="70" r="1.8"/><circle cx="39" cy="79" r="2.2"/><circle cx="53" cy="80" r="2"/></g>
+  <ellipse cx="38" cy="34" rx="27" ry="8.5" fill="#3f7565"/>
+  <ellipse cx="38" cy="34.5" rx="22.5" ry="6" fill="#e39a3b"/>
+  <ellipse cx="31" cy="33" rx="9" ry="2" fill="#ffd58a"/>
+  <path d="M52 86 C50 78 58 76 63 78 C62 71 71 69 73 75 C79 69 90 72 88 80 C93 82 92 91 85 91 H58 C54 91 52.5 89 52 86 Z" fill="#dcae6a"/>
+  <path d="M57 84 C60 81 64 82 66 84 M74 80 C77 77 82 78 83 81" stroke="#b98443" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  <ellipse cx="85" cy="84.5" rx="5.5" ry="6" fill="#fbe9a8"/>
+  <ellipse cx="85" cy="84.5" rx="2.8" ry="3.2" fill="#f2cf74"/>
+</svg>

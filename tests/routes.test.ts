@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ACROSS, benches, clusterOffsets, seats, type Block, type TableDef, type Vec } from '../src/sim/layout';
+import { ACROSS, benches, clusterOffsets, seats, tableSpot, type Block, type TableDef, type Vec } from '../src/sim/layout';
 import { PLACES, type PlaceId } from '../src/sim/places';
-import { DECOR_ROOM, FIRE, PERK_ROOM, RAILING, SCENERY, SPRING_AT } from '../src/sim/places/forestLayout';
+import { BASKET, DECOR_ROOM, FIRE, PERK_ROOM, PHOTO, RAILING, SCENERY, SPRING_AT, onDeck } from '../src/sim/places/forestLayout';
 import {
   BIRDCAGE_ARM,
   DECOR,
@@ -66,6 +66,8 @@ function box(name: string, c: Vec, hu: number, hv: number, turn = 0): Shape {
 
 const block = (name: string, b: Block): Shape => box(name, { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }, (b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2);
 
+const DECK = circle("the photo spot's deck", PHOTO, PHOTO.r);
+
 function benchesOf(t: TableDef): Shape[] {
   // buildBench: 50 cm a guest plus 6, and 30 deep.
   const half = (50 * (t.seats / 2) + 6) / 2;
@@ -125,6 +127,7 @@ const STANDING: Record<PlaceId, Shape[]> = {
     // forest.ts: a trunk half as wide again where it spreads into its roots. camp.ts: a tent's floor 124 across.
     circle("the lamp's pine", SCENERY.pine, SCENERY.pine.r * 1.5),
     ...SCENERY.tents.map((t) => box('a tent', t, 62, 62, -t.face)),
+    DECK,
     ...Object.entries({ ...PERK_ROOM, ...DECOR_ROOM }).map(([name, b]) => block(name, b)),
   ],
 };
@@ -145,11 +148,14 @@ function* along(path: Vec[]): Generator<Vec> {
   }
 }
 
+/** The furniture, and what else stands on the floor. */
+const solidIn = (id: PlaceId): Shape[] => [...PLACES[id].layout.tables.flatMap((t) => [box(`table ${t.id}`, t, t.size / 2, t.size / 2), ...benchesOf(t)]), ...STANDING[id]];
+
 /** What a guest walking a path bumps into, by name, among other guests and leaving out what `skip` picks. */
 type Bumps = (path: Vec[], guests?: Vec[], skip?: (s: Shape) => boolean) => string[];
 
 function bumpsIn(id: PlaceId): Bumps {
-  const solid = [...PLACES[id].layout.tables.flatMap((t) => [box(`table ${t.id}`, t, t.size / 2, t.size / 2), ...benchesOf(t)]), ...STANDING[id]];
+  const solid = solidIn(id);
   return (path, guests = [], skip = () => false) => {
     const hit = new Set<string>();
     for (const p of along(path)) {
@@ -263,6 +269,78 @@ for (const { id, layout } of Object.values(PLACES)) {
     });
   });
 }
+
+describe('forest: the Back Basket', () => {
+  it('has room behind Rabbit at every stop, with every seat taken', () => {
+    const { tables, kitchen, tub, fire } = forest.layout;
+    const solid = [...solidIn('forest'), ...tables.flatMap((t) => seats(t).map((s, i) => circle(`table ${t.id}'s guest ${i}`, s, BODY)))];
+    const stops = { kitchen, tub, fire: fire!.spot, woodpile: { ...fire!.spot, face: fire!.wood.face }, ...Object.fromEntries(tables.map((t) => [`table ${t.id}`, tableSpot(t)])) };
+    for (const [name, { x, y, face }] of Object.entries(stops)) {
+      const hit = new Set<string>();
+      for (let back = BODY; back <= BASKET.reach; back++) {
+        for (let side = -BASKET.half; side <= BASKET.half; side++) {
+          const p = { x: x - Math.sin(face) * back + Math.cos(face) * side, y: y - Math.cos(face) * back - Math.sin(face) * side };
+          for (const s of solid) if (s.edge(p) < 0) hit.add(s.name);
+        }
+      }
+      expect([...hit], name).toEqual([]);
+    }
+  });
+});
+
+describe('forest: the photo spot and the snack stand', () => {
+  const { tables, exitBy, photo, snacks } = forest.layout;
+  const bumps = bumpsIn('forest');
+  /** What a group on the deck is let onto. */
+  const onIt = (s: Shape) => s === DECK || s.name === 'photo';
+  const { bench, frame } = PHOTO;
+  const BENCH = box('the bench', onDeck(0, bench.down), bench.half, bench.deep, -Math.PI / 4);
+  const FRAME = box('the frame', onDeck(0, frame.down), frame.half, 5, -Math.PI / 4);
+
+  it('takes a diner past either or both of them and on out, from every seat', () => {
+    for (const t of tables) {
+      const others = tables.filter((o) => o.id !== t.id).flatMap((o) => seats(o));
+      seats(t).forEach((s, i) => {
+        for (const stops of [{ photo: true }, { snacks: true }, { photo: true, snacks: true }]) {
+          const legs = exitBy!(s, stops);
+          const stands = [...(stops.photo ? [photo!.way] : []), ...(stops.snacks ? [snacks!] : [])];
+          const at = `table ${t.id} seat ${i}, ${Object.keys(stops).join(' and ')}`;
+          expect(legs.slice(0, -1).map((leg) => leg.at(-1)), at).toEqual(stands);
+          legs.forEach((leg, n) => {
+            // The first step, off the guest's own bench, is the same as on any other way out.
+            const path = n ? [stands[n - 1], ...leg] : leg;
+            expect(bumps(path, others, onIt), `${at}, leg ${n}`).toEqual([]);
+          });
+          expect(legs.at(-1)!.at(-1), at).toEqual(forest.layout.tableExit(s).at(-1));
+        }
+      });
+    }
+  });
+
+  it('gets a whole group onto the deck and off it again without anyone walking through the others, the bench or the frame', () => {
+    for (const size of SIZES) {
+      const places = photo!.places(size);
+      expect(places).toHaveLength(size);
+      places.forEach((p, i) => {
+        const at = `party of ${size}, place ${i}`;
+        // The first ones in are the last ones out, so both ways pass the same friends.
+        const walk = [photo!.way, p.foot ?? p];
+        expect(bumps(walk, places.slice(0, i), onIt), at).toEqual([]);
+        for (const q of along(walk)) for (const s of [BENCH, FRAME]) expect(s.edge(q), `${at}, past ${s.name}`).toBeGreaterThanOrEqual(s === FRAME ? BODY : 0);
+        // Everyone stands on the deck, clear of whoever walks by along the railing.
+        expect(DECK.edge(p), at).toBeLessThan(-15);
+        expect(bumps([p, p], [], onIt), at).toEqual([]);
+        for (const q of along(forest.layout.tableExit(seats(tables[0])[0]).slice(1))) expect(Math.hypot(q.x - p.x, q.y - p.y), at).toBeGreaterThanOrEqual(2 * BODY);
+      });
+    }
+  });
+
+  it('lets a guest stop for a snack without standing in the way of the next ones out', () => {
+    for (const t of tables) {
+      for (const s of seats(t)) for (const q of along(forest.layout.tableExit(s).slice(1))) expect(Math.hypot(q.x - snacks!.x, q.y - snacks!.y), `table ${t.id}`).toBeGreaterThanOrEqual(2 * BODY - 1);
+    }
+  });
+});
 
 describe('town: the tip box and the stools', () => {
   const { tables } = town.layout;

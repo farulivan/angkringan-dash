@@ -133,6 +133,23 @@ export interface RunStats {
   streakMax: number;
   /** Added to the night's weight for sunny guests: a bright stall draws cheerful people. */
   sunnyBonus: number;
+  /** How many times longer the campfire burns on a log. */
+  burnMult: number;
+  /** The campfire warms every table, the far ones too. */
+  warmsAll: boolean;
+  orderDrainMult: number;
+  /** Hearts a table down to its last one gets back, once a visit. */
+  wrapHearts: number;
+  /** Hearts a group gets back when its dish comes off the grill. */
+  readyHearts: number;
+  /** How much of a cheerful neighbour the singer is to a table the campfire warms. */
+  song: number;
+  /** How many tables' dirty dishes Rabbit carries without using a hand. */
+  basket: number;
+  /** Coins per guest a happy group pays for something to take home. */
+  snackPrice: number;
+  /** Happy groups stop for a photo on the way out, and it brings the next one in cheerful. */
+  photos: boolean;
 }
 
 export const BASE_STATS: RunStats = {
@@ -150,6 +167,15 @@ export const BASE_STATS: RunStats = {
   promptWindow: 6,
   streakMax: 6,
   sunnyBonus: 0,
+  burnMult: 1,
+  warmsAll: false,
+  orderDrainMult: 1,
+  wrapHearts: 0,
+  readyHearts: 0,
+  song: 0,
+  basket: 0,
+  snackPrice: 0,
+  photos: false,
 };
 
 export interface NightDef {
@@ -226,7 +252,17 @@ export type PerkId =
   | 'peanuts'
   | 'bell'
   | 'cat'
-  | 'lights';
+  | 'lights'
+  | 'firewood'
+  | 'hearth'
+  | 'sarong'
+  | 'ginger'
+  | 'photo'
+  | 'snack'
+  | 'basket'
+  | 'kentongan'
+  | 'lanterns'
+  | 'songs';
 
 export interface UpgradeDef {
   id: PerkId;
@@ -259,6 +295,16 @@ export const UPGRADES: Record<PerkId, UpgradeDef> = {
   bell: { id: 'bell', icon: 'perk_bell', max: 1, apply: (s) => { s.serviceBonus += 0.75; } },
   cat: { id: 'cat', icon: 'perk_cat', max: 1, apply: (s) => { s.promptWindow *= 1.25; s.streakMax += 2; } },
   lights: { id: 'lights', icon: 'perk_lights', max: 2, apply: (s) => { s.sunnyBonus += 0.1; } },
+  firewood: { id: 'firewood', icon: 'perk_firewood', max: 2, apply: (s) => { s.burnMult *= 1.35; } },
+  hearth: { id: 'hearth', icon: 'perk_hearth', max: 1, apply: (s) => { s.warmsAll = true; } },
+  sarong: { id: 'sarong', icon: 'perk_sarong', max: 1, apply: (s) => { s.wrapHearts = 2; } },
+  ginger: { id: 'ginger', icon: 'perk_ginger', max: 1, apply: (s) => { s.orderDrainMult *= 0.35; } },
+  photo: { id: 'photo', icon: 'perk_photo', max: 1, apply: (s) => { s.photos = true; } },
+  snack: { id: 'snack', icon: 'perk_snack', max: 2, apply: (s) => { s.snackPrice += 1; } },
+  basket: { id: 'basket', icon: 'perk_basket', max: 1, apply: (s) => { s.basket = 4; } },
+  kentongan: { id: 'kentongan', icon: 'perk_kentongan', max: 1, apply: (s) => { s.readyHearts = 1; } },
+  lanterns: { id: 'lanterns', icon: 'perk_lanterns', max: 1, apply: (s) => { s.queueDrainMult *= 0.6; } },
+  songs: { id: 'songs', icon: 'perk_songs', max: 1, apply: (s) => { s.song = 0.6; } },
 };
 
 export type DecorId = 'snakePlant' | 'banana' | 'flowers' | 'birdcage' | 'becak' | 'shopLights' | 'flags';
@@ -357,6 +403,17 @@ export const TUNING = {
   coldDrain: 1.2,
   /** The campfire is low once less than this much of it is left. */
   lowFire: 1 / 3,
+  /** Hearts a table has left when it reaches for the warm sarongs. */
+  wrapAt: 1,
+  /**
+   * Hearts a group has left when it pays happy enough for a photo, the seconds between two photos,
+   * and the seconds before anyone has seen one, in which the group walks over and poses for it.
+   */
+  photoHearts: 4,
+  photoGap: 30,
+  photoSeen: 10,
+  /** The same for a snack to take home. */
+  snackHearts: 3,
   taskCap: 6,
 };
 

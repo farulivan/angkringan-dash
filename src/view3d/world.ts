@@ -4,10 +4,12 @@ import { IsoCamera, M, type ScreenPoint } from './camera';
 import { frameFor, gameView, passPoint, plan, setPlace } from './plan';
 import { Stage } from './stage';
 import { buildLog, type CampfireModel } from './env/campfire';
+import { buildBackBasket, type BackBasket, type CampThings } from './env/campPerks';
 import { buildDish, type Food } from './env/dishes';
 import { SHELLS, buildWovenTray } from './env/upgrades';
 import { Character } from './actors/character';
 import { OUTFITS, guestOutfit } from './actors/outfits';
+import { paces } from './actors/spacing';
 import { batchStatic } from './geom';
 import { ringTexture } from './materials';
 import { buildForest } from './places/forest';
@@ -55,6 +57,9 @@ export class Actor {
   paused = false;
   /** Overrides the pose for an actor whose position is set from outside, like the hero's. */
   walking: boolean | null = null;
+  /** On a way shared with other guests: it keeps behind whoever is in front, at `pace` of its speed. */
+  inFile = false;
+  pace = 1;
   private lastX: number;
   private lastY: number;
   private path: Vec[] = [];
@@ -87,13 +92,20 @@ export class Actor {
     return this.hop !== null;
   }
 
+  /** The point it's walking to, while it walks. */
+  get next(): Vec | undefined {
+    return this.path[0];
+  }
+
   /** Once the hop under way lands, do `done` in place of whatever it was to lead to. */
   onLand(done: () => void) {
     if (this.hop) this.hop.done = done;
   }
 
-  /** Walk through the points at `speed` cm/s. Standing up first if seated. */
-  walk(points: Vec[], speed: number, onArrive?: () => void) {
+  /** Walk through the points at `speed` cm/s, `inFile` with whoever goes the same way. Standing up first if seated. */
+  walk(points: Vec[], speed: number, onArrive?: () => void, inFile = false) {
+    this.inFile = inFile;
+    this.pace = 1;
     this.seat = null;
     this.hop = null;
     this.path = points.map((p) => ({ x: p.x, y: p.y }));
@@ -164,7 +176,7 @@ export class Actor {
         h.done?.();
       }
     } else if (!this.paused && this.path.length) {
-      let budget = this.speed * dt;
+      let budget = this.speed * this.pace * dt;
       while (budget > 0 && this.path.length) {
         const p = this.path[0];
         const ex = p.x - this.x;
@@ -190,18 +202,18 @@ export class Actor {
     if (!this.hop) this.z = this.seat ? (this.seat.h ?? HEIGHT.seated) : groundAt(this.x, this.y) + this.lift;
 
     // Face where it's going; at rest, face the seat's way or whatever it's attending to. An actor
-    // moved from outside that is walking but hasn't moved this frame keeps its heading.
+    // that is on its way somewhere but hasn't moved this frame keeps its heading.
     const dx = this.x - this.lastX;
     const dy = this.y - this.lastY;
     this.lastX = this.x;
     this.lastY = this.y;
     const held = this.hop?.face ?? null;
     const moved = Math.hypot(dx, dy) > 0.05;
-    const target = held ?? (moved ? Math.atan2(dx, dy) : this.walking ? null : this.seat ? this.seat.face : this.rest);
+    const target = held ?? (moved ? Math.atan2(dx, dy) : this.walking || this.path.length ? null : this.seat ? this.seat.face : this.rest);
     if (target !== null) this.face = turn(this.face, target, Math.min(1, dt * 14));
 
     const c = this.char;
-    c.pose = this.seat && !this.hop ? 'sit' : (this.walking ?? this.path.length > 0) ? 'walk' : 'stand';
+    c.pose = this.seat && !this.hop ? 'sit' : (this.walking ?? (this.path.length > 0 && this.pace > 0.1)) ? 'walk' : 'stand';
     put(c.root, this.x, this.y, this.z);
     c.root.rotation.y = this.face;
     // The shadow stays on the ground under a hop or a carried guest, and shrinks with height.
@@ -220,6 +232,12 @@ export class Actor {
 /** What puts up each place's scenery, its cart and its tables. */
 const BUILDERS: Record<PlaceId, (site: Site) => Things> = { town: buildTown, forest: buildForest };
 
+/** How much of the picture's height is sharp on High. The forest's stall reaches closer to both edges. */
+const SHARP: Record<PlaceId, number> = { town: 0.76, forest: 0.88 };
+
+/** The perks Rabbit wears, and how high up, in cm. */
+const WORN: Partial<Record<NewThing, number>> = { sandals: 10, basket: 45 };
+
 /** What has a ring on the floor round it that lights up under the pointer. */
 type Spot = 'kitchen' | 'tub' | 'fire';
 
@@ -232,6 +250,8 @@ export class World3D {
   readonly iso: IsoCamera;
   readonly stage: Stage;
   readonly hero: Actor;
+  /** On Rabbit's back, if the stall has the Back Basket. */
+  readonly basket?: BackBasket;
   /** Panda works the grill harder while anything is cooking. */
   cooking = false;
   /** The helper fans hard while a dish cooks on the clay stove. */
@@ -287,24 +307,29 @@ export class World3D {
     this.heroRing.position.y = 0.006;
     this.heroRing.renderOrder = 2;
     rabbit.root.add(this.heroRing);
+    if (opts.build.perks.basket) {
+      this.basket = buildBackBasket();
+      rabbit.body.add(this.basket.object);
+      this.reveals.piece('basket', this.basket.object);
+    }
     scene.add(rabbit.root);
     this.hero = new Actor(rabbit, 0, 0);
 
     scene.add(batchStatic(statics));
     this.reveals.hide();
-    this.stage.show({ scene, camera: this.iso.camera, update: (dt, now) => this.update(dt, now) });
+    this.stage.show({ scene, camera: this.iso.camera, sharp: SHARP[opts.place.id], update: (dt, now) => this.update(dt, now) });
   }
 
   /**
    * Bring in what a new perk or piece of decor put in the stall, and return a beat for each piece.
-   * The sandals, with nothing of their own to pop, get one beat at Rabbit's feet.
+   * What Rabbit wears gets one beat wherever Rabbit is.
    */
   reveal(id: NewThing): RevealBeat[] {
-    const sandals = id === 'sandals' && this.reveals.isNew(id);
+    const worn = this.reveals.isNew(id) ? WORN[id] : undefined;
     const beats = this.reveals.start(id);
+    if (worn === undefined) return beats;
     // The box is all of Rabbit, so the label clears their head.
-    if (sandals) beats.push({ at: at(this.hero.x, this.hero.y, 10), box: new THREE.Box3().setFromObject(this.hero.char.root), delay: 0 });
-    return beats;
+    return [{ at: at(this.hero.x, this.hero.y, worn), box: new THREE.Box3().setFromObject(this.hero.char.root), delay: 0 }];
   }
 
   get cook(): Character {
@@ -385,6 +410,11 @@ export class World3D {
     return this.things.fire ?? null;
   }
 
+  /** What the Pine Forest's perks put up, in that place. */
+  get camp(): CampThings | null {
+    return this.things.camp ?? null;
+  }
+
   /** Where the service bell's dome is in the world, if the stall has one. */
   get bellAt(): THREE.Vector3 | null {
     return this.things.bell?.at ?? null;
@@ -430,9 +460,10 @@ export class World3D {
     return g;
   }
 
-  /** A log off the woodpile, added to the scene at the origin. */
+  /** The next log for the campfire, where it lies among the others. */
   log(): THREE.Group {
     const g = buildLog();
+    if (this.things.logs) g.position.copy(this.things.logs);
     this.scene.add(g);
     return g;
   }
@@ -483,6 +514,8 @@ export class World3D {
     this.iso.sync();
     this.reveals.update(dt);
     for (const tick of this.ticks) tick(dt, now, this);
+    const file = [...this.actors].filter((a) => a.inFile);
+    paces(file).forEach((pace, i) => (file[i].pace = pace));
     for (const a of this.actors) a.update(dt, now);
     this.hero.update(dt, now);
     (this.heroRing.material as THREE.MeshBasicMaterial).opacity = 0.62 + Math.sin(now / 420) * 0.12;
@@ -497,6 +530,7 @@ export class World3D {
       this.iso.set({ target: { x: this.baseTarget.x + (Math.random() - 0.5) * a, y: this.baseTarget.y + (Math.random() - 0.5) * a } });
     }
     this.onFrame?.(dt, now);
+    this.things.camp?.mugs?.update();
   }
 
   /** Stop drawing and free the GPU memory this world used. */

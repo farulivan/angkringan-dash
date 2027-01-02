@@ -75,6 +75,12 @@ export function tabletop(size: number): { meal: TableSpot; tea: TableSpot; peanu
   };
 }
 
+/** Where a mug stands in front of each guest, in the order of `seats`, in cm from the table's centre: clear of the meal and the jar, and at a big table off the runner. */
+export function mugSpots(size: number): TableSpot[] {
+  const at = size > 100 ? [[-49, -34], [-34, -49], [-49, 27], [27, -49]] : [[-31, 12], [12, -31]];
+  return at.map(([x, y]) => ({ x, y, r: 7 }));
+}
+
 /**
  * Benches stand on a table's two far sides, so every guest faces the camera and nobody hides
  * their own table. Seats are listed in the order a group fills them: a couple at a big table
@@ -268,6 +274,25 @@ export function blockAt(x: number, y: number, hx: number, hy: number, h0: number
   return { x0: x - hx, x1: x + hx, y0: y - hy, y1: y + hy, h0, h1 };
 }
 
+/** Where a group stands for a photo together on its way out. */
+export interface PhotoSpot {
+  /** Everyone gets on and off here. */
+  way: Vec;
+  /** A place each for `size` guests, in the order they get there: whoever goes furthest in comes first. */
+  places(size: number): PhotoPlace[];
+}
+
+export interface PhotoPlace extends Stand {
+  /** For a place on the bench, where they hop up from. */
+  foot?: Vec;
+}
+
+/** What a diner stops for on the way out. */
+export interface Stops {
+  photo?: boolean;
+  snacks?: boolean;
+}
+
 /** A campfire the hero keeps lit. It warms the tables beside it. */
 export interface Campfire extends Vec {
   /** Out to the edge of its ring of stones. */
@@ -308,6 +333,11 @@ export interface Layout {
   tableExit(from: Seat): Vec[];
   /** The same with a stop at the tip box, in a place where the stall can have one. */
   tipExit?(from: Seat): { toBox: Vec[]; away: Vec[] };
+  /** The same in legs, one to each stop in turn and the last one out, in a place with somewhere to stop. */
+  exitBy?(from: Seat, stops: Stops): Vec[][];
+  photo?: PhotoSpot;
+  /** Where a diner stands to take something home. */
+  snacks?: Stand;
   /** For a group that gives up while carried: where it's set down, then the way out. */
   dropExit(at: Vec): Vec[];
 }

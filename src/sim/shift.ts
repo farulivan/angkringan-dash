@@ -74,6 +74,10 @@ export interface Group {
   influence: number;
   /** Found the line full earlier tonight, turned back and came back. */
   back: boolean;
+  /** Has had its turn with the warm sarongs. */
+  wrapped: boolean;
+  /** Came cheerful because of a photo another group took here. */
+  sawPhoto: boolean;
 }
 
 export interface Table {
@@ -134,6 +138,8 @@ export interface Earnings {
   tips: number;
   streak: number;
   cheer: number;
+  /** Snacks to take home. Saves from before there were any have none. */
+  snacks?: number;
 }
 
 export type SimEvent =
@@ -145,15 +151,18 @@ export type SimEvent =
   | { type: 'orderTaken'; groupId: number; tableId: number }
   | { type: 'ticketsDropped'; count: number }
   | { type: 'cookStarted'; dishId: number }
-  | { type: 'dishReady'; dishId: number }
+  /** `hearts` is how much patience hearing about it gave the group waiting for it. */
+  | { type: 'dishReady'; dishId: number; groupId: number; hearts: number }
   | { type: 'pickedUp'; dishId: number }
   | { type: 'served'; groupId: number; tableId: number }
   | { type: 'readyToPay'; groupId: number }
-  | { type: 'paid'; groupId: number; tableId: number; amount: number; tip: number; streakBonus: number }
+  /** `snacks` is what the group pays for something to take home, and `photo` says it stops for one on the way out. */
+  | { type: 'paid'; groupId: number; tableId: number; amount: number; tip: number; streakBonus: number; snacks: number; photo: boolean }
   | { type: 'bussed'; tableId: number }
   | { type: 'washed'; count: number }
   | { type: 'stormedOff'; groupId: number; tableId: number | null }
   | { type: 'upset'; groupId: number }
+  | { type: 'wrapped'; groupId: number; tableId: number }
   | { type: 'cheered'; groupId: number; tableId: number; bonus: number }
   | { type: 'dishDiscarded'; dishId: number }
   | { type: 'handsFull' }
@@ -231,7 +240,7 @@ export class ShiftSim {
   finished = false;
   streak = 0;
   bestStreak = 0;
-  readonly earned: Earnings = { food: 0, tips: 0, streak: 0, cheer: 0 };
+  readonly earned: Required<Earnings> = { food: 0, tips: 0, streak: 0, cheer: 0, snacks: 0 };
   /** How much of the campfire is left, from 1 (just fed) to 0 (out), in a place that has one. */
   fuel = 1;
   /** Seconds groups have spent in line, and how many groups have left it. */
@@ -254,6 +263,9 @@ export class ShiftSim {
   private criticAt: number;
   private celebrityAt: number;
   private starSpawned = false;
+  /** When the last photo was asked for, and from when on a new group has seen it, until one that has comes along. */
+  private photoAt = -Infinity;
+  private photoOut = Infinity;
   private nextId = 1;
   private events: SimEvent[] = [];
 
@@ -353,7 +365,23 @@ export class ShiftSim {
 
   /** Whether the campfire keeps this table warm right now. */
   isWarm(tableId: number): boolean {
-    return this.fuel > 0 && !!this.layout.fire?.warms.includes(tableId);
+    const { fire } = this.layout;
+    return this.fuel > 0 && !!fire && (this.stats.warmsAll || fire.warms.includes(tableId));
+  }
+
+  /** Hands Rabbit has free. Dirty dishes take none until the back basket is full. */
+  freeHands(): number {
+    const dirty = this.dirtyHeld();
+    return this.stats.capacity - (this.hero.hands.length - dirty) - Math.max(0, dirty - this.stats.basket);
+  }
+
+  /** Whether Rabbit has room for another table's dirty dishes, in the back basket or a hand. */
+  canClear(): boolean {
+    return this.dirtyHeld() < this.stats.basket || this.freeHands() > 0;
+  }
+
+  private dirtyHeld(): number {
+    return this.hero.hands.filter((it) => it.kind === 'dirty').length;
   }
 
   /** Groups whose mood touches this one (line neighbors or adjacent tables). */
@@ -515,7 +543,7 @@ export class ShiftSim {
   private updateFire(dt: number) {
     if (!this.layout.fire || !this.cfg.burn || this.fuel <= 0) return;
     const before = this.fuel;
-    this.fuel = Math.max(0, before - dt / this.cfg.burn);
+    this.fuel = Math.max(0, before - dt / (this.cfg.burn * this.stats.burnMult));
     if (this.fuel === 0) this.emit({ type: 'fireOut' });
     else if (before >= TUNING.lowFire && this.fuel < TUNING.lowFire) this.emit({ type: 'fireLow' });
   }
@@ -571,6 +599,12 @@ export class ShiftSim {
     let mood: Mood = this.rng.weighted(this.cfg.moods);
     if (trait === 'critic') mood = 'plain';
     if (trait === 'star') mood = 'sunny';
+    // No photo wins the critic over, so it waits for the group after.
+    const sawPhoto = this.t >= this.photoOut && trait !== 'critic';
+    if (sawPhoto) {
+      mood = 'sunny';
+      this.photoOut = Infinity;
+    }
     const animals = this.rng.shuffle([...this.place.guests]).slice(0, size);
     if (trait === 'critic') animals[0] = 'owl';
     const members = animals.map((animal) => ({ animal, outfit: this.rng.pick(this.place.outfits) }));
@@ -593,6 +627,8 @@ export class ShiftSim {
       happyLeave: false,
       influence: 0,
       back: false,
+      wrapped: false,
+      sawPhoto,
     };
   }
 
@@ -608,11 +644,17 @@ export class ShiftSim {
     return n.trait === 'star' ? TUNING.starAura : 1;
   }
 
+  /** What the singer by the campfire is to a group, next to a cheerful neighbour's 1. Nobody sings round a fire that's out. */
+  private songFor(g: Group): number {
+    return SEATED.has(g.state) && this.isWarm(g.tableId!) ? this.stats.song : 0;
+  }
+
   private updateGroups(dt: number) {
     for (const g of [...this.groups.values()]) {
       // Mood: neighbors push drain up (grumpy) or down (sunny).
       const neighbors = this.neighborsOf(g);
-      g.influence = neighbors.reduce((sum, n) => sum + this.auraOf(n), 0);
+      const song = this.songFor(g);
+      g.influence = neighbors.reduce((sum, n) => sum + this.auraOf(n), 0) - TUNING.sunnyNeighbor * song;
 
       const factor = DRAINING[g.state];
       if (factor !== undefined) {
@@ -620,17 +662,23 @@ export class ShiftSim {
         const mult = Math.max(TUNING.minDrainMult, self + g.influence);
         let rate = TUNING.baseDrain * factor * mult * this.stats.drainMult;
         if (g.state === 'queue') rate *= this.stats.queueDrainMult;
+        if (g.state === 'ordering') rate *= this.stats.orderDrainMult;
         if (g.state === 'waitingFood') rate *= this.stats.waitFoodDrainMult;
         g.patience -= rate * this.chill(g) * dt;
+        if (this.stats.wrapHearts && !g.wrapped && g.tableId !== null && g.patience <= TUNING.wrapAt) {
+          g.wrapped = true;
+          this.addPatience(g, this.stats.wrapHearts);
+          this.emit({ type: 'wrapped', groupId: g.id, tableId: g.tableId });
+        }
         if (g.patience <= 0) {
           this.stormOff(g);
           continue;
         }
       }
 
-      // Sunny neighbors slowly win over grumpy guests.
+      // Sunny neighbors slowly win over grumpy guests, and so does a song.
       if (g.mood === 'grumpy' && SEATED.has(g.state)) {
-        const cheer = neighbors.reduce((sum, n) => sum + this.cheerPower(n), 0);
+        const cheer = neighbors.reduce((sum, n) => sum + this.cheerPower(n), 0) + song;
         if (cheer > 0) {
           g.cheer += dt * cheer * this.stats.sunnyAura;
           if (g.cheer >= TUNING.cheerTime) {
@@ -677,8 +725,11 @@ export class ShiftSim {
     }
   }
 
-  private addPatience(g: Group, amount: number) {
+  /** Returns how much of it there was room for. */
+  private addPatience(g: Group, amount: number): number {
+    const before = g.patience;
     g.patience = Math.min(TUNING.maxPatience, g.patience + amount);
+    return g.patience - before;
   }
 
   private stormOff(g: Group) {
@@ -727,7 +778,9 @@ export class ShiftSim {
       if (c.remaining <= 0) {
         const dish: ReadyDish = { id: c.id, groupId: c.groupId, tableId: c.tableId, dish: c.dish, readyAt: this.t };
         this.ready.push(dish);
-        this.emit({ type: 'dishReady', dishId: dish.id });
+        const g = this.groups.get(c.groupId);
+        const hearts = g ? this.addPatience(g, this.stats.readyHearts) : 0;
+        this.emit({ type: 'dishReady', dishId: dish.id, groupId: c.groupId, hearts });
       }
     }
     this.cooking = this.cooking.filter((c) => c.remaining > 0);
@@ -814,10 +867,6 @@ export class ShiftSim {
     }
   }
 
-  private freeHands(): number {
-    return this.stats.capacity - this.hero.hands.length;
-  }
-
   private actAtTable(tableId: number) {
     const h = this.hero;
     const t = this.tables[tableId];
@@ -855,10 +904,17 @@ export class ShiftSim {
       const streakBonus = Math.round(tip * (this.streakMult - 1));
       amount = Math.round(amount);
       tip = Math.round(tip);
-      this.coins += amount + tip + streakBonus;
+      const snacks = g.patience >= TUNING.snackHearts ? this.stats.snackPrice * g.size : 0;
+      this.coins += amount + tip + streakBonus + snacks;
       this.earned.food += amount;
       this.earned.tips += tip;
       this.earned.streak += streakBonus;
+      this.earned.snacks += snacks;
+      const photo = this.stats.photos && g.patience >= TUNING.photoHearts && this.t - this.photoAt >= TUNING.photoGap;
+      if (photo) {
+        this.photoAt = this.t;
+        this.photoOut = this.t + TUNING.photoSeen;
+      }
       this.servedGroups++;
       this.guestsServed += g.size;
       g.state = 'leaving';
@@ -866,14 +922,14 @@ export class ShiftSim {
       g.happyLeave = true;
       t.groupId = null;
       t.dirty = true;
-      this.emit({ type: 'paid', groupId: g.id, tableId, amount, tip, streakBonus });
-      // Grab the dishes on the way out if a hand is free.
-      if (this.freeHands() > 0) this.bus(tableId);
+      this.emit({ type: 'paid', groupId: g.id, tableId, amount, tip, streakBonus, snacks, photo });
+      // Grab the dishes on the way out if there's room for them.
+      if (this.canClear()) this.bus(tableId);
       return;
     }
 
     if (!g && t.dirty) {
-      if (this.freeHands() > 0) this.bus(tableId);
+      if (this.canClear()) this.bus(tableId);
       else this.emit({ type: 'handsFull' });
       return;
     }
@@ -921,7 +977,7 @@ export class ShiftSim {
   }
 
   private actAtTub() {
-    const dirty = this.hero.hands.filter((it) => it.kind === 'dirty').length;
+    const dirty = this.dirtyHeld();
     if (!dirty) {
       this.emit({ type: 'nothingToDo' });
       return;

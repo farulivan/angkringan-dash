@@ -16,13 +16,13 @@ const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const IJUK = '#5f4f63';
 
 /** Three turns of cord round a crossing at (x, y, z), the middle one straight and the others aslant. */
-function lashing(k: Kit, x: number, y: number, z: number, r: number) {
+export function lashing(k: Kit, x: number, y: number, z: number, r: number) {
   for (const tilt of [-0.55, 0.55]) k.add('cloth', G.torus(r, 0.011, Math.PI * 2, 5, 12), IJUK, { x, y, z, rx: tilt, ry: Math.PI / 2 });
   k.add('cloth', G.torus(r * 1.02, 0.01, Math.PI * 2, 5, 12), IJUK, { x, y, z, rx: Math.PI / 2 });
 }
 
 /** A length of bamboo from `a` to `b` with its joints showing. */
-function bamboo(k: Kit, a: THREE.Vector3, b: THREE.Vector3, r: number, tone: string = PAL.bamboo) {
+export function bamboo(k: Kit, a: THREE.Vector3, b: THREE.Vector3, r: number, tone: string = PAL.bamboo) {
   k.add('toy', G.between(a, b, r, 12), tone);
   const dir = b.clone().sub(a);
   const len = dir.length();
