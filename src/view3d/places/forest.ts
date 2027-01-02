@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clusterOffsets, seats, tableSpot, type Block, type Vec } from '../../sim/layout';
-import { DECOR_ROOM, FIRE, FOREST_LAYOUT, KITCHEN_SPOT, PERK_ROOM, PHOTO, RAILING, SCENERY, SPRING_AT, TUB_SPOT, WALKWAYS, onScreen } from '../../sim/places/forestLayout';
+import { DECOR_ROOM, FIRE, FOREST_LAYOUT, KITCHEN_SPOT, PERK_ROOM, PHOTO, RAILING, SCENERY, SPRING_AT, TORCHES, TUB_SPOT, WALKWAYS, onScreen } from '../../sim/places/forestLayout';
 import { seeded } from '../../view/art';
 import type { Character } from '../actors/character';
 import { M } from '../camera';
@@ -16,6 +16,7 @@ import { buildJeep } from '../env/jeep';
 import { buildWashStation } from '../env/props';
 import { buildPhotoSpot, buildSnackStand } from '../env/stops';
 import { buildTentLights } from '../env/tentLights';
+import { buildTorches } from '../env/torches';
 import { buildValley } from '../env/valley';
 import { Kit, frost, wind } from '../geom';
 import { nightRig, warmLight } from '../lighting';
@@ -170,6 +171,7 @@ export function buildForest(site: Site): Things {
   hangTrays(site, cart);
   if (site.opts.event === 'mist') things.mist = rollInTheMist(site, things, trailLamp);
   if (cold) letItFreeze(site, things);
+  if (site.opts.event === 'campfireNight') lightTheTorches(site);
   ticks.push((_, now) => {
     wind.value = now / 1000;
     valley.update(now / 1000);
@@ -230,6 +232,17 @@ function letItFreeze({ scene, opts, ticks }: Site, things: Things) {
     const lit = fire!.alight();
     frost.value.y += ((lit ? warm : THAW.out) - frost.value.y) * (1 - Math.exp(-dt * (lit ? 1.6 : 0.5)));
   });
+}
+
+/** A Campfire Night: torches round the clearing. */
+function lightTheTorches({ scene, statics, ticks }: Site) {
+  const torches = buildTorches(TORCHES.map(({ x, y }, i) => ({ x: x * M, z: y * M, tied: i === 0 })));
+  statics.add(torches.poles);
+  scene.add(torches.fire);
+  // The one at the foot of the trail shines on guests as they climb past it.
+  const foot = onScreen(470, 300);
+  warmLight(scene, at(foot.x, foot.y, 190), '#ffc083', 3.4, 3.6);
+  ticks.push((_, now) => torches.update(now / 1000));
 }
 
 // ---------------------------------------------------------------------------
@@ -761,8 +774,8 @@ function hangLanterns({ scene, reveals, ticks }: Pick<Site, 'scene' | 'reveals' 
 
 /** The campfire in the middle of the tables, and the firewood Rabbit takes logs from. */
 function buildFire({ scene, statics, opts, reveals, ticks }: Site, things: Things) {
-  const { firewood, hearth } = opts.build.perks;
-  const fire = buildCampfire(FIRE.r * M, hearth > 0);
+  const { firewood, hearth, ginger } = opts.build.perks;
+  const fire = buildCampfire(FIRE.r * M, { hearth: hearth > 0, grand: opts.event === 'campfireNight', kettle: ginger > 0 });
   scene.add(put(fire.object, FIRE.x, FIRE.y));
   fire.object.updateMatrixWorld(true);
   ticks.push((dt, now) => fire.update(dt, now));

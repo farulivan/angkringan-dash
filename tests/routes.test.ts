@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ACROSS, benches, clusterOffsets, seats, tableSpot, type Block, type TableDef, type Vec } from '../src/sim/layout';
 import { PLACES, type PlaceId } from '../src/sim/places';
-import { BASKET, DECOR_ROOM, FIRE, PERK_ROOM, PHOTO, RAILING, SCENERY, SPRING_AT, onDeck } from '../src/sim/places/forestLayout';
+import { BASKET, DECOR_ROOM, FIRE, PERK_ROOM, PHOTO, RAILING, SCENERY, SPRING_AT, TORCHES, onDeck } from '../src/sim/places/forestLayout';
 import {
   BIRDCAGE_ARM,
   DECOR,
@@ -130,6 +130,8 @@ const STANDING: Record<PlaceId, Shape[]> = {
     // jeep.ts: a metre across its bumper, and the hooks on it a metre from the middle.
     box('the 4x4', SCENERY.jeep, 50, 102, -SCENERY.jeep.face),
     DECK,
+    // torches.ts: a pole and the stones round its foot.
+    ...TORCHES.map((p) => circle('a torch', p, 17)),
     ...Object.entries({ ...PERK_ROOM, ...DECOR_ROOM }).map(([name, b]) => block(name, b)),
   ],
 };

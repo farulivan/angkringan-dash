@@ -141,6 +141,13 @@ export const SCENERY = {
   jeep: { ...onScreen(652, -530), face: 0.45 },
 };
 
+/** Where torches stand on a Campfire Night: round the edges of the clearing, the first one tied to the railing's middle post. */
+export const TORCHES: Vec[] = [
+  { x: RAILING.x - 10, y: (RAILING.y0 + RAILING.y1) / 2 },
+  onScreen(425, 300),
+  onScreen(394, -306),
+];
+
 // ---------------------------------------------------------------------------
 // Walkways
 // ---------------------------------------------------------------------------

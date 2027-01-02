@@ -435,7 +435,7 @@ export function buildFireflies(spots: readonly THREE.Vector3[]): LightString & P
   const rand = seeded(67);
   const { object, update } = buildMotes(
     spots.map((at) => ({ at, size: 0.3 + rand() * 0.16, color: SPARK, bright: 0.85 + rand() * 0.5, phase: rand() * TAU, pace: 0.85 + rand() * 0.7, roam: 0.22 + rand() * 0.34 })),
-    { blink: true },
+    'blink',
   );
   return {
     group: object,
