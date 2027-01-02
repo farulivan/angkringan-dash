@@ -4,7 +4,7 @@ import { propEyes } from '../actors/head';
 import { G, Kit, paintGradient, xform } from '../geom';
 import { PAL } from '../materials';
 import { TENTS, buildTent } from './camp';
-import { buildGlowMushrooms, buildHydrangeas, buildSignpost, buildWindChimes } from './forestDecor';
+import { buildFirefly, buildGlowMushrooms, buildHydrangeas, buildSignpost, buildWindChimes } from './forestDecor';
 import { buildJeep } from './jeep';
 import { buildBananaPlant, buildBecak, buildPlant, buildShopOpen, buildShopfront, ropeSpan } from './props';
 import { buildTentLights } from './tentLights';
@@ -570,5 +570,7 @@ export function decorModel(id: DecorId): DecorPicture {
       object.add(buildTent(TENTS[0]), buildTentLights([{ x: 0, z: 0, face: 0, tent: 0 }]).group);
       return { object, yaw: -0.42, pitch: 0.42, frame: new THREE.Sphere(v3(0, 0.44, 0), 0.98) };
     }
+    case 'fireflies':
+      return { object: buildFirefly(), yaw: 0.34, pitch: 0.08, frame: new THREE.Sphere(v3(0, 0.008, 0), 0.345) };
   }
 }

@@ -413,6 +413,7 @@ export const en = {
     chimes: { name: 'Bamboo Wind Chimes' },
     jeep: { name: "The Hikers' 4x4" },
     tentLights: { name: 'Tent Lights' },
+    fireflies: { name: 'Fireflies' },
   },
 
   event: {

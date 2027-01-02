@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seeded } from '../../view/art';
+import { propEyes } from '../actors/head';
 import { G, Kit, finishMaterial, paintGradient, paintRows, xform } from '../geom';
-import { PAL, SIGN_SHAPE, TRAIL_SIGNS, trailSignTexture } from '../materials';
+import { PAL, SIGN_SHAPE, TRAIL_SIGNS, poolTexture, trailSignTexture } from '../materials';
+import type { LightString } from '../reveal';
 import { IJUK } from './camp';
 import type { LiveDecor } from './decor';
 import { grass, stone } from './forest';
@@ -418,4 +420,64 @@ export function buildWindChimes(): LiveDecor {
   };
   swing(0);
   return { object, update: (_, now) => swing(now) };
+}
+
+// ---------------------------------------------------------------------------
+// Fireflies
+// ---------------------------------------------------------------------------
+
+const SPARK = '#e6f472';
+/** How many of them light up at once as they first come out. */
+const FLOCK = 4;
+
+/** Fireflies, each keeping near one of `spots`, in world metres. They come out a few at a time, in the order they're given. */
+export function buildFireflies(spots: readonly THREE.Vector3[]): LightString & Pick<Motes, 'update'> {
+  const rand = seeded(67);
+  const { object, update } = buildMotes(
+    spots.map((at) => ({ at, size: 0.3 + rand() * 0.16, color: SPARK, bright: 0.85 + rand() * 0.5, phase: rand() * TAU, pace: 0.85 + rand() * 0.7, roam: 0.22 + rand() * 0.34 })),
+    { blink: true },
+  );
+  return {
+    group: object,
+    length: Math.ceil(spots.length / FLOCK),
+    light: (n) => object.geometry.setDrawRange(0, Math.max(0, Math.floor(n)) * FLOCK),
+    bulbAt: (i) => spots[i * FLOCK].clone(),
+    update,
+  };
+}
+
+/**
+ * One firefly on the wing, its tail alight. In the clearing they're only points of light, so this is
+ * what the night report shows: about ten times life size, upright and facing +Z.
+ */
+export function buildFirefly(): THREE.Group {
+  const k = new Kit();
+  const shell = '#8272a4';
+  const tail: [r: number, y: number, tone: string, bright: number][] = [
+    [0.001, -0.262, '#f8fdb0', 1.15], [0.05, -0.252, '#f6fca4', 1.15], [0.09, -0.214, '#f1fa92', 1.12], [0.11, -0.16, '#ebf680', 1.08], [0.11, -0.1, '#e2ee72', 1], [0.092, -0.04, '#d2e066', 0.95],
+  ];
+  k.addPainted('glow', paintRows(G.lathe(tail.map(([r, y]) => [r, y]), 30), tail.map(([, , tone, bright]) => new THREE.Color(tone).multiplyScalar(bright))));
+  for (const [y, r] of [[-0.19, 0.1], [-0.125, 0.112], [-0.06, 0.1]]) k.add('satin', G.torus(r, 0.004, TAU, 6, 34), '#c5d259', { y, rx: Math.PI / 2 });
+  k.add('satin', G.ball(0.093, 24, 16), shell, { y: -0.012, sy: 0.7, sz: 0.92 });
+  // The shield behind its head, and the head with its eyes, its smile and its feelers.
+  k.add('satin', G.ball(0.092, 24, 16), '#fbbd90', { y: 0.038, sy: 0.62 });
+  const head = v3(0, 0.13, 0.012);
+  k.add('satin', G.ball(0.108, 28, 20), '#9a8abb', { y: head.y, z: head.z, sy: 0.94 });
+  propEyes(k, head, 0.108, 0.64, 0.46, 0.02);
+  k.add('satin', G.torus(0.015, 0.0042, Math.PI * 0.9, 6, 12), '#4f4268', { y: 0.097, z: 0.113, rz: Math.PI * 1.05, rx: 0.3 });
+  for (const s of [-1, 1]) {
+    k.add('satin', G.ball(0.017, 12, 8), '#f4a9bd', { x: s * 0.074, y: 0.099, z: 0.087, sz: 0.4, ry: s * 0.7 });
+    k.add('satin', G.limb([v3(s * 0.035, 0.218, 0.02), v3(s * 0.055, 0.262, 0.035), v3(s * 0.098, 0.283, 0.05)], 0.0068, 0.005, 7, 10), shell);
+    k.add('satin', G.ball(0.0155, 12, 8), '#fbbd90', { x: s * 0.1, y: 0.284, z: 0.051 });
+    // Wing cases held open behind it, and the wings that do the flying above them.
+    k.add('satin', G.ball(0.1, 22, 14).scale(0.5, 1, 0.24).translate(0, -0.085, 0), shell, { x: s * 0.062, y: 0.03, z: -0.055, rz: s * 0.72, rx: 0.16 });
+    k.add('satin', G.ball(0.1, 22, 12).scale(0.56, 1.18, 0.07).translate(0, 0.1, 0), '#d3e0ff', { x: s * 0.06, y: 0.03, z: -0.07, rz: -s * 1.12 });
+    for (const [y, out] of [[0.006, 0.066], [-0.03, 0.058]]) k.add('satin', G.limb([v3(s * 0.07, y, 0.05), v3(s * out, y - 0.022, 0.1), v3(s * (out - 0.022), y - 0.012, 0.122)], 0.0095, 0.007, 7, 8), shell);
+  }
+  const object = k.build();
+  // The glow round its tail is painted: on the report's pale paper, added light wouldn't show.
+  const halo = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.56), new THREE.MeshBasicMaterial({ map: poolTexture(), color: '#e4f072', transparent: true, depthWrite: false }));
+  halo.position.set(0, -0.14, -0.12);
+  object.add(halo);
+  return object;
 }

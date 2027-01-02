@@ -8,7 +8,7 @@ import { buildMist } from '../env/air';
 import { TENTS, buildBackpack, buildBoots, buildRailing, buildSpringPipe, buildTent, buildTrunkLamp, flagstone, trailStep } from '../env/camp';
 import { buildCampfire, buildChoppingBlock, buildLogRack, buildWoodpile } from '../env/campfire';
 import { Mugs, SARONG_COUNT, buildDrum, buildFireKettle, buildSarong, buildSinger, buildTrailLantern, type CampThings } from '../env/campPerks';
-import { buildGlowMushrooms, buildHydrangeas, buildSignpost, buildWindChimes } from '../env/forestDecor';
+import { buildFireflies, buildGlowMushrooms, buildHydrangeas, buildSignpost, buildWindChimes } from '../env/forestDecor';
 import { buildPines, crown, fern, flowers, grass, pineCone, stone, treeFern, type Pine } from '../env/forest';
 import { FloorPaint, buildForestFloor, lightPool } from '../env/ground';
 import { buildJeep } from '../env/jeep';
@@ -598,6 +598,25 @@ function setUpCamp({ scene, statics, opts, reveals, ticks }: Site, cook: Charact
   return camp;
 }
 
+/**
+ * Where the fireflies keep to, in `onScreen` cm: round the edges of the clearing, where it's dark and
+ * they're in nobody's way, and a few over the tables. Each is a middle, how far they spread either
+ * way, how high they fly and how many.
+ */
+const FIREFLIES: { at: Vec; spread: Vec; up: [low: number, high: number]; n: number }[] = [
+  // The drop by the photo spot, and the tree fern by the spring.
+  { at: onScreen(-430, -40), spread: { x: 70, y: 130 }, up: [40, 150], n: 8 },
+  { at: onScreen(-260, -420), spread: { x: 90, y: 60 }, up: [70, 190], n: 7 },
+  // The way out, past the mushrooms and along the bottom of the picture.
+  { at: onScreen(-330, 275), spread: { x: 110, y: 50 }, up: [20, 90], n: 8 },
+  { at: onScreen(150, 292), spread: { x: 260, y: 26 }, up: [14, 60], n: 8 },
+  // Among the trunks behind the tents, and round the pine with the lamp.
+  { at: onScreen(610, -740), spread: { x: 250, y: 90 }, up: [40, 190], n: 13 },
+  { at: onScreen(735, -330), spread: { x: 75, y: 80 }, up: [30, 150], n: 7 },
+  // Over the tables.
+  { at: onScreen(0, -40), spread: { x: 330, y: 200 }, up: [150, 215], n: 5 },
+];
+
 /** Decor the run's stars have earned. */
 function buildDecor({ scene, statics, opts, reveals, ticks }: Site) {
   const decor = new Set(opts.build.decor);
@@ -647,6 +666,21 @@ function buildDecor({ scene, statics, opts, reveals, ticks }: Site) {
       lights.glow(k);
       for (const pool of pools) poolGlow(pool, color, strength * k);
     });
+  }
+  if (decor.has('fireflies')) {
+    const rand = seeded(79);
+    // `spread` is across and down the screen, so each patch is turned with it.
+    const spots = FIREFLIES.flatMap(({ at: mid, spread, up, n }) =>
+      Array.from({ length: n }, () => {
+        const off = onScreen((rand() * 2 - 1) * spread.x, (rand() * 2 - 1) * spread.y);
+        return at(mid.x + off.x, mid.y + off.y, up[0] + rand() * (up[1] - up[0]));
+      }),
+    );
+    // They come out from left to right.
+    const fireflies = buildFireflies(spots.sort((a, b) => a.x - a.z - b.x + b.z));
+    scene.add(fireflies.group);
+    reveals.bulbs('fireflies', fireflies);
+    ticks.push((_, now) => fireflies.update(now / 1000));
   }
 }
 

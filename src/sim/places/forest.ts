@@ -37,6 +37,7 @@ export const forest: Place = {
     { id: 'chimes', stars: 17 },
     { id: 'jeep', stars: 22 },
     { id: 'tentLights', stars: 27 },
+    { id: 'fireflies', stars: 32 },
   ],
   events: ['clear', 'moon', 'mist', 'coldSnap', 'campfireNight', 'celebrity', 'hikers', 'scouts', 'critic'],
   // The animals of the ridge first, then the ones who walked up from the town.

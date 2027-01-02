@@ -400,6 +400,7 @@ export const id: Strings = {
     chimes: { name: 'Lonceng Angin Bambu' },
     jeep: { name: 'Jip Pendaki' },
     tentLights: { name: 'Lampu Tenda' },
+    fireflies: { name: 'Kunang-Kunang' },
   },
 
   event: {
