@@ -5,10 +5,10 @@ import { Run, type RunMode } from '../sim/run';
 import { FIXED_DT, ShiftSim } from '../sim/shift';
 import { bareStall, fullStall, stallFrom, type StallBuild } from '../sim/stall';
 
-/** Halfway through a run: four tables, some lights and comforts, and a plant. */
+/** Halfway through a run: four tables and some comforts, and in Town Park some lights and a plant. */
 const MID: Record<PlaceId, { perks: PerkId[]; stars: number }> = {
   town: { perks: ['table', 'lights', 'burner', 'table', 'radio', 'tea', 'stools', 'tipjar'], stars: 7 },
-  forest: { perks: ['table', 'burner', 'table', 'sandals', 'tray'], stars: 7 },
+  forest: { perks: ['table', 'firewood', 'burner', 'table', 'sarong', 'snack', 'ginger', 'photo'], stars: 7 },
 };
 
 /** Where a new run starts: Town Park, or in development the place named in the address, like `?place=forest`. */
