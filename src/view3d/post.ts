@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   BloomEffect,
+  type Effect,
   EffectComposer,
   EffectPass,
   KernelSize,
@@ -28,8 +29,8 @@ export class Post {
   /** Hover and selection outline. Put objects in `outline.selection`. */
   readonly outline: OutlineEffect;
 
-  /** `sharp` is how much of the picture's height the tilt-shift leaves sharp. */
-  constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, quality: Quality, sharp: number) {
+  /** `sharp` is how much of the picture's height the tilt-shift leaves sharp, and `air` what hangs in front of the scene. */
+  constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, quality: Quality, sharp: number, air?: Effect) {
     this.composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
     this.composer.addPass(new RenderPass(scene, camera));
 
@@ -44,6 +45,12 @@ export class Post {
       ao.configuration.halfRes = true;
       this.composer.addPass(ao);
       this.ao = ao;
+    }
+
+    // In a pass of its own, so the blur and the glow below take it for part of the scene.
+    if (air) {
+      air.mainCamera = camera;
+      this.composer.addPass(new EffectPass(camera, air));
     }
 
     // Only the lamps and bulbs cross the threshold; pastel whites and plates stay crisp.

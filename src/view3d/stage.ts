@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import type { Effect } from 'postprocessing';
 import * as THREE from 'three';
 import { Post } from './post';
 import { showFatal } from '../view/fatal';
@@ -12,6 +13,8 @@ export interface StageView {
   camera: THREE.PerspectiveCamera;
   /** How much of the picture's height stays sharp on High, 0 to 1. The rest is the tilt-shift's. */
   sharp: number;
+  /** Mist over the whole scene, on the nights that have it. */
+  air?: Effect;
   /** Called right before each 3D frame, after Phaser has updated its scenes for the same frame. */
   update?(dt: number, now: number): void;
 }
@@ -100,7 +103,7 @@ export class Stage {
   show(view: StageView) {
     this.view = view;
     this.post?.dispose();
-    this.post = new Post(this.renderer, view.scene, view.camera, this.quality, view.sharp);
+    this.post = new Post(this.renderer, view.scene, view.camera, this.quality, view.sharp, view.air);
     this.styleKey = '';
   }
 

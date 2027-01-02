@@ -25,6 +25,8 @@ export interface CampfireModel {
   spread(k: number): void;
   /** The tip of the flames, in world metres. */
   tip(out: THREE.Vector3): THREE.Vector3;
+  /** How bright it is right now: 1 when there's plenty left, give or take its flicker. */
+  glow(): number;
   update(dt: number, now: number): void;
 }
 
@@ -448,6 +450,7 @@ export function buildCampfire(r: number, withHearth = false): CampfireModel {
   let fuel = 1;
   let tall = tallAt(1);
   let leap = 0;
+  let glow = 1;
   let [bright, onGround] = [LIGHT.ring.intensity, POOL.ring];
   const spread = (far: number) => {
     const { lerp } = THREE.MathUtils;
@@ -470,6 +473,7 @@ export function buildCampfire(r: number, withHearth = false): CampfireModel {
       leap = 1;
     },
     tip: (out) => object.localToWorld(out.set(0, 0.03 + uniforms.tall.value, 0)),
+    glow: () => glow,
     update(dt, now) {
       const t = now / 1000;
       tall += (tallAt(fuel) - tall) * (1 - Math.exp(-dt * 7));
@@ -481,7 +485,7 @@ export function buildCampfire(r: number, withHearth = false): CampfireModel {
       uniforms.wide.value = 0.13 + 0.09 * heat + 0.05 * jump;
       flames.visible = tall > 0.03;
       const flicker = 1 + 0.05 * Math.sin(t * 7.3) + 0.035 * Math.sin(t * 12.7 + 1.3) + 0.03 * Math.sin(t * 19.1 + 0.4);
-      const glow = (EMBER_GLOW + (1 - EMBER_GLOW) * heat) * flicker * (1 + 0.45 * jump);
+      glow = (EMBER_GLOW + (1 - EMBER_GLOW) * heat) * flicker * (1 + 0.45 * jump);
       light.intensity = bright * glow;
       poolMat.color.copy(poolColor).multiplyScalar(onGround * glow);
       emberMat.color.setScalar((0.42 + 0.58 * Math.min(1, heat * 1.6)) * (0.88 + 0.12 * Math.sin(t * 1.9)));

@@ -284,7 +284,7 @@ export class ShiftScene extends Phaser.Scene {
     if (mod.fireworks) addFireworks(this);
 
     const fly: Fly = (...flight) => this.fly(...flight);
-    if (this.world.fire) this.fire = new FireView(this, this.sim, this.world, this.fx, fly);
+    if (this.world.fire) this.fire = new FireView(this, this.sim, this.world, this.fx, fly, (mod.burnMult ?? 1) < 1);
     if (this.world.camp) this.camp = new CampPerks(this, this.sim, this.world, this.fx, fly, (id) => this.unseen !== id);
     this.reviews = new Reviews(this);
     this.hud = new Hud(this, this.run, this.sim, () => this.togglePause());

@@ -317,7 +317,7 @@ export class World3D {
 
     scene.add(batchStatic(statics));
     this.reveals.hide();
-    this.stage.show({ scene, camera: this.iso.camera, sharp: SHARP[opts.place.id], update: (dt, now) => this.update(dt, now) });
+    this.stage.show({ scene, camera: this.iso.camera, sharp: SHARP[opts.place.id], air: this.things.mist, update: (dt, now) => this.update(dt, now) });
   }
 
   /**

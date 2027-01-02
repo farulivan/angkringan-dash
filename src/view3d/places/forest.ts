@@ -18,6 +18,7 @@ import { buildTentLights } from '../env/tentLights';
 import { buildValley } from '../env/valley';
 import { Kit, wind } from '../geom';
 import { nightRig, warmLight } from '../lighting';
+import { GroundMist } from '../mist';
 import { gameView, plan } from '../plan';
 import { at, buildCart, buildHelper, buildTables, hangTrays, poolGlow, put, type Site, type Things } from '../site';
 
@@ -123,7 +124,7 @@ function apart(p: Vec, a: Vec, b: Vec): number {
 export function buildForest(site: Site): Things {
   const { scene, statics, ticks } = site;
   lightTheNight(site);
-  const valley = buildValley(scene);
+  const valley = buildValley(scene, site.opts.event === 'mist' ? 1.5 : 0);
   const paint = new FloorPaint({ x0: -800, y0: -1600, x1: 1200, y1: 800 });
   const edge = smooth(RIDGE, 480);
   const [first, last] = [edge[0], edge[edge.length - 1]];
@@ -139,7 +140,7 @@ export function buildForest(site: Site): Things {
   lineTheRidge(clearing(72), edge);
   growTheForest(clearing(73));
   litter(clearing(74));
-  buildTrail(clearing(75));
+  const trailLamp = buildTrail(clearing(75));
   pitchTheTents(clearing(76));
   layFlagstones(clearing(77));
   paint.weather(seeded(78));
@@ -163,6 +164,7 @@ export function buildForest(site: Site): Things {
     buildHelper(site, things, helper, Math.atan2(stove.x - helper.x, stove.y - helper.y));
   }
   hangTrays(site, cart);
+  if (site.opts.event === 'mist') things.mist = rollInTheMist(site, things, trailLamp);
   ticks.push((_, now) => {
     wind.value = now / 1000;
     valley.update(now / 1000);
@@ -177,7 +179,8 @@ function lightTheNight({ scene, stage, opts, ticks }: Site) {
   hemi.intensity *= 0.92;
   moon.color.set('#dde4ff');
   if (opts.event === 'moon') moon.intensity *= 1.45;
-  scene.fog = new THREE.Fog('#7d79ab', 34, 43);
+  // On a misty night the trees go pale sooner.
+  scene.fog = opts.event === 'mist' ? new THREE.Fog('#8d88b8', 32.6, 43) : new THREE.Fog('#7d79ab', 34, 43);
   const bank = (right: number, down: number, wide: number, tall: number, thick: number) => {
     const p = onScreen(right, down);
     return { at: at(p.x, p.y), wide, tall, thick };
@@ -186,6 +189,21 @@ function lightTheNight({ scene, stage, opts, ticks }: Site) {
   const mist = buildMist(banks, '#a9a4d2', THREE.MathUtils.degToRad(gameView().yaw));
   scene.add(mist.object);
   ticks.push((_, now) => mist.update(now / 1000));
+}
+
+/** A misty night: it lies knee-deep over the clearing and glows round the fire and every lamp. */
+function rollInTheMist({ ticks }: Site, { fire, cart, camp }: Things, trailLamp: THREE.Vector3): GroundMist {
+  const mist = new GroundMist(
+    [
+      { at: at(FIRE.x, FIRE.y, 45), color: '#ff9a5c', reach: 2.5, bright: 0.55, lit: () => fire!.glow() },
+      { at: cart.lamp.position, color: '#ffd9a8', reach: 1.7, bright: 0.4 },
+      { at: trailLamp, color: '#ffdcae', reach: 1.9, bright: 0.5 },
+      ...(camp?.lanterns?.flames ?? []).map((flame) => ({ at: flame, color: LANTERN_LIGHT.color, reach: 1.1, bright: 0.5, lit: camp!.lanterns!.lit })),
+    ],
+    '#a7a2cf',
+  );
+  ticks.push((_, now) => mist.drift(now / 1000));
+  return mist;
 }
 
 // ---------------------------------------------------------------------------
@@ -445,8 +463,8 @@ function litter(clearing: Clearing) {
 // The trail and the camp
 // ---------------------------------------------------------------------------
 
-/** Log steps up the trail, and a lamp at its head over the front of the line. */
-function buildTrail(clearing: Clearing) {
+/** Log steps up the trail, and a lamp at its head over the front of the line. Returns where the lamp is, in world metres. */
+function buildTrail(clearing: Clearing): THREE.Vector3 {
   const { k, low, paint, free, rand, scene, statics } = clearing;
   const { tables } = FOREST_LAYOUT;
   // One log behind each row of the line, where nobody stands on it, and on down out of the picture.
@@ -483,6 +501,7 @@ function buildTrail(clearing: Clearing) {
   warmLight(scene, lamp.clone().add(new THREE.Vector3(-0.5, 0.36, 0.5)), '#ffe2bf', 6, 6.5);
   const below = onScreen(604, -130);
   scene.add(put(lightPool('#ffd6b0', 2.2, 0.16), below.x, below.y, 1.4));
+  return lamp;
 }
 
 /** Hikers staying the night, asleep by now unless the stars have brought lights: two tents, a pack and a pair of boots outside. */
@@ -580,7 +599,7 @@ function setUpCamp({ scene, statics, opts, reveals, ticks }: Site, cook: Charact
     camp.songFrom = singer.notesFrom.clone().applyMatrix4(singer.object.matrixWorld);
     ticks.push((dt, now) => singer.update(dt, now));
   }
-  if (perks.lanterns) hangLanterns({ scene, reveals, ticks });
+  if (perks.lanterns) camp.lanterns = hangLanterns({ scene, reveals, ticks });
   if (perks.snack) {
     const stand = (camp.snacks = buildSnackStand());
     const { object, spare, more, bank } = stand;
@@ -688,7 +707,7 @@ function buildDecor({ scene, statics, opts, reveals, ticks }: Site) {
 const LANTERN_LIGHT = { color: '#ffd09a', pool: 0.36, r: 1.3, intensity: 3.8, range: 4.6 };
 
 /** Three lanterns up the open side of the line. One light does for them all, over everyone's heads so it bleaches nobody's. */
-function hangLanterns({ scene, reveals, ticks }: Pick<Site, 'scene' | 'reveals' | 'ticks'>) {
+function hangLanterns({ scene, reveals, ticks }: Pick<Site, 'scene' | 'reveals' | 'ticks'>): CampThings['lanterns'] {
   const { color, pool, r, intensity, range } = LANTERN_LIGHT;
   const posts = [PERK_ROOM.lantern1, PERK_ROOM.lantern2, PERK_ROOM.lantern3].map((room, i) => {
     const lantern = buildTrailLantern(i);
@@ -710,6 +729,7 @@ function hangLanterns({ scene, reveals, ticks }: Pick<Site, 'scene' | 'reveals' 
     light.intensity = intensity * k;
     for (const { lit } of posts) poolGlow(lit, color, pool * k);
   });
+  return { flames: posts.map((p) => p.flame), lit: () => light.intensity / intensity };
 }
 
 /** The campfire in the middle of the tables, and the firewood Rabbit takes logs from. */

@@ -15,6 +15,7 @@ import { STOOL_TOP, buildHelperCorner, buildWovenTray, type Busker, type StallCa
 import { G, Kit, batchStatic } from './geom';
 import { warmLight } from './lighting';
 import { PAL, poolTexture, ringTexture } from './materials';
+import type { GroundMist } from './mist';
 import { PLAN_H, SEAT_TOP_Y, plan } from './plan';
 import type { Reveals } from './reveal';
 import type { Stage } from './stage';
@@ -162,6 +163,8 @@ export interface Things {
   logs?: THREE.Vector3;
   /** What the Pine Forest's perks put up. */
   camp?: CampThings;
+  /** Mist over the whole place, on a misty night. */
+  mist?: GroundMist;
 }
 
 // ---------------------------------------------------------------------------
