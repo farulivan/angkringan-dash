@@ -9,6 +9,7 @@ import { M } from './camera';
 import type { CampfireModel } from './env/campfire';
 import type { ColdBreath } from './env/cold';
 import type { CampThings } from './env/campPerks';
+import type { LampLight } from './env/headlamps';
 import { STREET_Y, lightPool } from './env/ground';
 import { MAT_TOP, buildBench, buildTable } from './env/props';
 import { STALL, bambooFan, buildStall } from './env/stall';
@@ -168,6 +169,8 @@ export interface Things {
   mist?: GroundMist;
   /** On a freezing night, the breath of whoever is cold. */
   breath?: ColdBreath;
+  /** What the headlamps light up, on a night with hikers. */
+  lamps?: LampLight;
 }
 
 // ---------------------------------------------------------------------------

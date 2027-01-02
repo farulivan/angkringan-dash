@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import type { Animal, OutfitId } from '../../sim/content';
+import type { Animal, EventId, OutfitId } from '../../sim/content';
 import { G, paintRows, paintSplit, xform, type Kit, type Motif } from '../geom';
 import { PAL } from '../materials';
 import { BODY } from './body';
+import type { Pack } from './gear';
 import type { HeadSpec, HeadSurface } from './head';
 import { SPECIES } from './species';
 
@@ -10,7 +11,7 @@ import { SPECIES } from './species';
 
 interface Cloth {
   top: string;
-  /** A woven or dyed pattern: lurik stripes, a batik motif or checks. \`around\` is how often it repeats round the torso. */
+  /** A woven or dyed pattern: lurik stripes, a batik motif or checks. `around` is how often it repeats round the torso. */
   motif?: { kind: Motif; color: string; period: number; around?: number };
 }
 
@@ -30,6 +31,9 @@ export interface OutfitSpec extends Cloth {
   shirt?: Cloth;
   /** A knitted hat, for animals with nothing growing on the crown. */
   beanie?: { color: string; trim: string };
+  /** A headlamp, and a pack on the back for animals with no wings or broad tail there. */
+  lamp?: boolean;
+  pack?: Pack;
 }
 
 const TROUSERS = { grey: '#6f6888', plum: '#7a7392', dusk: '#6a6280' };
@@ -73,6 +77,20 @@ const HIKING_CLOTHES = {
   jumper: { top: '#a9d9b6', extra: 'jumper', trim: PAL.cream, legs: TROUSERS.dusk, shoes: BOOTS, socks: PAL.cream, beanie: { color: '#bfe3c3', trim: SAND } },
 } satisfies Partial<Record<OutfitId, OutfitSpec>>;
 
+/** What a hiker on the way down carries with each of those. */
+const PACKS: Partial<Record<OutfitId, Pack>> = {
+  puffer: { color: '#93c9b4', mat: '#f0abc0' },
+  downJacket: { color: '#f4b28a', mat: '#a9d9b6' },
+  gilet: { color: '#f2cf8e', mat: '#8fa6dc' },
+  windbreaker: { color: '#eea6ba', mat: '#a9cdec' },
+  anorak: { color: '#9fb2e8', mat: SAND },
+  fleece: { color: '#f4b28a', mat: '#93c9b4' },
+  halfZip: { color: '#93c9b4', mat: '#c7b8e8' },
+  flannel: { color: '#93c9b4', mat: '#a9cdec' },
+  flannelBlue: { color: '#f2cf8e', mat: '#eea6ba' },
+  jumper: { color: '#c3b0e6', mat: SAND },
+};
+
 /**
  * Outfits in the pastel palette. Rabbit keeps the one strong coral so the player is the first
  * thing the eye finds; guests wear soft, varied colours that never match the furniture. The
@@ -88,9 +106,15 @@ export const OUTFITS: Record<OutfitId | 'hero' | 'cook', OutfitSpec> = {
 /**
  * A guest's look. A shirt or a hat the same colour as the fur would read as one blob, so the guest
  * changes: in town into batik, or stripes if it's the batik that blends in, and on the ridge into the
- * next of the hiking clothes that doesn't.
+ * next of the hiking clothes that doesn't. On the night hikers come down, all of them carry their gear.
  */
-export function guestOutfit(animal: Animal, outfit: OutfitId): OutfitSpec {
+export function guestOutfit(animal: Animal, outfit: OutfitId, event?: EventId): OutfitSpec {
+  const id = unlikeFur(animal, outfit);
+  return event === 'hikers' ? { ...OUTFITS[id], lamp: true, pack: PACKS[id] } : OUTFITS[id];
+}
+
+/** The outfit, or the one to wear instead if it blends in with the animal. */
+function unlikeFur(animal: Animal, outfit: OutfitId): OutfitId {
   const { fur, hatless } = SPECIES[animal];
   const skin = new THREE.Color(fur);
   const cloth = new THREE.Color();
@@ -101,11 +125,10 @@ export function guestOutfit(animal: Animal, outfit: OutfitId): OutfitSpec {
     if (motif?.kind === 'check') cloth.lerp(new THREE.Color(motif.color), 0.5);
     return near() || (!hatless && !!beanie && (cloth.set(beanie.color), near()));
   };
-  if (!blends(outfit)) return OUTFITS[outfit];
-  if (!(outfit in HIKING_CLOTHES)) return OUTFITS[outfit === 'sweater' ? 'stripes' : 'sweater'];
+  if (!blends(outfit)) return outfit;
+  if (!(outfit in HIKING_CLOTHES)) return outfit === 'sweater' ? 'stripes' : 'sweater';
   const rail = Object.keys(HIKING_CLOTHES) as OutfitId[];
-  const next = [...rail.slice(rail.indexOf(outfit)), ...rail].find((id) => !blends(id));
-  return OUTFITS[next ?? outfit];
+  return [...rail.slice(rail.indexOf(outfit)), ...rail].find((id) => !blends(id)) ?? outfit;
 }
 
 /** Paint a torso with horizontal stripes. */
@@ -187,7 +210,7 @@ function onTorso(g: THREE.BufferGeometry, a: number, y: number, out = 0) {
   return xform(g, { ry: a, x: Math.sin(a) * r, y: BODY.torsoBase + y, z: Math.cos(a) * r });
 }
 
-/** A zip up the front of the torso, standing \`out\` from it, with its pull hanging near the top. */
+/** A zip up the front of the torso, standing `out` from it, with its pull hanging near the top. */
 function zip(t: Kit, y0: number, y1: number, color: string, out: (y: number) => number) {
   const pts: THREE.Vector3[] = [];
   for (let y = y0; y <= y1 + 1e-6; y += (y1 - y0) / 8) pts.push(new THREE.Vector3(0, BODY.torsoBase + y, girth(y) + out(y)));

@@ -12,6 +12,7 @@ import { ColdBreath, frostOver } from '../env/cold';
 import { buildFireflies, buildGlowMushrooms, buildHydrangeas, buildSignpost, buildWindChimes } from '../env/forestDecor';
 import { buildPines, crown, fern, flowers, grass, pineCone, stone, treeFern, type Pine } from '../env/forest';
 import { FloorPaint, buildForestFloor, lightPool } from '../env/ground';
+import { LampLight } from '../env/headlamps';
 import { buildJeep } from '../env/jeep';
 import { buildWashStation } from '../env/props';
 import { buildPhotoSpot, buildSnackStand } from '../env/stops';
@@ -172,6 +173,7 @@ export function buildForest(site: Site): Things {
   if (site.opts.event === 'mist') things.mist = rollInTheMist(site, things, trailLamp);
   if (cold) letItFreeze(site, things);
   if (site.opts.event === 'campfireNight') lightTheTorches(site);
+  if (site.opts.event === 'hikers') scene.add((things.lamps = new LampLight()).object);
   ticks.push((_, now) => {
     wind.value = now / 1000;
     valley.update(now / 1000);

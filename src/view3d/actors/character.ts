@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { G, Kit, finishMaterial, type Finish } from '../geom';
 import { PAL, blobShadow } from '../materials';
 import { BODY } from './body';
+import { carryPack, wearHeadlamp } from './gear';
 import { buildHead } from './head';
 import { dressTorso, sleeve, wearBeanie, wearHat, type Hat, type OutfitSpec } from './outfits';
 import { tail } from './parts';
@@ -50,6 +51,8 @@ export class Character {
   /** Only on an animal whose tail shows past its clothes. */
   private readonly tail?: THREE.Bone;
   readonly shadow: THREE.Mesh;
+  /** Whether it wears a headlamp. */
+  readonly lamp: boolean;
   pose: Pose = 'stand';
   /**
    * How far the arms are raised toward something in front, 0 to 1: taking a plate off the counter
@@ -116,6 +119,7 @@ export class Character {
     // Torso and outfit details.
     const t = new Kit();
     dressTorso(t, o);
+    if (o.pack && (!head.tail || head.tail.type === 'long')) carryPack(t, o.pack);
     parts.push([t, this.body, null]);
 
     // Arms, pivoting at the shoulder; the hand is the animal's fur colour.
@@ -141,8 +145,11 @@ export class Character {
     // Head, pivoting at the neck.
     const h = new Kit();
     const surface = buildHead(h, head, BODY.headR);
+    const beanie = !head.hatless && o.beanie;
     if (spec.hat) wearHat(h, spec.hat, head, surface);
-    else if (o.beanie && !head.hatless) wearBeanie(h, o.beanie, head);
+    else if (beanie) wearBeanie(h, beanie, head);
+    this.lamp = !!o.lamp;
+    if (this.lamp) wearHeadlamp(h, head, !!beanie);
     parts.push([h, this.head, new THREE.Matrix4().makeTranslation(0, BODY.headY, 0)]);
     this.head.position.y = BODY.neckY;
     this.body.add(this.head);

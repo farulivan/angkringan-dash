@@ -16,7 +16,7 @@ import { buildForest } from './places/forest';
 import { buildTown } from './places/town';
 import { Reveals, type NewThing, type RevealBeat } from './reveal';
 import { HEIGHT, at, floorDecal, groundAt, put, type Site, type Things, type WorldOptions } from './site';
-import type { Animal, OutfitId } from '../sim/content';
+import type { Animal, EventId, OutfitId } from '../sim/content';
 import type { Seat, Vec } from '../sim/layout';
 import type { PlaceId } from '../sim/places';
 
@@ -272,8 +272,11 @@ export class World3D {
   /** Honey rings on the floor round the cart, the wash station and the campfire, lit while one is hovered. */
   private readonly spots: Partial<Record<Spot, THREE.Mesh>>;
   private lit: Spot | null = null;
+  /** Tonight's event, which some guests dress for. */
+  readonly event?: EventId;
 
   constructor(game: Phaser.Game, opts: WorldOptions) {
+    this.event = opts.event;
     // Everything below asks the plan for its points, so it has to know the place first.
     setPlace(opts.place);
     frost.value.set(0, 0);
@@ -435,7 +438,7 @@ export class World3D {
 
   /** A guest, standing at a floor point. */
   addGuest(animal: Animal, outfit: OutfitId, x: number, y: number): Actor {
-    const c = new Character({ species: animal, outfit: guestOutfit(animal, outfit) });
+    const c = new Character({ species: animal, outfit: guestOutfit(animal, outfit, this.event) });
     const a = new Actor(c, x, y);
     this.scene.add(c.root);
     this.actors.add(a);
@@ -535,6 +538,7 @@ export class World3D {
     this.onFrame?.(dt, now);
     this.things.camp?.mugs?.update();
     this.things.breath?.update(now / 1000, this.actors);
+    this.things.lamps?.update(dt, this.actors);
   }
 
   /** Stop drawing and free the GPU memory this world used. */
