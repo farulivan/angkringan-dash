@@ -395,6 +395,7 @@ export const id: Strings = {
     shopLights: { name: 'Toko Buka Malam' },
     flags: { name: 'Bendera Hias' },
     mushrooms: { name: 'Jamur Bercahaya' },
+    signpost: { name: 'Papan Penunjuk Arah' },
   },
 
   event: {

@@ -3,7 +3,7 @@ import { seeded } from '../../view/art';
 import { propEyes } from '../actors/head';
 import { G, Kit, paintGradient, xform } from '../geom';
 import { PAL } from '../materials';
-import { buildGlowMushrooms } from './forestDecor';
+import { buildGlowMushrooms, buildSignpost } from './forestDecor';
 import { buildBananaPlant, buildBecak, buildPlant, buildShopOpen, buildShopfront, ropeSpan } from './props';
 import { BIRDCAGE_ARM } from '../../sim/places/townLayout';
 import type { DecorId } from '../../sim/content';
@@ -506,13 +506,22 @@ export function buildDecorationFlags(posts: number[], z: number): LiveDecor & { 
 // Pictures
 // ---------------------------------------------------------------------------
 
+/** How the night report pictures a piece of decor. */
+export interface DecorPicture {
+  object: THREE.Object3D;
+  /** The angle it's seen from: round it from the front, and from above, in radians. */
+  yaw: number;
+  pitch: number;
+  /** The part of it to fill the picture with, when that isn't all of it. */
+  frame?: THREE.Sphere;
+}
+
 /**
- * A piece of decor as the night report pictures it: the model, and the angle it's seen from
- * (yaw round it from the front, and pitch from above, in radians). The shops are pictured as one
- * small shop open late, the decoration flags as one string on its rope, and the birdcage as the
- * cage alone, without its tall stand.
+ * The model the night report pictures for a piece of decor. The shops are pictured as one small
+ * shop open late, the decoration flags as one string on its rope, and the birdcage as the cage
+ * alone, without its tall stand.
  */
-export function decorModel(id: DecorId): { object: THREE.Object3D; yaw: number; pitch: number } {
+export function decorModel(id: DecorId): DecorPicture {
   switch (id) {
     case 'snakePlant':
       return { object: buildPlant(1.05), yaw: 0.3, pitch: 0.5 };
@@ -543,5 +552,8 @@ export function decorModel(id: DecorId): { object: THREE.Object3D; yaw: number; 
     }
     case 'mushrooms':
       return { object: buildGlowMushrooms().object, yaw: 0, pitch: 0.42 };
+    case 'signpost':
+      // The boards, and as much of the post as fits under them.
+      return { object: buildSignpost(), yaw: 0, pitch: 0.16, frame: new THREE.Sphere(v3(0, 0.99, 0), 0.43) };
   }
 }

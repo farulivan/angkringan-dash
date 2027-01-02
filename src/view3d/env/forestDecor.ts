@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seeded } from '../../view/art';
-import { G, Kit, paintGradient, paintRows } from '../geom';
+import { G, Kit, paintGradient, paintRows, xform } from '../geom';
+import { PAL, SIGN_SHAPE, TRAIL_SIGNS, trailSignTexture } from '../materials';
 import { grass, stone } from './forest';
 import { buildMotes, type Mote, type Motes } from './motes';
 import { mesh } from './wicker';
@@ -118,4 +120,87 @@ export function buildGlowMushrooms(): { object: THREE.Group; halos: Motes } {
     lights.push({ at: v3(Math.cos(a) * out, 0.36 + rand() * 0.34, Math.sin(a) * out), size: 0.03 + rand() * 0.02, color: '#c9ffee', bright: 1.1, phase: rand() * TAU, pace: 0.7 + rand() * 0.5, roam: 0.05 + rand() * 0.05 });
   }
   return { object: k.build(), halos: buildMotes(lights) };
+}
+
+// ---------------------------------------------------------------------------
+// Trail signpost
+// ---------------------------------------------------------------------------
+
+const BOARD = { h: 0.155, thick: 0.024, point: 0.1 };
+/** How high each board of `TRAIL_SIGNS` hangs, how far it's turned on the post and how far it has slipped. */
+const HUNG: [y: number, turn: number, tilt: number][] = [
+  [1.25, -0.16, 0.055],
+  [1.045, 0.2, -0.03],
+  [0.845, 0.06, -0.06],
+];
+
+/** A board sawn to a point at the end it shows the way to, its long edges not quite straight. */
+function arrowBoard(rand: () => number, to: number): THREE.Shape {
+  const [l, h] = [(BOARD.h * SIGN_SHAPE) / 2, BOARD.h / 2];
+  const edge = (y: number) => [-0.62, -0.2, 0.24].map((x): [number, number] => [x * l, y + (rand() - 0.5) * 0.007]);
+  const pts: [number, number][] = [
+    [-l, -h + 0.004],
+    ...edge(-h),
+    [l - BOARD.point, -h],
+    [l, (rand() - 0.5) * 0.01],
+    [l - BOARD.point, h],
+    ...edge(h).reverse(),
+    [-l + 0.008, h],
+    [-l + 0.03, 0.012],
+  ];
+  return new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x * to, y)));
+}
+
+/**
+ * A signpost at the top of the trail: three painted boards nailed to a crooked post, for the peak,
+ * the town and the tents, and the ribbons hikers tie along a trail so the next ones find it.
+ */
+export function buildSignpost(): THREE.Group {
+  const rand = seeded(13);
+  const k = new Kit();
+  const post = [v3(0.01, -0.05, 0), v3(-0.018, 0.4, 0.004), v3(0.02, 0.85, -0.006), v3(-0.008, 1.2, 0), v3(0.016, 1.45, 0.004)];
+  k.addPainted('toy', paintGradient(G.limb(post, 0.05, 0.038, 12, 18), '#77605c', '#ab8b76', 0, 0.9));
+  k.add('toy', G.cyl(0.036, 0.038, 0.012, 14), PAL.woodLight, { x: 0.016, y: 1.452, z: 0.004, rz: -0.12 });
+  // A branch sawn off short.
+  k.add('toy', G.limb([v3(-0.004, 0.52, 0), v3(0.05, 0.57, 0.012), v3(0.085, 0.63, 0.016)], 0.024, 0.017, 9, 6), '#8f7468');
+  k.add('toy', G.cyl(0.0165, 0.0165, 0.006, 10), PAL.woodLight, { x: 0.086, y: 0.632, z: 0.016, rz: -0.52 });
+  const fronts: THREE.BufferGeometry[] = [];
+  TRAIL_SIGNS.forEach(({ to }, i) => {
+    const [y, turn, tilt] = HUNG[i];
+    const shape = arrowBoard(rand, to);
+    const hang = { y, z: 0.05, ry: turn, rz: tilt };
+    const wood = new THREE.ExtrudeGeometry(shape, { depth: BOARD.thick, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelOffset: -0.004, bevelSegments: 1 });
+    k.add('toy', wood, PAL.wood, hang);
+    const front = new THREE.ShapeGeometry(shape);
+    const { position, uv } = front.attributes;
+    for (let j = 0; j < position.count; j++) {
+      uv.setXY(j, position.getX(j) / (BOARD.h * SIGN_SHAPE) + 0.5, 1 - (i + 0.5 - position.getY(j) / BOARD.h) / TRAIL_SIGNS.length);
+    }
+    fronts.push(xform(front.scale(0.985, 0.95, 1).translate(0, 0, BOARD.thick + 0.0052), hang));
+    for (const nail of [-0.05, 0.05]) k.add('metal', xform(G.ball(0.0085, 8, 6), { x: nail * 0.3, y: nail, z: BOARD.thick + 0.006, sz: 0.5 }), PAL.steel, hang);
+  });
+  // Upright in the moonlight the paint would go dull, so it's a little brighter than it's mixed.
+  const paint = new THREE.Mesh(mergeGeometries(fronts), new THREE.MeshStandardMaterial({ map: trailSignTexture(), color: new THREE.Color().setScalar(1.3), roughness: 0.86 }));
+  paint.receiveShadow = true;
+  // Ribbons tied under the lowest board, each with a long end and a short one cut to a swallowtail.
+  for (const [y, tone, ends] of [[0.7, '#fff1cf', [0.21, 0.15]], [0.668, '#f9b4c6', [0.15, 0.24]]] as const) {
+    k.add('cloth', G.torus(0.049, 0.01, TAU, 6, 20), tone, { x: 0.012, y, rx: Math.PI / 2, sz: 1.5 });
+    ends.forEach((len, e) => {
+      const strip = new THREE.PlaneGeometry(0.03, len, 2, 6).translate(0, -len / 2, 0);
+      const { position, uv } = strip.attributes;
+      for (let j = 0; j < position.count; j++) {
+        const t = -position.getY(j) / len;
+        if (t > 0.99 && position.getX(j) === 0) position.setY(j, -len + 0.022);
+        position.setZ(j, Math.sin(t * 5 + e * 2) * 0.012 * t);
+        uv.setXY(j, 0, t * 0.024);
+      }
+      strip.computeVertexNormals();
+      k.add('leaf', strip, tone, { x: 0.012 + (e ? 0.022 : -0.018), y, z: 0.06, rx: -0.12, rz: e ? 0.34 : -0.26 });
+    });
+  }
+  for (const [x, z, w, h] of [[-0.1, 0.07, 0.17, 0.1], [0.11, 0.05, 0.14, 0.09], [0.01, 0.13, 0.1, 0.055], [0.03, -0.1, 0.2, 0.12]]) stone(k, rand, x, z, w, h, 0.6);
+  for (const [x, z, size] of [[-0.19, 0.02, 0.15], [0.2, -0.02, 0.17], [0.09, 0.17, 0.1], [-0.06, 0.2, 0.09]]) grass(k, rand, x, z, size);
+  const object = k.build();
+  object.add(paint);
+  return object;
 }

@@ -408,6 +408,7 @@ export const en = {
     shopLights: { name: 'Shops Open Late' },
     flags: { name: 'Decoration Flag' },
     mushrooms: { name: 'Glowing Mushrooms' },
+    signpost: { name: 'Trail Signpost' },
   },
 
   event: {

@@ -349,6 +349,73 @@ export function bannerTexture(kind: string, name: string): THREE.CanvasTexture {
   return texture(c);
 }
 
+/** The trail signpost's boards from the top down: which way each points, its paint, its word and its picture. */
+export const TRAIL_SIGNS = [
+  { to: 1, paint: '#ffe9b4', word: 'PUNCAK', picture: 'M4 52 L26 14 L37 31 L44 22 L62 52 Z M26 14 L26 1 L40 6 L28 11' },
+  { to: -1, paint: '#ffd2d9', word: 'KOTA', picture: 'M4 52 V27 L17 15 L30 27 V52 Z M34 52 V12 H58 V52 Z M14 33 H20 V40 H14 Z M40 19 H45 V25 H40 Z M48 19 H53 V25 H48 Z M40 31 H45 V37 H40 Z M48 31 H53 V37 H48 Z' },
+  { to: 1, paint: '#cfdcff', word: 'KEMAH', picture: 'M2 52 L31 6 L28 2 L33 5 L38 2 L35 6 L64 52 Z M33 20 L46 52 H20 Z' },
+] as const;
+/** A board's length over its height. */
+export const SIGN_SHAPE = 3.9;
+
+/**
+ * The fronts of the trail signpost's boards, one under the other: brushed paint with the wood's
+ * grain showing through, worn bare along the edges, and a picture beside each word for anyone who
+ * can't read it.
+ */
+export function trailSignTexture(): THREE.CanvasTexture {
+  const H = 256;
+  const W = Math.round(H * SIGN_SHAPE);
+  const c = canvas(W, H * TRAIL_SIGNS.length);
+  const ctx = c.getContext('2d')!;
+  const rng = seeded(61);
+  const ink = '#4f3f63';
+  TRAIL_SIGNS.forEach(({ to, paint, word, picture }, row) => {
+    const top = row * H;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, top, W, H);
+    ctx.clip();
+    ctx.fillStyle = paint;
+    ctx.fillRect(0, top, W, H);
+    // Brush strokes along the board, some lighter and some darker, over the grain.
+    for (let i = 0; i < 90; i++) {
+      const y = top + rng() * H;
+      ctx.strokeStyle = rng() < 0.5 ? 'rgba(255,255,255,0.16)' : 'rgba(112,76,84,0.07)';
+      ctx.lineWidth = 2 + rng() * 9;
+      ctx.beginPath();
+      const x = rng() * W;
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + 130, y + (rng() - 0.5) * 9, x + 160 + rng() * 300, y + (rng() - 0.5) * 9);
+      ctx.stroke();
+    }
+    // Where hands and weather have taken the paint off: along both long edges, and the sawn end.
+    for (let i = 0; i < 70; i++) {
+      const x = rng() * W;
+      const y = top + (rng() < 0.5 ? rng() ** 2 * 20 : H - rng() ** 2 * 20);
+      ctx.fillStyle = rng() < 0.6 ? '#d9b691' : '#c69f7d';
+      ctx.beginPath();
+      ctx.ellipse(x, y, 8 + rng() * 34, 2 + rng() * 6, (rng() - 0.5) * 0.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = ctx.strokeStyle = ink;
+    ctx.font = '700 158px Fredoka, "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    // The picture and the word together, centred on the board short of its point.
+    const size = 158;
+    const gap = 34;
+    const wide = ctx.measureText(word).width;
+    const x = (W - to * 74 - (size + gap + wide)) / 2;
+    ctx.fillText(word, x + size + gap, top + H / 2 + 10);
+    ctx.translate(x, top + H / 2 - size * 0.43);
+    ctx.scale(size / 66, size / 66);
+    ctx.fill(new Path2D(picture), 'evenodd');
+    ctx.restore();
+  });
+  return texture(c);
+}
+
 /**
  * A woven pandan mat (tikar), the angkringan's overflow seating, used as the queue runner. Straw
  * with two soft colour bands; 512 px covers 1 m along and across.

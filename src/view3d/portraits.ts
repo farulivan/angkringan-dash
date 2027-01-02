@@ -62,9 +62,9 @@ function headReach(char: Character) {
 export function decorTexture(scene: Phaser.Scene, id: DecorId): string {
   const key = `decor:${id}`;
   if (scene.textures.exists(key)) return key;
-  const { object, yaw, pitch } = decorModel(id);
+  const { object, yaw, pitch, frame } = decorModel(id);
   object.updateMatrixWorld(true);
-  const sphere = new THREE.Box3().setFromObject(object).getBoundingSphere(new THREE.Sphere());
+  const sphere = frame ?? new THREE.Box3().setFromObject(object).getBoundingSphere(new THREE.Sphere());
   const fov = 22;
   const camera = new THREE.PerspectiveCamera(fov, 1, 0.05, 60);
   const dist = (sphere.radius / Math.sin(THREE.MathUtils.degToRad(fov / 2))) * 0.94;
