@@ -127,6 +127,8 @@ const STANDING: Record<PlaceId, Shape[]> = {
     // forest.ts: a trunk half as wide again where it spreads into its roots. camp.ts: a tent's floor 124 across.
     circle("the lamp's pine", SCENERY.pine, SCENERY.pine.r * 1.5),
     ...SCENERY.tents.map((t) => box('a tent', t, 62, 62, -t.face)),
+    // jeep.ts: a metre across its bumper, and the hooks on it a metre from the middle.
+    box('the 4x4', SCENERY.jeep, 50, 102, -SCENERY.jeep.face),
     DECK,
     ...Object.entries({ ...PERK_ROOM, ...DECOR_ROOM }).map(([name, b]) => block(name, b)),
   ],

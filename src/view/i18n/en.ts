@@ -411,6 +411,7 @@ export const en = {
     signpost: { name: 'Trail Signpost' },
     hydrangeas: { name: 'Hydrangeas' },
     chimes: { name: 'Bamboo Wind Chimes' },
+    jeep: { name: "The Hikers' 4x4" },
   },
 
   event: {

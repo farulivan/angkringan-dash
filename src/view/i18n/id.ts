@@ -398,6 +398,7 @@ export const id: Strings = {
     signpost: { name: 'Papan Penunjuk Arah' },
     hydrangeas: { name: 'Bunga Hortensia' },
     chimes: { name: 'Lonceng Angin Bambu' },
+    jeep: { name: 'Jip Pendaki' },
   },
 
   event: {

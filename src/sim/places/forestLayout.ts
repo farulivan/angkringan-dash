@@ -135,8 +135,10 @@ export const SCENERY = {
   /** Hikers' tents, and which way their doors face. */
   tents: [
     { ...onScreen(500, -445), face: Math.PI / 4 + 0.42 },
-    { ...onScreen(640, -586), face: Math.PI / 4 - 0.12 },
+    { ...onScreen(460, -606), face: Math.PI / 4 + 0.05 },
   ],
+  /** The hikers' 4x4, backed in beside the tents off the forest road. */
+  jeep: { ...onScreen(652, -530), face: 0.45 },
 };
 
 // ---------------------------------------------------------------------------

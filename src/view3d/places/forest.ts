@@ -11,6 +11,7 @@ import { Mugs, SARONG_COUNT, buildDrum, buildFireKettle, buildSarong, buildSinge
 import { buildGlowMushrooms, buildHydrangeas, buildSignpost, buildWindChimes } from '../env/forestDecor';
 import { buildPines, crown, fern, flowers, grass, pineCone, stone, treeFern, type Pine } from '../env/forest';
 import { FloorPaint, buildForestFloor, lightPool } from '../env/ground';
+import { buildJeep } from '../env/jeep';
 import { buildWashStation } from '../env/props';
 import { buildPhotoSpot, buildSnackStand } from '../env/stops';
 import { buildValley } from '../env/valley';
@@ -229,6 +230,7 @@ function wearTheFloor({ paint, opts, rand }: Clearing) {
   if (decor.includes('mushrooms')) shade(middle(DECOR_ROOM.mushrooms), 46, 0.5);
   if (decor.includes('signpost')) shade(middle(DECOR_ROOM.signpost), 32, 0.5);
   if (decor.includes('hydrangeas')) shade(middle(DECOR_ROOM.hydrangeas), 50, 0.5);
+  if (decor.includes('jeep')) shade(SCENERY.jeep, 128, 0.72, 0.6, Math.PI / 2 - SCENERY.jeep.face);
   if (perks.firewood > 1) shade(middle(PERK_ROOM.block), 34, 0.5);
   if (perks.photo) shade(PHOTO, 128, 0.5);
   if (perks.snack) {
@@ -482,10 +484,10 @@ function buildTrail(clearing: Clearing) {
   scene.add(put(lightPool('#ffd6b0', 2.2, 0.16), below.x, below.y, 1.4));
 }
 
-/** The hikers' tents: periwinkle and cream, butter and sage. */
+/** The hikers' tents, periwinkle and rose. */
 const TENTS: TentTones[] = [
   { fly: '#a9b2e2', trim: '#f3e8d8', door: '#c9cff0' },
-  { fly: '#f0d595', trim: '#a9cbb4', door: '#f8e8bf' },
+  { fly: '#f6bcc8', trim: '#f7ebd8', door: '#fbdde0' },
 ];
 
 /** Hikers staying the night, asleep by now: two dark tents, a pack and a pair of boots outside. */
@@ -503,7 +505,7 @@ function pitchTheTents({ paint, statics }: Clearing) {
     statics.add(o);
     paint.patch('shade', p, r, 0.6);
   };
-  leave(buildBackpack(), onScreen(592, -470), Math.PI / 4 - 0.35, 34);
+  leave(buildBackpack(), onScreen(556, -572), Math.PI / 4 - 0.35, 34);
   const { x, y, face } = tents[0];
   leave(buildBoots(), { x: x + Math.sin(face) * 82 + 26, y: y + Math.cos(face) * 82 - 14 }, face + 0.3, 16);
 }
@@ -624,6 +626,12 @@ function buildDecor({ scene, statics, opts, reveals, ticks }: Site) {
   };
   if (decor.has('signpost')) stand('signpost', buildSignpost());
   if (decor.has('hydrangeas')) stand('hydrangeas', buildHydrangeas());
+  if (decor.has('jeep')) {
+    const { x, y, face } = SCENERY.jeep;
+    const jeep = put(buildJeep(), x, y);
+    jeep.rotation.y = face;
+    reveals.keep('jeep', jeep, statics);
+  }
   if (decor.has('chimes')) {
     const chimes = buildWindChimes();
     const { x, y } = middle(DECOR_ROOM.chimes);

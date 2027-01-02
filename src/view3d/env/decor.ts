@@ -4,6 +4,7 @@ import { propEyes } from '../actors/head';
 import { G, Kit, paintGradient, xform } from '../geom';
 import { PAL } from '../materials';
 import { buildGlowMushrooms, buildHydrangeas, buildSignpost, buildWindChimes } from './forestDecor';
+import { buildJeep } from './jeep';
 import { buildBananaPlant, buildBecak, buildPlant, buildShopOpen, buildShopfront, ropeSpan } from './props';
 import { BIRDCAGE_ARM } from '../../sim/places/townLayout';
 import type { DecorId } from '../../sim/content';
@@ -560,5 +561,7 @@ export function decorModel(id: DecorId): DecorPicture {
     case 'chimes':
       // The shell and the tubes: with the sail under them they'd be too thin to read.
       return { object: buildWindChimes().object, yaw: Math.PI / 4, pitch: 0.24, frame: new THREE.Sphere(v3(0, -0.4, 0), 0.38) };
+    case 'jeep':
+      return { object: buildJeep(), yaw: 0.62, pitch: 0.36, frame: new THREE.Sphere(v3(0, 0.72, 0), 1.24) };
   }
 }
