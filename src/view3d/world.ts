@@ -9,6 +9,7 @@ import { buildDish, type Food } from './env/dishes';
 import { SHELLS, buildWovenTray } from './env/upgrades';
 import { Character } from './actors/character';
 import { OUTFITS, guestOutfit } from './actors/outfits';
+import { paces } from './actors/spacing';
 import { batchStatic } from './geom';
 import { ringTexture } from './materials';
 import { buildForest } from './places/forest';
@@ -56,6 +57,9 @@ export class Actor {
   paused = false;
   /** Overrides the pose for an actor whose position is set from outside, like the hero's. */
   walking: boolean | null = null;
+  /** On a way shared with other guests: it keeps behind whoever is in front, at `pace` of its speed. */
+  inFile = false;
+  pace = 1;
   private lastX: number;
   private lastY: number;
   private path: Vec[] = [];
@@ -88,13 +92,20 @@ export class Actor {
     return this.hop !== null;
   }
 
+  /** The point it's walking to, while it walks. */
+  get next(): Vec | undefined {
+    return this.path[0];
+  }
+
   /** Once the hop under way lands, do `done` in place of whatever it was to lead to. */
   onLand(done: () => void) {
     if (this.hop) this.hop.done = done;
   }
 
-  /** Walk through the points at `speed` cm/s. Standing up first if seated. */
-  walk(points: Vec[], speed: number, onArrive?: () => void) {
+  /** Walk through the points at `speed` cm/s, `inFile` with whoever goes the same way. Standing up first if seated. */
+  walk(points: Vec[], speed: number, onArrive?: () => void, inFile = false) {
+    this.inFile = inFile;
+    this.pace = 1;
     this.seat = null;
     this.hop = null;
     this.path = points.map((p) => ({ x: p.x, y: p.y }));
@@ -165,7 +176,7 @@ export class Actor {
         h.done?.();
       }
     } else if (!this.paused && this.path.length) {
-      let budget = this.speed * dt;
+      let budget = this.speed * this.pace * dt;
       while (budget > 0 && this.path.length) {
         const p = this.path[0];
         const ex = p.x - this.x;
@@ -191,18 +202,18 @@ export class Actor {
     if (!this.hop) this.z = this.seat ? (this.seat.h ?? HEIGHT.seated) : groundAt(this.x, this.y) + this.lift;
 
     // Face where it's going; at rest, face the seat's way or whatever it's attending to. An actor
-    // moved from outside that is walking but hasn't moved this frame keeps its heading.
+    // that is on its way somewhere but hasn't moved this frame keeps its heading.
     const dx = this.x - this.lastX;
     const dy = this.y - this.lastY;
     this.lastX = this.x;
     this.lastY = this.y;
     const held = this.hop?.face ?? null;
     const moved = Math.hypot(dx, dy) > 0.05;
-    const target = held ?? (moved ? Math.atan2(dx, dy) : this.walking ? null : this.seat ? this.seat.face : this.rest);
+    const target = held ?? (moved ? Math.atan2(dx, dy) : this.walking || this.path.length ? null : this.seat ? this.seat.face : this.rest);
     if (target !== null) this.face = turn(this.face, target, Math.min(1, dt * 14));
 
     const c = this.char;
-    c.pose = this.seat && !this.hop ? 'sit' : (this.walking ?? this.path.length > 0) ? 'walk' : 'stand';
+    c.pose = this.seat && !this.hop ? 'sit' : (this.walking ?? (this.path.length > 0 && this.pace > 0.1)) ? 'walk' : 'stand';
     put(c.root, this.x, this.y, this.z);
     c.root.rotation.y = this.face;
     // The shadow stays on the ground under a hop or a carried guest, and shrinks with height.
@@ -503,6 +514,8 @@ export class World3D {
     this.iso.sync();
     this.reveals.update(dt);
     for (const tick of this.ticks) tick(dt, now, this);
+    const file = [...this.actors].filter((a) => a.inFile);
+    paces(file).forEach((pace, i) => (file[i].pace = pace));
     for (const a of this.actors) a.update(dt, now);
     this.hero.update(dt, now);
     (this.heroRing.material as THREE.MeshBasicMaterial).opacity = 0.62 + Math.sin(now / 420) * 0.12;
