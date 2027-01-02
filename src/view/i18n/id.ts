@@ -396,6 +396,7 @@ export const id: Strings = {
     flags: { name: 'Bendera Hias' },
     mushrooms: { name: 'Jamur Bercahaya' },
     signpost: { name: 'Papan Penunjuk Arah' },
+    hydrangeas: { name: 'Bunga Hortensia' },
   },
 
   event: {

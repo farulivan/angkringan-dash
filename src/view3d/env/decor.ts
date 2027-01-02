@@ -3,7 +3,7 @@ import { seeded } from '../../view/art';
 import { propEyes } from '../actors/head';
 import { G, Kit, paintGradient, xform } from '../geom';
 import { PAL } from '../materials';
-import { buildGlowMushrooms, buildSignpost } from './forestDecor';
+import { buildGlowMushrooms, buildHydrangeas, buildSignpost } from './forestDecor';
 import { buildBananaPlant, buildBecak, buildPlant, buildShopOpen, buildShopfront, ropeSpan } from './props';
 import { BIRDCAGE_ARM } from '../../sim/places/townLayout';
 import type { DecorId } from '../../sim/content';
@@ -555,5 +555,7 @@ export function decorModel(id: DecorId): DecorPicture {
     case 'signpost':
       // The boards, and as much of the post as fits under them.
       return { object: buildSignpost(), yaw: 0, pitch: 0.16, frame: new THREE.Sphere(v3(0, 0.99, 0), 0.43) };
+    case 'hydrangeas':
+      return { object: buildHydrangeas(), yaw: 0, pitch: 0.5 };
   }
 }

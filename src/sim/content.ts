@@ -309,7 +309,7 @@ export const UPGRADES: Record<PerkId, UpgradeDef> = {
 
 export type DecorId =
   | 'snakePlant' | 'banana' | 'flowers' | 'birdcage' | 'becak' | 'shopLights' | 'flags'
-  | 'mushrooms' | 'signpost';
+  | 'mushrooms' | 'signpost' | 'hydrangeas';
 
 /** A piece of decor, and the run's total stars it comes at. */
 export interface StarDecor {

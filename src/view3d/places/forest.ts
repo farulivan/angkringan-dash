@@ -8,7 +8,7 @@ import { buildMist } from '../env/air';
 import { buildBackpack, buildBoots, buildRailing, buildSpringPipe, buildTent, buildTrunkLamp, flagstone, trailStep, type TentTones } from '../env/camp';
 import { buildCampfire, buildChoppingBlock, buildLogRack, buildWoodpile } from '../env/campfire';
 import { Mugs, SARONG_COUNT, buildDrum, buildFireKettle, buildSarong, buildSinger, buildTrailLantern, type CampThings } from '../env/campPerks';
-import { buildGlowMushrooms, buildSignpost } from '../env/forestDecor';
+import { buildGlowMushrooms, buildHydrangeas, buildSignpost } from '../env/forestDecor';
 import { buildPines, crown, fern, flowers, grass, pineCone, stone, treeFern, type Pine } from '../env/forest';
 import { FloorPaint, buildForestFloor, lightPool } from '../env/ground';
 import { buildWashStation } from '../env/props';
@@ -228,6 +228,7 @@ function wearTheFloor({ paint, opts, rand }: Clearing) {
   const { perks, decor } = opts.build;
   if (decor.includes('mushrooms')) shade(middle(DECOR_ROOM.mushrooms), 46, 0.5);
   if (decor.includes('signpost')) shade(middle(DECOR_ROOM.signpost), 32, 0.5);
+  if (decor.includes('hydrangeas')) shade(middle(DECOR_ROOM.hydrangeas), 50, 0.5);
   if (perks.firewood > 1) shade(middle(PERK_ROOM.block), 34, 0.5);
   if (perks.photo) shade(PHOTO, 128, 0.5);
   if (perks.snack) {
@@ -616,12 +617,13 @@ function buildDecor({ scene, statics, opts, reveals, ticks }: Site) {
     scene.add(glow);
     reveals.warm('mushrooms', (k) => poolGlow(glow, color, strength * k));
   }
-  if (decor.has('signpost')) {
-    const { x, y } = middle(DECOR_ROOM.signpost);
-    const post = put(buildSignpost(), x, y);
-    post.rotation.y = Math.PI / 4;
-    reveals.keep('signpost', post, statics);
-  }
+  const stand = (id: 'signpost' | 'hydrangeas', o: THREE.Object3D) => {
+    const { x, y } = middle(DECOR_ROOM[id]);
+    put(o, x, y).rotation.y = Math.PI / 4;
+    reveals.keep(id, o, statics);
+  };
+  if (decor.has('signpost')) stand('signpost', buildSignpost());
+  if (decor.has('hydrangeas')) stand('hydrangeas', buildHydrangeas());
 }
 
 /** Each trail lantern's glow on the ground, and the one light that stands for all three. */

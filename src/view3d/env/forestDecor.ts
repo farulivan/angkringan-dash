@@ -14,7 +14,7 @@ import { mesh } from './wicker';
  */
 
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-const { lerp, clamp } = THREE.MathUtils;
+const { lerp, clamp, smoothstep } = THREE.MathUtils;
 const TAU = Math.PI * 2;
 
 // ---------------------------------------------------------------------------
@@ -203,4 +203,132 @@ export function buildSignpost(): THREE.Group {
   const object = k.build();
   object.add(paint);
   return object;
+}
+
+// ---------------------------------------------------------------------------
+// Hydrangeas
+// ---------------------------------------------------------------------------
+
+/** A flower head's colours, in the shade of its own petals and out in the light. */
+const BLUE: Tones = ['#8fa2ea', '#e3eaff'];
+const LILAC: Tones = ['#b898e6', '#f3e8ff'];
+const PINK: Tones = ['#ee98b8', '#ffe6ee'];
+type Tones = [deep: string, light: string];
+
+/** Where each head's middle is, and how far it reaches, in metres. */
+const HEADS: [x: number, y: number, z: number, r: number, tones: Tones][] = [
+  [0.01, 0.52, -0.05, 0.115, BLUE],
+  [-0.17, 0.43, 0, 0.1, PINK],
+  [0.19, 0.43, -0.01, 0.106, LILAC],
+  [-0.1, 0.43, -0.19, 0.09, LILAC],
+  [-0.065, 0.35, 0.16, 0.102, LILAC],
+  [0.11, 0.33, 0.17, 0.1, BLUE],
+  [-0.215, 0.24, 0.15, 0.084, BLUE],
+  [0.25, 0.24, 0.12, 0.084, PINK],
+  [0.01, 0.17, 0.25, 0.074, PINK],
+];
+
+/** Half a petal's outline from its foot to its tip: along it, and out to the side, in petal lengths. */
+const PETAL = [[0.6, 0.5], [0.98, 0.3]];
+
+/** A head of hydrangea: four-petalled florets packed over a ball, each with a pale eye. */
+function mophead(k: Kit, rand: () => number, at: THREE.Vector3, r: number, tones: Tones) {
+  const [deep, light] = tones.map((c) => new THREE.Color(c));
+  const eye = new THREE.Color('#fffbe2');
+  k.add('toy', G.ball(r * 0.94, 14, 10), deep.clone().multiplyScalar(0.72), { x: at.x, y: at.y, z: at.z });
+  const [pos, nor, col]: number[][] = [[], [], []];
+  const n = Math.round(r * 600);
+  const [c, p] = [new THREE.Color(), v3(0, 0, 0)];
+  for (let i = 0; i < n; i++) {
+    const y = 1 - ((i + 0.5) / n) * 1.72;
+    const a = i * 2.39996 + rand() * 0.25;
+    const out = v3(Math.cos(a) * Math.sqrt(1 - y * y), y, Math.sin(a) * Math.sqrt(1 - y * y));
+    const side = v3(out.z, 0.001, -out.x).normalize();
+    const up = out.clone().cross(side);
+    const size = r * (0.31 + rand() * 0.07);
+    const lift = r * (0.98 + rand() * 0.08);
+    const turn = rand() * TAU;
+    const tone = deep.clone().lerp(light, clamp(0.2 + y * 0.45 + rand() * 0.5, 0, 1));
+    for (let q = 0; q < 4; q++) {
+      const b = turn + (q * TAU) / 4;
+      const along = side.clone().multiplyScalar(Math.cos(b)).addScaledVector(up, Math.sin(b));
+      const across = out.clone().cross(along);
+      // The petals' tips lift off the ball, so each floret is a shallow cup that catches its own light.
+      const face = out.clone().addScaledVector(along, -0.45).normalize();
+      const corner = (s: number, w: number) => {
+        p.copy(at).addScaledVector(out, lift + s * s * size * 0.24).addScaledVector(along, s * size).addScaledVector(across, w * size);
+        pos.push(p.x, p.y, p.z);
+        nor.push(face.x, face.y, face.z);
+        c.copy(eye).lerp(tone, smoothstep(s, 0, 0.5));
+        col.push(c.r, c.g, c.b);
+      };
+      const rim = [...PETAL.map(([s, w]) => [s, -w]), ...[...PETAL].reverse()];
+      for (let j = 1; j < rim.length; j++) {
+        corner(0, 0);
+        corner(rim[j - 1][0], rim[j - 1][1]);
+        corner(rim[j][0], rim[j][1]);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  k.addPainted('leaf', g);
+}
+
+/** A broad leaf from `foot`, `az` round from the front and `rise` up from level where it starts, folded along its middle and bending over. */
+function broadLeaf(k: Kit, foot: THREE.Vector3, az: number, rise: number, len: number, [dark, light]: Tones) {
+  const steps = 7;
+  const [edge, mid] = [new THREE.Color(dark), new THREE.Color(light)];
+  const dir = v3(Math.sin(az), 0, Math.cos(az));
+  const across = v3(dir.z, 0, -dir.x);
+  const [pos, uv, col, index]: number[][] = [[], [], [], []];
+  const at = foot.clone();
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const w = len * 0.34 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.78)), 0.85);
+    for (const s of [-1, 0, 1]) {
+      const p = at.clone().addScaledVector(across, s * w).add(v3(0, s ? w * 0.32 : 0, 0));
+      pos.push(p.x, p.y, p.z);
+      uv.push(0, t * 0.008);
+      (s ? edge : mid).toArray(col, col.length);
+    }
+    const b = i * 3;
+    if (i) index.push(b - 3, b, b - 2, b, b + 1, b - 2, b - 2, b + 1, b - 1, b + 1, b + 2, b - 1);
+    const a = rise - t * 1.25;
+    at.addScaledVector(dir, (Math.cos(a) * len) / steps).add(v3(0, (Math.sin(a) * len) / steps, 0));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  k.addPainted('leaf', g);
+}
+
+/** A hydrangea in flower in a ring of stones, as gardens up in Java's hill towns have them. */
+export function buildHydrangeas(): THREE.Group {
+  const rand = seeded(23);
+  const k = new Kit();
+  k.add('toy', G.ball(1, 16, 12), '#8ba070', { y: 0.19, sx: 0.2, sy: 0.2, sz: 0.19 });
+  const greens: Tones[] = [['#93b866', '#d6e8a0'], ['#83a962', '#c2da8e']];
+  for (const [x, y, z, r, tones] of HEADS) {
+    mophead(k, rand, v3(x, y, z), r, tones);
+    // A collar of leaves that shows round each head.
+    const from = Math.atan2(x, z);
+    for (let i = 0; i < 6; i++) {
+      const az = from + (i - 2.5) * 0.85 + (rand() - 0.5) * 0.3;
+      broadLeaf(k, v3(x * 0.85, y - r * 0.95, z * 0.85), az, 0.35 + rand() * 0.25, 0.18 + rand() * 0.05, greens[i % 2]);
+    }
+  }
+  // Young ones in the gaps between the heads, and the largest in a skirt round its foot.
+  for (const [x, y, z, az] of [[0.02, 0.3, 0.06, 0.2], [-0.02, 0.32, 0.05, -1], [0.05, 0.32, 0.04, 1.3], [-0.03, 0.42, -0.1, 2.6]]) broadLeaf(k, v3(x, y, z), az, 1.15, 0.17, greens[0]);
+  for (let i = 0; i < 13; i++) broadLeaf(k, v3(0, 0.1, 0), (i / 13) * TAU + rand() * 0.3, 0.75 + rand() * 0.25, 0.32 + rand() * 0.05, greens[i % 2]);
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * TAU + rand() * 0.22;
+    stone(k, rand, Math.sin(a) * 0.31, Math.cos(a) * 0.29, 0.13 + rand() * 0.06, 0.07 + rand() * 0.03, 0.45);
+  }
+  return k.build();
 }
