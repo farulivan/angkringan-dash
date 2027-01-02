@@ -307,7 +307,9 @@ export const UPGRADES: Record<PerkId, UpgradeDef> = {
   songs: { id: 'songs', icon: 'perk_songs', max: 1, apply: (s) => { s.song = 0.6; } },
 };
 
-export type DecorId = 'snakePlant' | 'banana' | 'flowers' | 'birdcage' | 'becak' | 'shopLights' | 'flags';
+export type DecorId =
+  | 'snakePlant' | 'banana' | 'flowers' | 'birdcage' | 'becak' | 'shopLights' | 'flags'
+  | 'mushrooms';
 
 /** A piece of decor, and the run's total stars it comes at. */
 export interface StarDecor {

@@ -394,6 +394,7 @@ export const id: Strings = {
     becak: { name: 'Becak Langganan' },
     shopLights: { name: 'Toko Buka Malam' },
     flags: { name: 'Bendera Hias' },
+    mushrooms: { name: 'Jamur Bercahaya' },
   },
 
   event: {

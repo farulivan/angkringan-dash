@@ -8,6 +8,7 @@ import { buildMist } from '../env/air';
 import { buildBackpack, buildBoots, buildRailing, buildSpringPipe, buildTent, buildTrunkLamp, flagstone, trailStep, type TentTones } from '../env/camp';
 import { buildCampfire, buildChoppingBlock, buildLogRack, buildWoodpile } from '../env/campfire';
 import { Mugs, SARONG_COUNT, buildDrum, buildFireKettle, buildSarong, buildSinger, buildTrailLantern, type CampThings } from '../env/campPerks';
+import { buildGlowMushrooms } from '../env/forestDecor';
 import { buildPines, crown, fern, flowers, grass, pineCone, stone, treeFern, type Pine } from '../env/forest';
 import { FloorPaint, buildForestFloor, lightPool } from '../env/ground';
 import { buildWashStation } from '../env/props';
@@ -154,6 +155,7 @@ export function buildForest(site: Site): Things {
   things.tables = buildTables(site, () => {}, () => {});
   buildFire(site, things);
   things.camp = setUpCamp(site, cart.cook);
+  buildDecor(site);
   if (site.opts.build.perks.burner > 1) {
     const [helper, stove] = [middle(PERK_ROOM.helper), middle(PERK_ROOM.stove)];
     buildHelper(site, things, helper, Math.atan2(stove.x - helper.x, stove.y - helper.y));
@@ -594,6 +596,24 @@ function setUpCamp({ scene, statics, opts, reveals, ticks }: Site, cook: Charact
     if (!fresh || perks.snack > 1) scene.attach(bank);
   }
   return camp;
+}
+
+/** Decor the run's stars have earned. */
+function buildDecor({ scene, statics, opts, reveals, ticks }: Site) {
+  const decor = new Set(opts.build.decor);
+  // Past the front table, where the ground is darkest.
+  if (decor.has('mushrooms')) {
+    const { object, halos } = buildGlowMushrooms();
+    const { x, y } = middle(DECOR_ROOM.mushrooms);
+    for (const o of [object, halos.object]) put(o, x, y).rotation.y = Math.PI / 4;
+    scene.add(halos.object);
+    reveals.keep('mushrooms', object, statics, { with: [halos.object] });
+    ticks.push((_, now) => halos.update(now / 1000));
+    const [color, strength] = ['#6fe8cc', 0.24];
+    const glow = put(lightPool(color, 0.8, strength), x, y, 1);
+    scene.add(glow);
+    reveals.warm('mushrooms', (k) => poolGlow(glow, color, strength * k));
+  }
 }
 
 /** Each trail lantern's glow on the ground, and the one light that stands for all three. */

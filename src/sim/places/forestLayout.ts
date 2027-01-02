@@ -119,7 +119,7 @@ function lantern(right: number, down: number): Block {
 export const DECOR_ROOM = {
   /** Left of the lanterns, so it hides none of them and none of the line. */
   signpost: blockAt(onScreen(305, 235).x, onScreen(305, 235).y, 22, 22, 0, 150),
-  mushrooms: blockAt(-50, 350, 24, 24, 0, 45),
+  mushrooms: blockAt(-50, 350, 28, 28, 0, 47),
   hydrangeas: blockAt(298, 44, 28, 28, 0, 65),
 };
 

@@ -407,6 +407,7 @@ export const en = {
     becak: { name: "A Regular's Becak" },
     shopLights: { name: 'Shops Open Late' },
     flags: { name: 'Decoration Flag' },
+    mushrooms: { name: 'Glowing Mushrooms' },
   },
 
   event: {

@@ -3,6 +3,7 @@ import { seeded } from '../../view/art';
 import { propEyes } from '../actors/head';
 import { G, Kit, paintGradient, xform } from '../geom';
 import { PAL } from '../materials';
+import { buildGlowMushrooms } from './forestDecor';
 import { buildBananaPlant, buildBecak, buildPlant, buildShopOpen, buildShopfront, ropeSpan } from './props';
 import { BIRDCAGE_ARM } from '../../sim/places/townLayout';
 import type { DecorId } from '../../sim/content';
@@ -540,5 +541,7 @@ export function decorModel(id: DecorId): { object: THREE.Object3D; yaw: number; 
       object.add(k.build(), buildDecorationFlags([0, 1.3], 0).object);
       return { object, yaw: 0.2, pitch: 0.3 };
     }
+    case 'mushrooms':
+      return { object: buildGlowMushrooms().object, yaw: 0, pitch: 0.42 };
   }
 }
