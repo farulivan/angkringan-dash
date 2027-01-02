@@ -6,6 +6,7 @@ import { G, Kit, besideLamp, finishMaterial, paintMotif, paintRows, type Motif }
 import { PAL } from '../materials';
 import { log } from './campfire';
 import { kettle } from './stall';
+import type { SnackStand } from './stops';
 import { buildMusician, type Busker } from './upgrades';
 import { lining, mesh, outline, rim, weave, type WickerShape } from './wicker';
 
@@ -26,6 +27,7 @@ export interface CampThings {
   singer?: Busker;
   /** Where notes rise from the singer, in world metres. */
   songFrom?: THREE.Vector3;
+  snacks?: SnackStand;
 }
 
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);

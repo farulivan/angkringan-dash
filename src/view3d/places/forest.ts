@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clusterOffsets, seats, tableSpot, type Block, type Vec } from '../../sim/layout';
-import { DECOR_ROOM, FIRE, FOREST_LAYOUT, KITCHEN_SPOT, PERK_ROOM, RAILING, SCENERY, SPRING_AT, TUB_SPOT, WALKWAYS, onScreen } from '../../sim/places/forestLayout';
+import { DECOR_ROOM, FIRE, FOREST_LAYOUT, KITCHEN_SPOT, PERK_ROOM, PHOTO, RAILING, SCENERY, SPRING_AT, TUB_SPOT, WALKWAYS, onScreen } from '../../sim/places/forestLayout';
 import { seeded } from '../../view/art';
 import type { Character } from '../actors/character';
 import { M } from '../camera';
@@ -11,6 +11,7 @@ import { Mugs, SARONG_COUNT, buildDrum, buildFireKettle, buildSarong, buildSinge
 import { buildPines, crown, fern, flowers, grass, pineCone, stone, treeFern, type Pine } from '../env/forest';
 import { FloorPaint, buildForestFloor, lightPool } from '../env/ground';
 import { buildWashStation } from '../env/props';
+import { buildPhotoSpot, buildSnackStand } from '../env/stops';
 import { buildValley } from '../env/valley';
 import { Kit, wind } from '../geom';
 import { nightRig, warmLight } from '../lighting';
@@ -66,6 +67,8 @@ interface Clearing extends Site {
   k: Kit;
   /** Leaves and litter too small to throw a shadow. */
   low: Kit;
+  /** What grows where the photo spot goes, there until it's built. */
+  wild: { k: Kit; low: Kit };
   /** The floor's earth, moss and shade. */
   paint: FloorPaint;
   /** Whether something that reaches `r` cm round `p` is out of everyone's way. */
@@ -80,14 +83,17 @@ const BODY = 21;
 
 /** Every stretch of floor somebody walks: Rabbit's rounds, the ways out for diners, and the ways into and out of the line. */
 function lanes(): [Vec, Vec][] {
-  const { tables, line, tableExit } = FOREST_LAYOUT;
+  const { tables, line, tableExit, exitBy, photo } = FOREST_LAYOUT;
   const { nodes, nodePos, route } = WALKWAYS;
   const paths: Vec[][] = [];
   nodes.forEach((_, a) => nodes.forEach((__, b) => {
     if (a < b && route(a, b).length === 1) paths.push([nodePos(a), nodePos(b)]);
   }));
-  for (const t of tables) for (const s of seats(t)) paths.push([s, ...tableExit(s)]);
+  for (const t of tables) {
+    for (const s of seats(t)) paths.push([s, ...tableExit(s)], [s, ...exitBy!(s, { snacks: true }).flat()], [s, ...exitBy!(s, { photo: true, snacks: true }).flat()]);
+  }
   for (const size of [1, 2, 3, 4]) {
+    for (const p of photo!.places(size)) paths.push([photo!.way, p]);
     for (const { x, y } of line.spots) {
       clusterOffsets(size).forEach((o, i) => {
         const place = { x: x + o.x, y: y + o.y };
@@ -123,8 +129,9 @@ export function buildForest(site: Site): Things {
   const clear = (p: Vec, r = 0) => ways.every(([a, b]) => apart(p, a, b) > BODY + r);
   const free = (p: Vec, r = 0) => inside(outline, { x: p.x - 30, y: p.y - 12 }) && clear(p, r);
   const [k, low] = [new Kit(), new Kit()];
+  const wild = { k: new Kit(), low: new Kit() };
   // A seed for each part, so a change to one leaves the others where they are.
-  const clearing = (seed: number): Clearing => ({ ...site, k, low, paint, clear, free, rand: seeded(seed) });
+  const clearing = (seed: number): Clearing => ({ ...site, k, low, wild, paint, clear, free, rand: seeded(seed) });
   wearTheFloor(clearing(71));
   lineTheRidge(clearing(72), edge);
   growTheForest(clearing(73));
@@ -137,6 +144,7 @@ export function buildForest(site: Site): Things {
   statics.add(k.build());
   // On its own: what's batched with the rest throws a shadow.
   scene.add(low.build({ castShadow: false }));
+  setUpPhotoSpot(site, [wild.k.build(), wild.low.build({ castShadow: false })]);
 
   const cart = buildCart(site);
   // The post beside the lamp stands against the dark valley here, so its light moves off toward the tables.
@@ -186,7 +194,7 @@ const smooth = (points: readonly Vec[], n: number): Vec[] =>
 
 /** Bare earth where feet go: Rabbit's rounds, the way out, the trail and the ring round the fire. */
 function wearTheFloor({ paint, opts, rand }: Clearing) {
-  const { tables, tableExit } = plan();
+  const { tables, tableExit, exitBy } = plan();
   // The more ways share a stretch, the more it's worn: bare down the middle, thin at the sides.
   for (const t of tables) {
     const [round, out] = [WALKWAYS.walkway(KITCHEN_SPOT, tableSpot(t)), tableExit(seats(t)[0])];
@@ -215,7 +223,15 @@ function wearTheFloor({ paint, opts, rand }: Clearing) {
   shade({ x: plan().cart.x + 10, y: plan().cart.y + 14 }, 230, 0.5, 0.46);
   shade(SPRING_AT, 130, 0.42, 0.42, Math.PI / 2);
   shade(FIRE.wood, 52, 0.45);
-  if (opts.build.perks.firewood > 1) shade(middle(PERK_ROOM.block), 34, 0.5);
+  const { perks } = opts.build;
+  if (perks.firewood > 1) shade(middle(PERK_ROOM.block), 34, 0.5);
+  if (perks.photo) shade(PHOTO, 128, 0.5);
+  if (perks.snack) {
+    // From the far side of the fire, behind the stand and up to it.
+    const [toStand] = exitBy!(seats(tables[3])[0], { snacks: true });
+    for (const [w, s] of [[96, 0.12], [50, 0.16]]) paint.path('earth', toStand.slice(-3), w, s);
+    shade(middle(PERK_ROOM.snacks), 66, 0.45, 0.7);
+  }
 }
 
 /** A stone `w` across in `kit`, flatter the larger it is, and the shade that beds it into the ground. */
@@ -249,9 +265,10 @@ function layFlagstones({ k, rand }: Clearing) {
 
 /** Mossy stones, ferns and grass along the drop, the railing over it, and the tops of the pines that grow below. */
 function lineTheRidge(clearing: Clearing, edge: readonly Vec[]) {
-  const { k, low, paint, clear, free, rand, statics } = clearing;
+  const { paint, clear, free, rand, statics } = clearing;
   // Along the edge by distance, so the stones come evenly however the outline bends.
   let left = 0;
+  const kits = (p: Vec, r: number) => (Math.hypot(p.x - PHOTO.x, p.y - PHOTO.y) < PHOTO.r + r ? clearing.wild : clearing);
   const mossy = (p: Vec) => paint.patch('moss', { x: p.x + (rand() - 0.5) * 60, y: p.y + (rand() - 0.5) * 60 }, 34 + rand() * 62, 0.3 + rand() * 0.45);
   for (let i = 1; i < edge.length; i++) {
     const [a, b] = [edge[i - 1], edge[i]];
@@ -265,6 +282,7 @@ function lineTheRidge(clearing: Clearing, edge: readonly Vec[]) {
       const off = (rand() - 0.62) * 16;
       const p = { x: b.x + ox * off, y: b.y + oy * off };
       const kind = rand();
+      const { k, low } = kits(p, kind < 0.74 ? w * 0.6 : 20);
       if (!clear(p, kind < 0.74 ? w * 0.6 : 34)) {
         // Guests leave past here, so nothing but moss.
         mossy(p);
@@ -278,10 +296,12 @@ function lineTheRidge(clearing: Clearing, edge: readonly Vec[]) {
       const back = 24 + rand() * 44;
       const q = { x: b.x - ox * back + (rand() - 0.5) * 20, y: b.y - oy * back + (rand() - 0.5) * 20 };
       if (!free(q, 16)) continue;
-      if (rand() < 0.55) grass(low, rand, q.x * M, q.y * M, 0.1 + rand() * 0.09);
-      if (rand() < 0.3) flowers(low, rand, (q.x + 8) * M, (q.y + 8) * M);
+      const behind = kits(q, 14).low;
+      if (rand() < 0.55) grass(behind, rand, q.x * M, q.y * M, 0.1 + rand() * 0.09);
+      if (rand() < 0.3) flowers(behind, rand, (q.x + 8) * M, (q.y + 8) * M);
     }
   }
+  const { k, low } = clearing;
   const { x, y0, y1 } = RAILING;
   statics.add(put(buildRailing((y1 - y0) * M), x, (y0 + y1) / 2));
   for (const y of [y0, (y0 + y1) / 2, y1]) {
@@ -494,8 +514,28 @@ function buildSpring({ scene, ticks }: Site): THREE.Object3D {
   return wash;
 }
 
+/** The photo spot at the edge, in place of the stones and ferns that grow there. */
+function setUpPhotoSpot({ scene, statics, opts, reveals }: Site, wild: [tall: THREE.Group, low: THREE.Group]) {
+  const built = opts.build.perks.photo > 0;
+  if (!built || reveals.isNew('photo')) {
+    // The low growth throws no shadow, so it stays out of the batch.
+    if (built) scene.add(wild[0]);
+    else statics.add(wild[0]);
+    scene.add(wild[1]);
+  }
+  if (!built) return;
+  const deck = put(buildPhotoSpot(), PHOTO.x, PHOTO.y);
+  deck.rotation.y = Math.PI / 4;
+  reveals.keep('photo', deck, statics, { replaces: wild });
+  // What the bulbs on the heart throw onto the deck.
+  const glow = lightPool('#ffdca8', 0.95, 0.3);
+  put(glow, PHOTO.x, PHOTO.y, PHOTO.h + 0.8);
+  scene.add(glow);
+  reveals.warm('photo', (k) => poolGlow(glow, '#ffdca8', 0.3 * k));
+}
+
 /** What the perks put round the clearing, and what the scene needs to use it. */
-function setUpCamp({ scene, opts, reveals, ticks }: Site, cook: Character): CampThings {
+function setUpCamp({ scene, statics, opts, reveals, ticks }: Site, cook: Character): CampThings {
   const { perks } = opts.build;
   const camp: CampThings = {};
   if (perks.ginger) {
@@ -539,6 +579,20 @@ function setUpCamp({ scene, opts, reveals, ticks }: Site, cook: Character): Camp
     ticks.push((dt, now) => singer.update(dt, now));
   }
   if (perks.lanterns) hangLanterns({ scene, reveals, ticks });
+  if (perks.snack) {
+    const stand = (camp.snacks = buildSnackStand());
+    const { object, spare, more, bank } = stand;
+    const spot = middle(PERK_ROOM.snacks);
+    for (const o of [object, spare, more]) put(o, spot.x, spot.y);
+    const fresh = reveals.isNew('snack');
+    if (perks.snack > 1) statics.add(object);
+    else reveals.keep('snack', object, statics, { with: [spare] });
+    if (perks.snack < 2 || fresh) (fresh ? scene : statics).add(spare);
+    if (perks.snack > 1) reveals.keep('snack', more, statics, { replaces: [spare] });
+    // On its own, to rock when it's paid.
+    object.updateMatrixWorld(true);
+    if (!fresh || perks.snack > 1) scene.attach(bank);
+  }
   return camp;
 }
 
