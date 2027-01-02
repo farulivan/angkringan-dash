@@ -3,6 +3,7 @@ import type { PlaceId } from '../../sim/places';
 import { audioContext } from '../audio';
 import { onSettingsChange, settings } from '../settings';
 import { Band, type Bus, hz } from './band';
+import { ForestTune } from './forest';
 import { TownTune } from './town';
 
 /**
@@ -28,7 +29,7 @@ export interface Tune {
 
 const TUNES: Record<PlaceId, () => Tune> = {
   town: () => new TownTune(),
-  forest: () => new TownTune(),
+  forest: () => new ForestTune(),
 };
 
 const LOOKAHEAD = 0.15;
@@ -130,8 +131,14 @@ export class Music {
     this.target = Math.max(0, Math.min(1, v));
   }
 
-  /** Play a place's tune. While another one plays, that one fades out and this one starts from the top. */
+  /** Somebody by the fire plays along on a guitar, or stops. */
+  strum(on: boolean) {
+    this.band.strumming = on;
+  }
+
+  /** Play a place's tune, with no guitar yet. While another one plays, that one fades out and this one starts from the top. */
   play(place: PlaceId) {
+    this.strum(false);
     if (place !== this.place) this.turnTo(place);
     if (this.playing) return;
     this.playing = true;

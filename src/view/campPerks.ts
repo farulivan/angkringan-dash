@@ -11,6 +11,7 @@ import type { Actor, World3D } from '../view3d/world';
 import { sfx } from './audio';
 import type { Fly } from './campfire';
 import type { Fx } from './fx';
+import { music } from './music';
 import { DEPTH, FX } from './theme';
 
 /** One guest's ginger drink. */
@@ -313,6 +314,7 @@ export class CampPerks {
     const singing = this.sim.fuel > 0 && this.shown('songs');
     if (singing !== this.singing) {
       this.singing = singer.character.strumming = singing;
+      music(this.scene)?.strum(singing);
       if (singing) this.tune!.start();
       else this.tune!.stop();
     }

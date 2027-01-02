@@ -270,6 +270,34 @@ export function crackles(): Samples {
   return t.level(0.9);
 }
 
+/** How a string is plucked: `bright` is how much edge it has, `at` how far along it the finger is, and `hold` how many seconds it rings. */
+export interface Pluck {
+  bright: number;
+  at: number;
+  hold: number;
+}
+
+/**
+ * A plucked string, by Karplus and Strong's method: the shape the finger pulls it into goes round
+ * a loop one swing of the string long, and loses a little off its top every time round.
+ */
+export function string(freq: number, { bright, at, hold }: Pluck): Samples {
+  const rate = 44100;
+  const soft = 0.5 - 0.35 * bright;
+  const loop = Math.round(rate / freq - soft);
+  const t = new Take(rate, hold, 71);
+  const { data, rand } = t;
+  for (let n = 1; n < Math.min(40, loop / 4); n++) {
+    const loud = Math.sin(n * Math.PI * at) / n ** (2.1 - bright);
+    for (let i = 0; i < loop; i++) data[i] += loud * Math.sin((TAU * n * i) / loop);
+  }
+  for (let i = 0; i < loop; i++) data[i] += 0.1 * bright * (rand() * 2 - 1);
+  const keep = 10 ** ((-3 * loop) / (rate * hold));
+  for (let i = loop; i < data.length; i++) data[i] = keep * ((1 - soft) * data[i - loop] + soft * (data[i - loop - 1] ?? 0));
+  // The loop is a whole number of samples, so the rate they're played at puts the string in tune.
+  return { data: t.level(0.8).data, rate: freq * (loop + soft) };
+}
+
 /** One tube of a bamboo wind chime, knocked: a D, with a wooden bar's overtones. */
 export function chime(): Samples {
   const t = new Take(44100, 0.7, 7);
