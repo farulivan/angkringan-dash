@@ -450,6 +450,15 @@ describe('stars and runs', () => {
     expect(run.isLastNight).toBe(false);
   });
 
+  it('starts the forest with one grill, and keeps the ones it adds', () => {
+    const run = new Run({ place: 'forest', seed: 4 });
+    expect(run.stats).toEqual({ ...BASE_STATS, burners: 1 });
+    run.takePerk(UPGRADES.burner);
+    expect(run.stats.burners).toBe(2);
+    expect(Run.fromSave(run.toSave())!.stats).toEqual(run.stats);
+    expect(new Run({ seed: 4 }).stats).toEqual(BASE_STATS);
+  });
+
   it('offers perks that respect their max stacks', () => {
     const run = new Run({ seed: 7 });
     for (let i = 0; i < 30; i++) {
@@ -579,7 +588,7 @@ describe('the first nights', () => {
       for (const night of [0, 1]) {
         let wins = 0;
         for (let seed = 1; seed <= 20; seed++) {
-          const stats = { ...BASE_STATS, drainMult: place.nights[night].drain ?? 1 };
+          const stats = { ...BASE_STATS, ...place.stats, drainMult: place.nights[night].drain ?? 1 };
           const sim = new ShiftSim(config({ seed, stats }, place.nights[night], place));
           runFor(sim, 900, new Bot(sim, 1.2, false));
           if (sim.result().passed) wins++;

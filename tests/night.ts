@@ -20,7 +20,7 @@ export function config(overrides: Partial<ShiftConfig> = {}, n: NightDef = PLACE
     moods: n.moods,
     sizes: n.sizes,
     traits: {},
-    stats: { ...BASE_STATS },
+    stats: { ...BASE_STATS, ...place.stats },
     critic: false,
     celebrity: false,
     waves: false,

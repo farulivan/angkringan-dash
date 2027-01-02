@@ -1959,9 +1959,9 @@ export class ShiftScene extends Phaser.Scene {
       c.angle = tk.progress >= 0 ? Math.sin(this.time.now / 120 + i) * 3 : 0;
     });
     this.world.cooking = sim.cooking.length > 0;
-    // The clay stove is the fourth burner: the helper works it once the cart's three are full.
+    // The clay stove is the last burner: the helper works it once the ones on the cart are full.
     // (Setting an emitter's frequency restarts its count, so only when it changes.)
-    const busy = sim.cooking.length > 3;
+    const busy = sim.cooking.length === sim.stats.burners;
     if (busy !== this.world.helperBusy) this.angloSmoke?.setFrequency(busy ? ANGLO_BUSY : ANGLO_IDLE);
     this.world.helperBusy = busy;
   }

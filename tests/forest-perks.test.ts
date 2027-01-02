@@ -9,7 +9,7 @@ const { forest } = PLACES;
 const [WARM, FAR] = [0, 4];
 
 function withPerks(perks: PerkId[]): RunStats {
-  const s = { ...BASE_STATS };
+  const s = { ...BASE_STATS, ...forest.stats };
   for (const id of perks) UPGRADES[id].apply(s);
   return s;
 }

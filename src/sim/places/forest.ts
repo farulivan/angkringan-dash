@@ -29,6 +29,8 @@ export const forest: Place = {
   // One warm table for four and one for two to start with. The first two built are on the line's side.
   firstTables: [0, 1],
   tableOrder: [4, 5, 3, 2],
+  // Only one grill made it up the hill, so Panda cooks a dish at a time until there's another.
+  stats: { burners: 1 },
   perks: ['table', 'sandals', 'tray', 'burner', 'firewood', 'hearth', 'sarong', 'ginger', 'photo', 'snack', 'basket', 'kentongan', 'lanterns', 'songs'],
   decor: [
     { id: 'mushrooms', stars: 4 },
