@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Vec } from '../../sim/layout';
 import { radial } from '../../view/art';
 import { M } from '../camera';
-import { G, Kit, wind } from '../geom';
+import { G, Kit, frost, wind } from '../geom';
 import { PAL, canvas, mistTexture, needlesTexture, pavingTexture, planksTexture, poolTexture, tilesTexture } from '../materials';
 
 /** The street sits a step below the deck, so the deck's edge reads as a raised platform. */
@@ -153,15 +153,16 @@ const FLOOR = { earth: '#cba78c', moss: '#a2b483', shade: '#4b3853' };
  * The forest floor inside this outline (floor cm): a carpet of pine needles, worn through to bare
  * earth or grown over with moss where `paint` says so. The needles' own pattern decides where each
  * edge runs, so it frays the way a real one does. The moon reaches it through the treetops, in
- * patches that stir with the wind.
+ * patches that stir with the wind. On a `frosty` night the needles are white wherever `frost` lies.
  */
-export function buildForestFloor(outline: readonly Vec[], paint: FloorPaint): THREE.Mesh {
+export function buildForestFloor(outline: readonly Vec[], paint: FloorPaint, frosty = false): THREE.Mesh {
   const map = needlesTexture();
   map.repeat.set(1 / 3, 1 / 3);
   const painted = new THREE.CanvasTexture(paint.canvas);
   const { x0, y0, x1, y1 } = paint.area;
   const canopy = mistTexture();
   const material = new THREE.MeshStandardMaterial({ map, roughness: 0.95 });
+  if (frosty) material.defines!.FROST = '';
   // The world frees the textures it finds on a material, and this one is only in its shader.
   material.addEventListener('dispose', () => painted.dispose());
   material.onBeforeCompile = (shader) => {
@@ -173,12 +174,13 @@ export function buildForestFloor(outline: readonly Vec[], paint: FloorPaint): TH
       shade: { value: new THREE.Color(FLOOR.shade) },
       canopy: { value: canopy },
       wind,
+      frost,
     });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform vec4 paintAt;\nvarying vec2 vPaint;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaint = ( position.xy - paintAt.xy ) * paintAt.zw;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D paintMap;\nuniform vec3 earth;\nuniform vec3 moss;\nuniform vec3 shade;\nuniform sampler2D canopy;\nuniform float wind;\nvarying vec2 vPaint;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D paintMap;\nuniform vec3 earth;\nuniform vec3 moss;\nuniform vec3 shade;\nuniform sampler2D canopy;\nuniform float wind;\nuniform vec2 frost;\nvarying vec2 vPaint;')
       .replace(
         '#include <map_fragment>',
         `vec3 needles = texture2D( map, vMapUv ).rgb;
@@ -193,8 +195,20 @@ vec2 above = vMapUv * 0.62;
 vec2 stir = 0.012 * vec2( sin( wind * 0.5 ), cos( wind * 0.37 ) );
 float gap = texture2D( canopy, above + stir ).r * texture2D( canopy, above * 1.7 - stir * 1.6 + 0.4 ).r;
 ground *= mix( vec3( 0.83, 0.8, 0.88 ), vec3( 1.2, 1.17, 1.19 ), smoothstep( 0.05, 0.3, gap ) );
+#ifdef FROST
+// White on the needles that stick up, in drifts that thin out toward the fire. A crystal catches the moon here and there.
+vec2 spot = vMapUv * 3.0;
+float drift = texture2D( canopy, vMapUv * 0.9 + 0.31 ).r;
+float cold = frost.x * smoothstep( -0.35, 0.55, length( spot ) - frost.y + ( drift - 0.35 ) * 1.5 );
+float ice = cold * smoothstep( 0.34, 0.86, grain * 0.66 + drift * 0.75 - painted.b * 0.5 - painted.r * 0.12 );
+ground = mix( ground, vec3( 0.7, 0.78, 0.92 ) * ( 0.7 + 0.38 * grain ), ice * 0.8 );
+vec2 cell = floor( spot * 42.0 );
+float lot = fract( sin( dot( cell, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
+float glint = step( 0.984, lot ) * ice * smoothstep( 0.45, 0.1, length( fract( spot * 42.0 ) - 0.5 ) ) * pow( max( 0.0, sin( wind * 1.1 + lot * 9000.0 ) ), 10.0 );
+#endif
 diffuseColor.rgb *= ground;`,
-      );
+      )
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef FROST\ntotalEmissiveRadiance += glint * vec3( 0.9, 0.96, 1.1 );\n#endif');
   };
   // The floor is built flat in x and y, then laid down, so its y is the floor plan's, the other way up.
   const shape = new THREE.Shape(outline.map((p) => new THREE.Vector2(p.x * M, -p.y * M)));

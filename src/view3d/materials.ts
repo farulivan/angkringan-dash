@@ -349,6 +349,157 @@ export function bannerTexture(kind: string, name: string): THREE.CanvasTexture {
   return texture(c);
 }
 
+/** The trail signpost's boards from the top down: which way each points, its paint, its word and its picture. */
+export const TRAIL_SIGNS = [
+  { to: 1, paint: '#ffe9b4', word: 'PUNCAK', picture: 'M4 52 L26 14 L37 31 L44 22 L62 52 Z M26 14 L26 1 L40 6 L28 11' },
+  { to: -1, paint: '#ffd2d9', word: 'KOTA', picture: 'M4 52 V27 L17 15 L30 27 V52 Z M34 52 V12 H58 V52 Z M14 33 H20 V40 H14 Z M40 19 H45 V25 H40 Z M48 19 H53 V25 H48 Z M40 31 H45 V37 H40 Z M48 31 H53 V37 H48 Z' },
+  { to: 1, paint: '#cfdcff', word: 'KEMAH', picture: 'M2 52 L31 6 L28 2 L33 5 L38 2 L35 6 L64 52 Z M33 20 L46 52 H20 Z' },
+] as const;
+/** A board's length over its height. */
+export const SIGN_SHAPE = 3.9;
+
+/**
+ * The fronts of the trail signpost's boards, one under the other: brushed paint with the wood's
+ * grain showing through, worn bare along the edges, and a picture beside each word for anyone who
+ * can't read it.
+ */
+export function trailSignTexture(): THREE.CanvasTexture {
+  const H = 256;
+  const W = Math.round(H * SIGN_SHAPE);
+  const c = canvas(W, H * TRAIL_SIGNS.length);
+  const ctx = c.getContext('2d')!;
+  const rng = seeded(61);
+  const ink = '#4f3f63';
+  TRAIL_SIGNS.forEach(({ to, paint, word, picture }, row) => {
+    const top = row * H;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, top, W, H);
+    ctx.clip();
+    ctx.fillStyle = paint;
+    ctx.fillRect(0, top, W, H);
+    // Brush strokes along the board, some lighter and some darker, over the grain.
+    for (let i = 0; i < 90; i++) {
+      const y = top + rng() * H;
+      ctx.strokeStyle = rng() < 0.5 ? 'rgba(255,255,255,0.16)' : 'rgba(112,76,84,0.07)';
+      ctx.lineWidth = 2 + rng() * 9;
+      ctx.beginPath();
+      const x = rng() * W;
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + 130, y + (rng() - 0.5) * 9, x + 160 + rng() * 300, y + (rng() - 0.5) * 9);
+      ctx.stroke();
+    }
+    // Where hands and weather have taken the paint off: along both long edges, and the sawn end.
+    for (let i = 0; i < 70; i++) {
+      const x = rng() * W;
+      const y = top + (rng() < 0.5 ? rng() ** 2 * 20 : H - rng() ** 2 * 20);
+      ctx.fillStyle = rng() < 0.6 ? '#d9b691' : '#c69f7d';
+      ctx.beginPath();
+      ctx.ellipse(x, y, 8 + rng() * 34, 2 + rng() * 6, (rng() - 0.5) * 0.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = ctx.strokeStyle = ink;
+    ctx.font = '700 158px Fredoka, "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    // The picture and the word together, centred on the board short of its point.
+    const size = 158;
+    const gap = 34;
+    const wide = ctx.measureText(word).width;
+    const x = (W - to * 74 - (size + gap + wide)) / 2;
+    ctx.fillText(word, x + size + gap, top + H / 2 + 10);
+    ctx.translate(x, top + H / 2 - size * 0.43);
+    ctx.scale(size / 66, size / 66);
+    ctx.fill(new Path2D(picture), 'evenodd');
+    ctx.restore();
+  });
+  return texture(c);
+}
+
+/** How much of a tent's cloth each picture of `tentShadowsTexture` covers, across and up from the ground, in metres. */
+export const TENT_CLOTH = { w: 1.3, h: 1.05 };
+
+/**
+ * Lantern light coming through a tent's cloth, three pictures side by side: with a deer and a hot
+ * drink in front of the lantern, with two friends telling stories, and with nobody.
+ */
+export function tentShadowsTexture(): THREE.CanvasTexture {
+  const [W, H] = [336, 272];
+  const c = canvas(W * 3, H);
+  const ctx = c.getContext('2d')!;
+  const TAU = Math.PI * 2;
+  const blob = (x: number, y: number, rx: number, ry = rx, turn = 0) => {
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, turn, 0, TAU);
+    ctx.fill();
+  };
+  const line = (w: number, ...pts: [number, number][]) => {
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    ctx.moveTo(...pts[0]);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const last = i === pts.length - 2;
+      ctx.quadraticCurveTo(pts[i][0], pts[i][1], last ? pts[i + 1][0] : (pts[i][0] + pts[i + 1][0]) / 2, last ? pts[i + 1][1] : (pts[i][1] + pts[i + 1][1]) / 2);
+    }
+    ctx.stroke();
+  };
+  const deer = () => {
+    blob(-0.03, 0.2, 0.17, 0.2);
+    blob(-0.03, 0.47, 0.155, 0.145);
+    for (const s of [-1, 1]) {
+      const at = (x: number) => s * x - 0.03;
+      blob(at(0.2), 0.53, 0.085, 0.04, s * 0.45);
+      line(0.022, [at(0.07), 0.58], [at(0.12), 0.69], [at(0.075), 0.8]);
+      line(0.018, [at(0.1), 0.67], [at(0.17), 0.7], [at(0.18), 0.775]);
+    }
+    line(0.06, [0.08, 0.23], [0.2, 0.15], [0.26, 0.3]);
+    ctx.beginPath();
+    ctx.moveTo(0.19, 0.44);
+    ctx.lineTo(0.335, 0.44);
+    ctx.lineTo(0.31, 0.315);
+    ctx.lineTo(0.215, 0.315);
+    ctx.fill();
+    line(0.018, [0.325, 0.42], [0.42, 0.4], [0.31, 0.34]);
+  };
+  const friends = () => {
+    blob(-0.2, 0.2, 0.17, 0.2);
+    blob(-0.19, 0.49, 0.155, 0.145);
+    for (const s of [-1, 1]) blob(-0.19 + s * 0.115, 0.605, 0.052);
+    blob(0.15, 0.18, 0.14, 0.17);
+    blob(0.13, 0.42, 0.13, 0.122);
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(0.13 + s * 0.02, 0.52);
+      ctx.lineTo(0.13 + s * 0.095, 0.63);
+      ctx.lineTo(0.13 + s * 0.12, 0.48);
+      ctx.fill();
+    }
+    line(0.11, [0.26, 0.1], [0.46, 0.24], [0.38, 0.5], [0.3, 0.47]);
+  };
+  for (let i = 0; i < 3; i++) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(i * W, 0, W, H);
+    ctx.clip();
+    ctx.fillStyle = radial(ctx, (i + 0.5) * W, H * 0.46, W * 0.62, [[0, '#e6d2a4'], [0.24, '#dcb67c'], [0.6, '#a87a54'], [1, '#5a4040']]);
+    ctx.fillRect(i * W, 0, W, H);
+    // Drawn out of sight to the left, so all that lands on the cloth is its soft shadow.
+    ctx.shadowOffsetX = W * 5;
+    ctx.shadowBlur = 7;
+    ctx.shadowColor = '#332230';
+    ctx.translate((i + 0.5 - 5) * W, H);
+    ctx.scale(W / TENT_CLOTH.w, -H / TENT_CLOTH.h);
+    ctx.lineCap = 'round';
+    [deer, friends][i]?.();
+    if (!i) {
+      ctx.shadowColor = 'rgba(51,34,48,0.5)';
+      for (const x of [0.235, 0.29]) line(0.017, [x, 0.48], [x + 0.04, 0.53], [x - 0.03, 0.59], [x + 0.015, 0.66]);
+    }
+    ctx.restore();
+  }
+  return texture(c);
+}
+
 /**
  * A woven pandan mat (tikar), the angkringan's overflow seating, used as the queue runner. Straw
  * with two soft colour bands; 512 px covers 1 m along and across.

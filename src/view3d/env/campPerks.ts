@@ -28,6 +28,8 @@ export interface CampThings {
   /** Where notes rise from the singer, in world metres. */
   songFrom?: THREE.Vector3;
   snacks?: SnackStand;
+  /** The trail lanterns: where their flames are in the world, and how much of their light is on. */
+  lanterns?: { flames: THREE.Vector3[]; lit(): number };
 }
 
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);

@@ -7,7 +7,7 @@ import { SPECIES } from './actors/species';
 import { decorModel } from './env/decor';
 import { disposeGeometry } from './geom';
 import { Stage } from './stage';
-import type { DecorId } from '../sim/content';
+import type { DecorId, EventId } from '../sim/content';
 import type { Member } from '../sim/shift';
 
 const SIZE = 128;
@@ -15,14 +15,16 @@ const SIZE = 128;
 /**
  * A guest's face as a Phaser texture, for UI that has to say whose something is, like the tag over
  * a plate waiting on the pass. The 3D head is rendered into a small transparent image, once per
- * session for each animal and for each hat it turns up in, so the tags always match the guests on
- * the floor.
+ * session for each animal and for each hat or uniform it turns up in, so the tags always match the
+ * guests on the floor. `event` is the night's.
  */
-export function headTexture(scene: Phaser.Scene, { animal, outfit }: Member): string {
-  const beanie = SPECIES[animal].hatless ? undefined : guestOutfit(animal, outfit).beanie;
-  const key = `head:${animal}${beanie ? `:${beanie.color}` : ''}`;
+export function headTexture(scene: Phaser.Scene, { animal, outfit }: Member, event?: EventId): string {
+  const look = guestOutfit(animal, outfit, event);
+  const beanie = SPECIES[animal].hatless ? undefined : look.beanie;
+  const scout = look.extra === 'scout';
+  const key = `head:${animal}${beanie ? `:${beanie.color}` : ''}${look.lamp ? ':lamp' : ''}${scout ? ':scout' : ''}`;
   if (scene.textures.exists(key)) return key;
-  const char = new Character({ species: animal, outfit: { ...OUTFITS.hoodie, beanie } });
+  const char = new Character({ species: animal, outfit: scout ? look : { ...OUTFITS.hoodie, beanie, lamp: look.lamp } });
   char.update(0, 0);
   // Framed on the head, seen a little from above, the way the game camera sees guests, from
   // further back when antlers or a crest reach out of the frame.
@@ -62,9 +64,9 @@ function headReach(char: Character) {
 export function decorTexture(scene: Phaser.Scene, id: DecorId): string {
   const key = `decor:${id}`;
   if (scene.textures.exists(key)) return key;
-  const { object, yaw, pitch } = decorModel(id);
+  const { object, yaw, pitch, frame } = decorModel(id);
   object.updateMatrixWorld(true);
-  const sphere = new THREE.Box3().setFromObject(object).getBoundingSphere(new THREE.Sphere());
+  const sphere = frame ?? new THREE.Box3().setFromObject(object).getBoundingSphere(new THREE.Sphere());
   const fov = 22;
   const camera = new THREE.PerspectiveCamera(fov, 1, 0.05, 60);
   const dist = (sphere.radius / Math.sin(THREE.MathUtils.degToRad(fov / 2))) * 0.94;

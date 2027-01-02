@@ -407,6 +407,13 @@ export const en = {
     becak: { name: "A Regular's Becak" },
     shopLights: { name: 'Shops Open Late' },
     flags: { name: 'Decoration Flag' },
+    mushrooms: { name: 'Glowing Mushrooms' },
+    signpost: { name: 'Trail Signpost' },
+    hydrangeas: { name: 'Hydrangeas' },
+    chimes: { name: 'Bamboo Wind Chimes' },
+    jeep: { name: "The Hikers' 4x4" },
+    tentLights: { name: 'Tent Lights' },
+    fireflies: { name: 'Fireflies' },
   },
 
   event: {
@@ -419,6 +426,11 @@ export const en = {
     rush: { name: 'Rush Hour', desc: 'Guests arrive in waves with quiet spells between. Tips are 15% bigger.' },
     tour: { name: 'Tour Bus', desc: 'Lots of big groups tonight. The goal is a bit higher.' },
     celebrity: { name: 'Star Sighting', desc: 'A celebrity is coming. Keep them happy and every table cheers up.' },
+    mist: { name: 'Mist', desc: 'The firewood is damp, so the campfire dies down 40% faster. Tips are 25% bigger.' },
+    coldSnap: { name: 'Cold Snap', desc: "It's freezing tonight. Away from the campfire, patience runs out 20% faster." },
+    campfireNight: { name: 'Campfire Night', desc: '30% more guests, and more of them are sunny. The goal is higher too.' },
+    hikers: { name: 'Hikers Coming Down', desc: 'Hikers on their way down stop by in waves, with quiet spells between. Tips are 15% bigger.' },
+    scouts: { name: 'Scout Camp', desc: 'Scouts are camping nearby, so expect lots of big groups. The goal is a bit higher.' },
   },
 };
 

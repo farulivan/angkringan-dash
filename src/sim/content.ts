@@ -307,7 +307,9 @@ export const UPGRADES: Record<PerkId, UpgradeDef> = {
   songs: { id: 'songs', icon: 'perk_songs', max: 1, apply: (s) => { s.song = 0.6; } },
 };
 
-export type DecorId = 'snakePlant' | 'banana' | 'flowers' | 'birdcage' | 'becak' | 'shopLights' | 'flags';
+export type DecorId =
+  | 'snakePlant' | 'banana' | 'flowers' | 'birdcage' | 'becak' | 'shopLights' | 'flags'
+  | 'mushrooms' | 'signpost' | 'hydrangeas' | 'chimes' | 'jeep' | 'tentLights' | 'fireflies';
 
 /** A piece of decor, and the run's total stars it comes at. */
 export interface StarDecor {
@@ -315,7 +317,9 @@ export interface StarDecor {
   stars: number;
 }
 
-export type EventId = 'clear' | 'drizzle' | 'newYear' | 'critic' | 'dampCharcoal' | 'moon' | 'rush' | 'tour' | 'celebrity';
+export type EventId =
+  | 'clear' | 'drizzle' | 'newYear' | 'critic' | 'dampCharcoal' | 'moon' | 'rush' | 'tour' | 'celebrity'
+  | 'mist' | 'coldSnap' | 'campfireNight' | 'hikers' | 'scouts';
 
 export interface ModifierDef {
   id: EventId;
@@ -330,6 +334,10 @@ export interface ModifierDef {
   tipMult?: number;
   cookMult?: number;
   drainMult?: number;
+  /** How long a full campfire lasts: less than 1 and it burns down sooner. */
+  burnMult?: number;
+  /** How much faster patience falls for everyone the campfire doesn't warm. */
+  chill?: number;
   goalMult?: number;
   /** Multiplies the weights of group sizes 3 and 4. */
   bigGroups?: number;
@@ -352,6 +360,11 @@ export const MODIFIERS: Record<EventId, ModifierDef> = {
   rush: { id: 'rush', icon: 'event_rush', minNight: 8, waves: true, tipMult: 1.15 },
   tour: { id: 'tour', icon: 'event_tour', minNight: 9, bigGroups: 2.4, goalMult: 1.12 },
   celebrity: { id: 'celebrity', icon: 'event_star', minNight: 7, celebrity: true },
+  mist: { id: 'mist', icon: 'event_mist', minNight: 3, burnMult: 1 / 1.4, tipMult: 1.25 },
+  coldSnap: { id: 'coldSnap', icon: 'event_cold', minNight: 4, chill: 1.2 },
+  campfireNight: { id: 'campfireNight', icon: 'event_campfire', minNight: 6, groupsMult: 1.3, spawnMult: 0.85, sunnyBonus: 0.15, goalMult: 1.2 },
+  hikers: { id: 'hikers', icon: 'event_hikers', minNight: 8, waves: true, tipMult: 1.15 },
+  scouts: { id: 'scouts', icon: 'event_scouts', minNight: 9, bigGroups: 2.4, goalMult: 1.12 },
 };
 
 /** Nights before this one are always calm, so a new player learns the stall first. */

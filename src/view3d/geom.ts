@@ -361,6 +361,12 @@ if ( vMotif.x > 0.5 ) {
 export const wind = { value: 0 };
 
 /**
+ * Frost on the forest floor and everything on the `leaf` finish: how thick it is, from 0 to 1, and
+ * how many metres round the middle of the floor plan stay clear of it. Each world sets it when it's built.
+ */
+export const frost = { value: new THREE.Vector2() };
+
+/**
  * Sway each vertex by its `uv.y`, which holds how far the wind can push it, in metres. Both sides of
  * a blade take the light by the normal it was given: turned over for the back, as three.js does,
  * half of every fern would go dark.
@@ -370,14 +376,19 @@ function withWind(m: THREE.MeshStandardMaterial) {
   const prevKey = m.customProgramCacheKey;
   m.onBeforeCompile = (shader, renderer) => {
     prev.call(m, shader, renderer);
-    shader.uniforms.wind = wind;
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float wind;').replace(
+    Object.assign(shader.uniforms, { wind, frost });
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float wind;\nuniform vec2 frost;\nvarying float vFrost;').replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
+// On what faces the sky, most of all at the tips.
+vFrost = frost.x * smoothstep( 0.1, 0.8, normal.y ) * smoothstep( -0.3, 0.4, length( ( modelMatrix * vec4( position, 1.0 ) ).xz ) - frost.y ) * ( 0.55 + 0.45 * smoothstep( 0.0, 0.02, uv.y ) );
 float gust = 0.65 + 0.35 * sin( wind * 0.31 + position.x * 0.23 );
 transformed.xz += uv.y * gust * vec2( sin( wind * 1.3 + position.x * 1.7 + position.z ), sin( wind * 1.04 + position.z * 1.9 + 1.7 ) );`,
     );
-    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize( vNormal );');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vFrost;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.8, 0.88, 0.97 ), vFrost * 0.72 );')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize( vNormal );');
   };
   m.customProgramCacheKey = () => `${prevKey.call(m)}:wind`;
   return m;

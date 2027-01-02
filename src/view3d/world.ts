@@ -10,13 +10,13 @@ import { SHELLS, buildWovenTray } from './env/upgrades';
 import { Character } from './actors/character';
 import { OUTFITS, guestOutfit } from './actors/outfits';
 import { paces } from './actors/spacing';
-import { batchStatic, disposeGeometry } from './geom';
+import { batchStatic, disposeGeometry, frost } from './geom';
 import { ringTexture } from './materials';
 import { buildForest } from './places/forest';
 import { buildTown } from './places/town';
 import { Reveals, type NewThing, type RevealBeat } from './reveal';
 import { HEIGHT, at, floorDecal, groundAt, put, type Site, type Things, type WorldOptions } from './site';
-import type { Animal, OutfitId } from '../sim/content';
+import type { Animal, EventId, OutfitId } from '../sim/content';
 import type { Seat, Vec } from '../sim/layout';
 import type { PlaceId } from '../sim/places';
 
@@ -60,6 +60,8 @@ export class Actor {
   /** On a way shared with other guests: it keeps behind whoever is in front, at `pace` of its speed. */
   inFile = false;
   pace = 1;
+  /** Out of the fire's warmth on a freezing night, so its breath shows. */
+  cold = false;
   private lastX: number;
   private lastY: number;
   private path: Vec[] = [];
@@ -270,10 +272,14 @@ export class World3D {
   /** Honey rings on the floor round the cart, the wash station and the campfire, lit while one is hovered. */
   private readonly spots: Partial<Record<Spot, THREE.Mesh>>;
   private lit: Spot | null = null;
+  /** Tonight's event, which some guests dress for. */
+  readonly event?: EventId;
 
   constructor(game: Phaser.Game, opts: WorldOptions) {
+    this.event = opts.event;
     // Everything below asks the plan for its points, so it has to know the place first.
     setPlace(opts.place);
+    frost.value.set(0, 0);
     this.stage = Stage.get(game);
     this.iso = new IsoCamera(gameView());
     this.iso.frame = frameFor;
@@ -317,7 +323,7 @@ export class World3D {
 
     scene.add(batchStatic(statics));
     this.reveals.hide();
-    this.stage.show({ scene, camera: this.iso.camera, sharp: SHARP[opts.place.id], update: (dt, now) => this.update(dt, now) });
+    this.stage.show({ scene, camera: this.iso.camera, sharp: SHARP[opts.place.id], air: this.things.mist, update: (dt, now) => this.update(dt, now) });
   }
 
   /**
@@ -432,7 +438,7 @@ export class World3D {
 
   /** A guest, standing at a floor point. */
   addGuest(animal: Animal, outfit: OutfitId, x: number, y: number): Actor {
-    const c = new Character({ species: animal, outfit: guestOutfit(animal, outfit) });
+    const c = new Character({ species: animal, outfit: guestOutfit(animal, outfit, this.event) });
     const a = new Actor(c, x, y);
     this.scene.add(c.root);
     this.actors.add(a);
@@ -531,6 +537,8 @@ export class World3D {
     }
     this.onFrame?.(dt, now);
     this.things.camp?.mugs?.update();
+    this.things.breath?.update(now / 1000, this.actors);
+    this.things.lamps?.update(dt, this.actors);
   }
 
   /** Stop drawing and free the GPU memory this world used. */

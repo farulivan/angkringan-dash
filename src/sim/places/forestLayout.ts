@@ -115,12 +115,14 @@ function lantern(right: number, down: number): Block {
   return blockAt(p.x, p.y, 14, 14, 0, 127);
 }
 
-/** The room the decor on the floor takes. */
+/** The room the decor takes. */
 export const DECOR_ROOM = {
   /** Left of the lanterns, so it hides none of them and none of the line. */
   signpost: blockAt(onScreen(305, 235).x, onScreen(305, 235).y, 22, 22, 0, 150),
-  mushrooms: blockAt(-50, 350, 24, 24, 0, 45),
+  mushrooms: blockAt(-50, 350, 28, 28, 0, 47),
   hydrangeas: blockAt(298, 44, 28, 28, 0, 65),
+  /** Hung from the branch that holds the trail's lamp, between the lamp and the trunk. */
+  chimes: blockAt(onScreen(683, -236).x, onScreen(683, -236).y, 10, 10, 90, 195),
 };
 
 /** The railing along the edge of the ridge, from behind the photo spot down to the way out. */
@@ -133,9 +135,18 @@ export const SCENERY = {
   /** Hikers' tents, and which way their doors face. */
   tents: [
     { ...onScreen(500, -445), face: Math.PI / 4 + 0.42 },
-    { ...onScreen(640, -586), face: Math.PI / 4 - 0.12 },
+    { ...onScreen(460, -606), face: Math.PI / 4 + 0.05 },
   ],
+  /** The hikers' 4x4, backed in beside the tents off the forest road. */
+  jeep: { ...onScreen(652, -530), face: 0.45 },
 };
+
+/** Where torches stand on a Campfire Night: round the edges of the clearing, the first one tied to the railing's middle post. */
+export const TORCHES: Vec[] = [
+  { x: RAILING.x - 10, y: (RAILING.y0 + RAILING.y1) / 2 },
+  onScreen(425, 300),
+  onScreen(394, -306),
+];
 
 // ---------------------------------------------------------------------------
 // Walkways

@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { TUNING } from '../../sim/content';
 import { seeded } from '../../view/art';
-import { G, Kit, paint, xform, type Xform } from '../geom';
+import { G, Kit, besideLamp, paint, xform, type Xform } from '../geom';
 import { PAL } from '../materials';
 import { bamboo, lashing } from './camp';
+import { buildFlames } from './flames';
 import { lightPool } from './ground';
+import { buildMotes } from './motes';
 
 /**
  * The campfire the guests sit round and Rabbit keeps fed. How much of it is left has to read from
@@ -25,6 +27,10 @@ export interface CampfireModel {
   spread(k: number): void;
   /** The tip of the flames, in world metres. */
   tip(out: THREE.Vector3): THREE.Vector3;
+  /** How bright it is right now: 1 when there's plenty left, give or take its flicker. */
+  glow(): number;
+  /** Whether it burns at all. */
+  alight(): boolean;
   update(dt: number, now: number): void;
 }
 
@@ -40,9 +46,8 @@ const LIGHT = { color: '#ffcb9c', ring: { intensity: 5.6, range: 5.4, h: 0.62 },
 const POOL = { color: '#ffcda2', ring: 0.24, hearth: 0.31 };
 /** What the embers alone give off once the flames are gone. */
 const EMBER_GLOW = 0.07;
-
-/** Flame colours from the edge in. The middle is bright enough to bloom. */
-const FLAME = { edge: ['#f58a5c', 1.05], body: ['#ffbd6c', 1.4], core: ['#fff0b8', 1.9] } as const;
+/** How much taller and wider the flames stand on a Campfire Night, and how much more light they give. */
+const GRAND = { tall: 1.24, wide: 1.2, light: 1.3 };
 
 function tallAt(fuel: number): number {
   const { lerp } = THREE.MathUtils;
@@ -301,99 +306,47 @@ function buildHearth(ember: THREE.Material): THREE.Group {
 }
 
 // ---------------------------------------------------------------------------
-// Flames
+// The big fire
 // ---------------------------------------------------------------------------
 
-/** The sheet the flames are drawn on, in metres, a little larger than they ever get. */
-const SHEET = { w: 1.1, h: 1.5 };
-
-/**
- * Flames drawn on one upright sheet turned to the camera: tongues that sway more the higher they
- * reach, in three flat colours with smooth edges. The logs and stones are solid, so they cover
- * the flames' foot from the front and the flames cover the ones behind.
- */
-function buildFlames() {
-  const tint = ([color, boost]: readonly [string, number]) => new THREE.Color(color).multiplyScalar(boost);
-  const uniforms = {
-    time: { value: 0 },
-    tall: { value: 0 },
-    wide: { value: 0.2 },
-    edge: { value: tint(FLAME.edge) },
-    body: { value: tint(FLAME.body) },
-    core: { value: tint(FLAME.core) },
-  };
-  const material = new THREE.ShaderMaterial({
-    uniforms,
-    transparent: true,
-    depthWrite: false,
-    vertexShader: `
-varying vec2 vAt;
-void main() {
-  vAt = position.xy;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
-}`,
-    fragmentShader: `
-uniform float time;
-uniform float tall;
-uniform float wide;
-uniform vec3 edge;
-uniform vec3 body;
-uniform vec3 core;
-varying vec2 vAt;
-
-float hash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
-float noise( vec2 p ) {
-  vec2 i = floor( p );
-  vec2 f = fract( p );
-  f = f * f * ( 3.0 - 2.0 * f );
-  return mix( mix( hash( i ), hash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( hash( i + vec2( 0.0, 1.0 ) ), hash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );
+/** Logs stood up in a cone (api unggun), open toward a camera at yaw 45 so the flames show inside it. */
+function buildCone(): THREE.Group {
+  const k = new Kit();
+  const rand = seeded(53);
+  for (const [i, off] of [-155, -93, -36, 34, 97, 158].entries()) {
+    const a = THREE.MathUtils.degToRad(45 + off);
+    const lean = THREE.MathUtils.degToRad(61 + rand() * 4);
+    // Long enough to cross at the top, each past the middle by its own bit.
+    const len = 0.74 + rand() * 0.14;
+    const out = 0.285 - (Math.cos(lean) * len) / 2;
+    log(k, len, 0.038 + rand() * 0.008, { x: Math.sin(a) * out, y: 0.05 + (Math.sin(lean) * len) / 2, z: Math.cos(a) * out, ry: Math.atan2(Math.cos(a), -Math.sin(a)), rz: lean }, { tone: i, burnt: 0.85, ends: 0.62 });
+  }
+  return k.build();
 }
 
-// How far inside one tongue a point is, in metres: round at the foot, drawn out to a point.
-float tongue( float foot, float reach, float half_, float seed ) {
-  float h = tall * reach * ( 0.82 + 0.3 * noise( vec2( time * 2.1, seed ) ) );
-  float y = vAt.y / h;
-  float sway = ( noise( vec2( vAt.y * 3.4 - time * 2.3, seed * 3.1 ) ) - 0.5 ) * 0.3 * y + sin( time * 2.6 + seed * 5.0 + vAt.y * 5.0 ) * 0.03 * y;
-  float w = half_ * wide * 2.6 * sqrt( clamp( y + 0.05, 0.0, 1.0 ) ) * ( 1.0 - y );
-  return w - abs( vAt.x - foot * wide * ( 1.0 - 0.5 * y ) - sway );
-}
-
-// Two tongues run into one with no crease between them.
-float join( float a, float b ) {
-  float k = 0.035;
-  float h = clamp( 0.5 + 0.5 * ( a - b ) / k, 0.0, 1.0 );
-  return mix( b, a, h ) + k * h * ( 1.0 - h );
-}
-
-void main() {
-  float f = tongue( 0.0, 1.0, 0.62, 1.7 );
-  f = join( f, tongue( -0.62, 0.7, 0.4, 4.3 ) );
-  f = join( f, tongue( 0.66, 0.62, 0.4, 7.9 ) );
-  f = join( f, tongue( 0.24, 0.84, 0.36, 11.3 ) );
-  float up = vAt.y / tall;
-  f -= ( noise( vec2( vAt.x * 8.0, vAt.y * 5.0 - time * 3.6 ) ) - 0.4 ) * 0.09 * smoothstep( 0.2, 1.0, up );
-  float aa = fwidth( f );
-  float a = smoothstep( -aa, aa, f );
-  if ( a < 0.004 ) discard;
-  float d = f - 0.034 - 0.03 * up;
-  vec3 c = mix( edge, body, smoothstep( -aa, aa, d ) );
-  c = mix( c, core, smoothstep( -aa, aa, d - 0.036 - 0.05 * up ) );
-  gl_FragColor = vec4( c, a );
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-}`,
-  });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(SHEET.w, SHEET.h).translate(0, SHEET.h / 2, 0), material);
-  mesh.renderOrder = 3;
-  return { mesh, uniforms };
+/** Embers off the big fire, climbing well over everyone's heads. */
+function buildEmbers() {
+  const rand = seeded(59);
+  const tones = ['#ffb765', '#ff9550', '#ffd894'];
+  return buildMotes(
+    Array.from({ length: 54 }, (_, i) => {
+      const [a, d] = [rand() * Math.PI * 2, Math.sqrt(rand()) * 0.17];
+      return { at: new THREE.Vector3(Math.sin(a) * d, 0.35 + rand() * 0.4, Math.cos(a) * d), size: 0.1 + rand() * 0.09, color: tones[i % 3], bright: 1.05, phase: rand() * 6.28, pace: 1.5 + rand() * 1.4, roam: 0.3 + rand() * 0.25, rise: 1.3 + rand() * 1.5 };
+    }),
+    'rise',
+  );
 }
 
 // ---------------------------------------------------------------------------
 // The whole fire
 // ---------------------------------------------------------------------------
 
-/** Crossed logs in a small ring of stones `r` metres out to its edge, or in the hearth, the flames turned to a camera at yaw 45. */
-export function buildCampfire(r: number, withHearth = false): CampfireModel {
+/**
+ * Crossed logs in a small ring of stones `r` metres out to its edge, or in the hearth, the flames
+ * turned to a camera at yaw 45. With `grand` it's the big fire of a Campfire Night, its logs stood up
+ * in a cone unless a `kettle` hangs there.
+ */
+export function buildCampfire(r: number, { hearth: withHearth = false, grand = false, kettle = false } = {}): CampfireModel {
   const rand = seeded(7);
   const k = new Kit();
   const stones = new Kit();
@@ -412,7 +365,8 @@ export function buildCampfire(r: number, withHearth = false): CampfireModel {
   // The logs on top burn down with the fire.
   const upper = new Kit();
   for (const s of [-1, 1]) log(upper, 0.48, 0.046, { x: s * 0.1, y: 0.155, z: s * -0.02, ry: 0.32 + Math.PI / 2 + s * 0.18, rz: s * 0.06 }, { tone: s + 1, burnt: 1 });
-  const kindling = upper.build();
+  const kindling = grand && !kettle ? buildCone() : upper.build();
+  const sparks = grand ? buildEmbers() : undefined;
 
   const glowing = new Kit();
   for (let i = 0; i < 34; i++) {
@@ -429,9 +383,7 @@ export function buildCampfire(r: number, withHearth = false): CampfireModel {
     if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = emberMat;
   });
 
-  const { mesh: flames, uniforms } = buildFlames();
-  flames.position.y = 0.03;
-  flames.rotation.y = Math.PI / 4;
+  const { mesh: flames, uniforms } = buildFlames([{ at: new THREE.Vector3(0, 0.03, 0), size: 1, ahead: 0 }]);
   const light = new THREE.PointLight(LIGHT.color, LIGHT.ring.intensity, LIGHT.ring.range, 2);
   // A little to the camera's side of the flames, so what faces the camera catches their light.
   light.position.set(0.14, LIGHT.ring.h, 0.14);
@@ -444,10 +396,12 @@ export function buildCampfire(r: number, withHearth = false): CampfireModel {
   const object = new THREE.Group();
   object.add(k.build(), ring, kindling, embers, flames, light, pool);
   if (hearth) object.add(hearth);
+  if (sparks) object.add(sparks.object);
 
   let fuel = 1;
   let tall = tallAt(1);
   let leap = 0;
+  let glow = 1;
   let [bright, onGround] = [LIGHT.ring.intensity, POOL.ring];
   const spread = (far: number) => {
     const { lerp } = THREE.MathUtils;
@@ -458,6 +412,8 @@ export function buildCampfire(r: number, withHearth = false): CampfireModel {
     pool.scale.setScalar(lerp(1, GLOW.hearth / GLOW.ring, far));
   };
   if (hearth) spread(1);
+  if (grand) besideLamp(object);
+  const big = grand ? GRAND : { tall: 1, wide: 1, light: 1 };
   return {
     object,
     ring,
@@ -470,6 +426,8 @@ export function buildCampfire(r: number, withHearth = false): CampfireModel {
       leap = 1;
     },
     tip: (out) => object.localToWorld(out.set(0, 0.03 + uniforms.tall.value, 0)),
+    glow: () => glow,
+    alight: () => fuel > 0,
     update(dt, now) {
       const t = now / 1000;
       tall += (tallAt(fuel) - tall) * (1 - Math.exp(-dt * 7));
@@ -477,14 +435,16 @@ export function buildCampfire(r: number, withHearth = false): CampfireModel {
       const heat = tall / TALL.full;
       const jump = leap * leap;
       uniforms.time.value = t % 1000;
-      uniforms.tall.value = tall * (1 + 0.42 * jump);
-      uniforms.wide.value = 0.13 + 0.09 * heat + 0.05 * jump;
+      uniforms.tall.value = tall * big.tall * (1 + 0.42 * jump);
+      uniforms.wide.value = (0.13 + 0.09 * heat + 0.05 * jump) * big.wide;
       flames.visible = tall > 0.03;
       const flicker = 1 + 0.05 * Math.sin(t * 7.3) + 0.035 * Math.sin(t * 12.7 + 1.3) + 0.03 * Math.sin(t * 19.1 + 0.4);
-      const glow = (EMBER_GLOW + (1 - EMBER_GLOW) * heat) * flicker * (1 + 0.45 * jump);
-      light.intensity = bright * glow;
-      poolMat.color.copy(poolColor).multiplyScalar(onGround * glow);
+      glow = (EMBER_GLOW + (1 - EMBER_GLOW) * heat) * flicker * (1 + 0.45 * jump);
+      light.intensity = bright * big.light * glow;
+      poolMat.color.copy(poolColor).multiplyScalar(onGround * big.light * glow);
       emberMat.color.setScalar((0.42 + 0.58 * Math.min(1, heat * 1.6)) * (0.88 + 0.12 * Math.sin(t * 1.9)));
+      sparks?.update(t % 1000);
+      if (sparks) sparks.lit.value = Math.min(1, heat * 1.2);
       kindling.scale.setScalar(0.62 + 0.38 * THREE.MathUtils.clamp(fuel, 0, 1));
     },
   };

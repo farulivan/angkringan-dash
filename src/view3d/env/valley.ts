@@ -5,6 +5,7 @@ import { radial, seeded } from '../../view/art';
 import { M } from '../camera';
 import { canvas, mistTexture } from '../materials';
 import { gameView } from '../plan';
+import { mesh } from './wicker';
 
 /**
  * The valley under the ridge: pine hills standing out of the mist, rice terraces, a village on a
@@ -238,8 +239,8 @@ function house(model: Model, p: THREE.Vector3, size: number, rand: () => number)
   quad(spot(x - a, h * 0.3, d + 0.004, WINDOW), spot(x + a, h * 0.3, d + 0.004, WINDOW), spot(x + a, h * 0.3 + b * 1.6, d + 0.004, WINDOW), spot(x - a, h * 0.3 + b * 1.6, d + 0.004, WINDOW));
 }
 
-/** Terraces, mist and haze over the model's own colours. */
-function landMaterial(time: { value: number }, mist: THREE.Texture): THREE.ShaderMaterial {
+/** Terraces, mist and haze over the model's own colours. The mist stands `rise` metres higher than on a clear night. */
+function landMaterial(time: { value: number }, mist: THREE.Texture, rise: number): THREE.ShaderMaterial {
   const color = (hex: string) => ({ value: tone(hex) });
   const town = beyond(onScreen(TOWN.right, TOWN.down));
   const near = beyond(onScreen(0, 0));
@@ -250,6 +251,7 @@ function landMaterial(time: { value: number }, mist: THREE.Texture): THREE.Shade
       time,
       mistMap: { value: mist },
       floorY: { value: VALLEY_Y },
+      rise: { value: rise },
       town: { value: town },
       // Projected onto this, a point reads 0 below the clearing and 1 at the top of the picture.
       away: { value: new THREE.Vector4(away.x, away.z, near.dot(away), 1 / away.lengthSq()) },
@@ -279,6 +281,7 @@ void main() {
 uniform float time;
 uniform sampler2D mistMap;
 uniform float floorY;
+uniform float rise;
 uniform vec3 town;
 uniform vec4 away;
 uniform vec3 mistLow;
@@ -309,8 +312,8 @@ void main() {
   vec2 q = vWorld.xz * 0.05;
   float n = texture2D( mistMap, q + time * vec2( 0.0042, 0.0018 ) ).r * 0.62 + texture2D( mistMap, q * 2.6 - time * vec2( 0.0061, 0.0034 ) ).r * 0.38;
   vec2 d = vWorld.xz - town.xz;
-  float close = exp( - dot( d, d ) / 13.0 );
-  float up = vWorld.y - floorY + ( n - 0.35 ) * 2.2;
+  float close = exp( - dot( d, d ) / ( 13.0 + rise * 9.0 ) );
+  float up = vWorld.y - floorY - rise + ( n - 0.35 ) * 2.2;
   float thick = 1.0 - smoothstep( 0.1, 1.55 - close * 0.7, up );
   vec3 veil = mix( mistLow, mistHigh, smoothstep( 0.2, 0.62, n ) );
   veil = mix( veil, glow, close * 0.62 );
@@ -368,8 +371,29 @@ function lightPoints(scene: THREE.Scene, spot: THREE.Texture, time: { value: num
   return points;
 }
 
-/** Everything below the ridge. `update` takes the time in seconds. */
-export function buildValley(scene: THREE.Scene): { update(now: number): void } {
+/** The sky, standing along the valley's far edge: how far it goes to each side, and its colours by metres up from the valley floor. */
+const SKY = {
+  down: LAND.down0 - 10,
+  right: [-1900, 1100],
+  clear: [[-1, '#a199cc'], [1.2, '#a199cc'], [3, '#7f78ab'], [6, '#5f588a'], [12, '#5f588a']],
+  misty: [[-1, '#a7a0d2'], [1.2, '#a7a0d2'], [3, '#8c85b6'], [6, '#726a9b'], [12, '#726a9b']],
+} as const;
+
+/** The night sky behind the far hills, palest where it meets them. Only the squarer screens reach up to it. */
+function buildSky(misty: boolean): THREE.Mesh {
+  const sides = SKY.right.map((right) => beyond(onScreen(right, SKY.down)));
+  const rows = misty ? SKY.misty : SKY.clear;
+  const g = mesh(
+    2,
+    rows.length,
+    (i, j) => sides[i].clone().setY(VALLEY_Y + rows[j][0]),
+    (_, j) => tone(rows[j][1]),
+  );
+  return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
+}
+
+/** Everything below the ridge, its mist standing `rise` metres higher than on a clear night. `update` takes the time in seconds. */
+export function buildValley(scene: THREE.Scene, rise = 0): { update(now: number): void } {
   const time = { value: 0 };
   const rand = seeded(29);
   const model = new Model();
@@ -409,10 +433,12 @@ export function buildValley(scene: THREE.Scene): { update(now: number): void } {
     }
   }
   const mist = mistTexture();
-  const mesh = new THREE.Mesh(model.build(), landMaterial(time, mist));
-  scene.add(mesh);
+  scene.add(new THREE.Mesh(model.build(), landMaterial(time, mist, rise)), buildSky(rise > 0));
 
   const spot = spotTexture();
+  /** Lights of one size. Through deep mist each is a wide, faint glow. */
+  const lights = (size: number, list: readonly Light[]) =>
+    lightPoints(scene, spot, time, size * (1 + rise * 0.7), list.map((l) => ({ ...l, bright: l.bright * (1 - rise * 0.34) })), rand);
   const tones = ['#ffd9a0', '#ffc98a', '#fff0cc', '#ffb98a', '#dfe6ff'];
   const pick = () => tones[Math.floor(rand() * tones.length)];
   const many = <T>(n: number, f: (i: number) => T) => Array.from({ length: n }, (_, i) => f(i));
@@ -420,23 +446,27 @@ export function buildValley(scene: THREE.Scene): { update(now: number): void } {
   const road = new THREE.CatmullRomCurve3(
     [[-1180, -520], [-900, -540], [-720, -470], [-560, -500], [-430, -482], [-320, -520], [-222, -560], [-300, -640], [-196, -700], [-318, -760], [-214, -816], [-330, -868]].map(([right, down]) => ground(right, down, 0.2)),
   );
-  lightPoints(scene, spot, time, 1.05, many(80, (i) => ({ at: road.getPointAt((i + 0.5) / 80), color: '#ffd49c', bright: 1.5 })), rand);
-  lightPoints(
-    scene,
-    spot,
-    time,
+  lights(1.05, many(80, (i) => ({ at: road.getPointAt((i + 0.5) / 80), color: '#ffd49c', bright: 1.5 })));
+  lights(
     0.86,
     many(190, () => {
       const [a, d] = [rand() * Math.PI * 2, Math.pow(rand(), 0.75) * 140];
       return { at: ground(TOWN.right + Math.cos(a) * d * 1.5, TOWN.down + Math.sin(a) * d * 0.72, 0.1 + rand() * 0.16), color: pick(), bright: 0.7 + rand() * 0.9 };
     }),
-    rand,
   );
   // Farms on their own out on the slopes.
-  lightPoints(scene, spot, time, 0.8, many(34, () => ({ at: ground(-1150 + rand() * 1250, -820 + rand() * 700, 0.2), color: pick(), bright: 0.5 + rand() * 0.4 })), rand);
+  lights(0.8, many(34, () => ({ at: ground(-1150 + rand() * 1250, -820 + rand() * 700, 0.2), color: pick(), bright: 0.5 + rand() * 0.4 })));
   // Two cars on the road, one each way.
-  const cars = lightPoints(scene, spot, time, 1.3, [{ at: road.getPointAt(0), color: '#fff6e0', bright: 1.5 }, { at: road.getPointAt(1), color: '#ffb0a0', bright: 1.2 }], rand);
+  const cars = lights(1.3, [{ at: road.getPointAt(0), color: '#fff6e0', bright: 1.5 }, { at: road.getPointAt(1), color: '#ffb0a0', bright: 1.2 }]);
   const spots = cars.geometry.attributes.position as THREE.BufferAttribute;
+
+  // Stars, more of them higher up, where the sky is darker.
+  const star = () => {
+    const p = beyond(onScreen(lerp(-1500, 400, rand()), SKY.down));
+    p.y += 2.2 + Math.sqrt(rand()) * 6;
+    return { at: p, color: '#eceaff', bright: 0.7 + rand() ** 3 * 1.5 };
+  };
+  if (!rise) lights(0.72, many(110, star));
 
   return {
     update(now) {

@@ -29,7 +29,7 @@ import { howToTab, settingsTab } from '../menuTabs';
 import { MENU, MenuSheet, type MenuTab } from '../menu';
 import { settings } from '../settings';
 import { clearRun, markSeen, recordRun, saveRun } from '../save';
-import { playShown, shownDecor, shownReveal, shownStall } from '../devStall';
+import { playShown, rollEvent, shownDecor, shownReveal, shownStall } from '../devStall';
 import { decorTexture, headTexture } from '../../view3d/portraits';
 import { num, t, t as tr } from '../i18n';
 
@@ -191,6 +191,8 @@ export class ShiftScene extends Phaser.Scene {
   private idleFor = 0;
   private musicTimer = 0;
   private coaching = false;
+  /** Tonight's event wears on everyone away from the campfire. */
+  private freezing = false;
   private seenTraits = new Set<Trait>();
   private offBlur?: () => void;
   /** What the night report needs: coins over time, storm-offs, dishes sold. */
@@ -239,7 +241,7 @@ export class ShiftScene extends Phaser.Scene {
   }
 
   create() {
-    this.run.ensureModifier();
+    rollEvent(this.run);
     saveRun(this.run);
     const { place } = this.run;
     const build = shownStall(place, this.run.stall());
@@ -260,13 +262,12 @@ export class ShiftScene extends Phaser.Scene {
     this.coaching = this.run.isTutorial;
 
     const mod = this.run.modifier;
+    this.freezing = (mod.chill ?? 1) > 1;
     this.world = new World3D(this.game, {
       place,
       name: t().brand.stall,
       build,
-      rain: !!mod.rain,
-      moon: mod.id === 'moon',
-      flicker: mod.id === 'dampCharcoal',
+      event: mod.id,
       reveal: this.reveal,
       newDecor: this.newDecor,
     });
@@ -286,7 +287,7 @@ export class ShiftScene extends Phaser.Scene {
     if (mod.fireworks) addFireworks(this);
 
     const fly: Fly = (...flight) => this.fly(...flight);
-    if (this.world.fire) this.fire = new FireView(this, this.sim, this.world, this.fx, fly);
+    if (this.world.fire) this.fire = new FireView(this, this.sim, this.world, this.fx, fly, (mod.burnMult ?? 1) < 1);
     if (this.world.camp) this.camp = new CampPerks(this, this.sim, this.world, this.fx, fly, (id) => this.unseen !== id);
     this.reviews = new Reviews(this);
     this.hud = new Hud(this, this.run, this.sim, () => this.togglePause());
@@ -1324,7 +1325,12 @@ export class ShiftScene extends Phaser.Scene {
 
       if (v.mood !== g.mood) this.applyMood(v, g.mood);
       if (v.state !== g.state) this.onGroupStateChange(g, v);
-      for (const m of v.members) m.char.eating = g.state === 'eating';
+      // Whoever the fire doesn't warm loses patience faster on a freezing night, and their breath shows it.
+      const cold = this.freezing && g.state !== 'eating' && g.state !== 'leaving' && !(g.tableId !== null && this.sim.isWarm(g.tableId));
+      for (const m of v.members) {
+        m.char.eating = g.state === 'eating';
+        m.cold = cold;
+      }
 
       // The UI follows its anchor smoothly. Over a table, the hearts and the bubble together sit
       // over the middle of it.
@@ -1898,7 +1904,7 @@ export class ShiftScene extends Phaser.Scene {
       const tag = this.add.container(0, 0).setDepth(DEPTH.groupUi + 2);
       const g = sim.groups.get(d.groupId);
       tag.add(this.add.image(0, 0, pinKey(this)).setOrigin(0.5, pinOrigin));
-      if (g) tag.add(this.add.image(0, 2, headTexture(this, g.members[0])).setScale(46 / 128));
+      if (g) tag.add(this.add.image(0, 2, headTexture(this, g.members[0], this.world.event)).setScale(46 / 128));
       tag.setScale(0);
       this.tweens.add({ targets: tag, scale: markScale(), duration: 260, ease: 'Back.easeOut', onComplete: () => tag.setData('shown', true) });
       this.passPlates.set(d.id, { dishId: d.id, groupId: d.groupId, dish: d.dish, obj, slot, tag });

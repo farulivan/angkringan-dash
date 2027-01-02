@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import * as THREE from 'three';
+import type { EventId } from '../sim/content';
 import type { PhotoPlace, Seat } from '../sim/layout';
 import { PHOTO, onDeck } from '../sim/places/forestLayout';
 import type { Group, Member } from '../sim/shift';
@@ -118,7 +119,7 @@ export class WayOut {
     const at = places[on.length];
     on.push({ m, member, at, done });
     // A face that hasn't been drawn yet takes a moment, so each is drawn on its own.
-    headTexture(this.scene, member);
+    headTexture(this.scene, member, this.world.event);
     m.rest = at.face;
     const ready = () => {
       if (++shot.ready === places.length) this.scene.time.delayedCall(SETTLE, () => this.pose(shot));
@@ -177,7 +178,7 @@ export class WayOut {
   private sendPrint(members: Member[], from: { x: number; y: number }) {
     const { scene } = this;
     const k = markScale();
-    const print = buildPrint(scene, members).setPosition(from.x, from.y).setScale(0).setDepth(DEPTH.fx + 2);
+    const print = buildPrint(scene, members, this.world.event).setPosition(from.x, from.y).setScale(0).setDepth(DEPTH.fx + 2);
     const half = (PRINT.w / 2 + 10) * k;
     const edge = this.inHeart(-PHOTO.frame.half, 135);
     const at = { x: Math.max(safe().left + half, edge.x - half), y: edge.y };
@@ -278,8 +279,8 @@ const FACES: Record<number, [x: number, y: number, size: number][]> = {
 };
 
 /** The photo on paper: everyone's faces in front of the heart, in the places they stood in. */
-function buildPrint(scene: Phaser.Scene, members: Member[]): Phaser.GameObjects.Container {
+function buildPrint(scene: Phaser.Scene, members: Member[], event?: EventId): Phaser.GameObjects.Container {
   const picture = (key: string) => scene.add.image(0, 0, key).setScale(1 / PRINT.res);
-  const faces = FACES[members.length].map(([x, y, size], i) => scene.add.image(x, y + PRINT.view.y, headTexture(scene, members[i])).setDisplaySize(size, size));
+  const faces = FACES[members.length].map(([x, y, size], i) => scene.add.image(x, y + PRINT.view.y, headTexture(scene, members[i], event)).setDisplaySize(size, size));
   return scene.add.container(0, 0, [picture('printView'), ...faces, picture('print')]);
 }

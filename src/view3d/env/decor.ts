@@ -3,7 +3,11 @@ import { seeded } from '../../view/art';
 import { propEyes } from '../actors/head';
 import { G, Kit, paintGradient, xform } from '../geom';
 import { PAL } from '../materials';
+import { TENTS, buildTent } from './camp';
+import { buildFirefly, buildGlowMushrooms, buildHydrangeas, buildSignpost, buildWindChimes } from './forestDecor';
+import { buildJeep } from './jeep';
 import { buildBananaPlant, buildBecak, buildPlant, buildShopOpen, buildShopfront, ropeSpan } from './props';
+import { buildTentLights } from './tentLights';
 import { BIRDCAGE_ARM } from '../../sim/places/townLayout';
 import type { DecorId } from '../../sim/content';
 
@@ -505,13 +509,22 @@ export function buildDecorationFlags(posts: number[], z: number): LiveDecor & { 
 // Pictures
 // ---------------------------------------------------------------------------
 
+/** How the night report pictures a piece of decor. */
+export interface DecorPicture {
+  object: THREE.Object3D;
+  /** The angle it's seen from: round it from the front, and from above, in radians. */
+  yaw: number;
+  pitch: number;
+  /** The part of it to fill the picture with, when that isn't all of it. */
+  frame?: THREE.Sphere;
+}
+
 /**
- * A piece of decor as the night report pictures it: the model, and the angle it's seen from
- * (yaw round it from the front, and pitch from above, in radians). The shops are pictured as one
- * small shop open late, the decoration flags as one string on its rope, and the birdcage as the
- * cage alone, without its tall stand.
+ * The model the night report pictures for a piece of decor. The shops are pictured as one small
+ * shop open late, the decoration flags as one string on its rope, and the birdcage as the cage
+ * alone, without its tall stand.
  */
-export function decorModel(id: DecorId): { object: THREE.Object3D; yaw: number; pitch: number } {
+export function decorModel(id: DecorId): DecorPicture {
   switch (id) {
     case 'snakePlant':
       return { object: buildPlant(1.05), yaw: 0.3, pitch: 0.5 };
@@ -540,5 +553,24 @@ export function decorModel(id: DecorId): { object: THREE.Object3D; yaw: number; 
       object.add(k.build(), buildDecorationFlags([0, 1.3], 0).object);
       return { object, yaw: 0.2, pitch: 0.3 };
     }
+    case 'mushrooms':
+      return { object: buildGlowMushrooms().object, yaw: 0, pitch: 0.42 };
+    case 'signpost':
+      // The boards, and as much of the post as fits under them.
+      return { object: buildSignpost(), yaw: 0, pitch: 0.16, frame: new THREE.Sphere(v3(0, 0.99, 0), 0.43) };
+    case 'hydrangeas':
+      return { object: buildHydrangeas(), yaw: 0, pitch: 0.5 };
+    case 'chimes':
+      // The shell and the tubes: with the sail under them they'd be too thin to read.
+      return { object: buildWindChimes().object, yaw: Math.PI / 4, pitch: 0.24, frame: new THREE.Sphere(v3(0, -0.4, 0), 0.38) };
+    case 'jeep':
+      return { object: buildJeep(), yaw: 0.62, pitch: 0.36, frame: new THREE.Sphere(v3(0, 0.72, 0), 1.24) };
+    case 'tentLights': {
+      const object = new THREE.Group();
+      object.add(buildTent(TENTS[0]), buildTentLights([{ x: 0, z: 0, face: 0, tent: 0 }]).group);
+      return { object, yaw: -0.42, pitch: 0.42, frame: new THREE.Sphere(v3(0, 0.44, 0), 0.98) };
+    }
+    case 'fireflies':
+      return { object: buildFirefly(), yaw: 0.34, pitch: 0.08, frame: new THREE.Sphere(v3(0, 0.008, 0), 0.345) };
   }
 }

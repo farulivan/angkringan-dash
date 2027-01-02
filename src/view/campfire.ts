@@ -46,6 +46,8 @@ export class FireView {
     private readonly world: World3D,
     private readonly fx: Fx,
     private readonly fly: Fly,
+    /** Tonight's wood is damp, so the fire smokes even while it burns. */
+    private readonly damp: boolean,
   ) {
     this.at = plan().fire!;
     this.high = world.camp?.kettle ? MARK.fire.h.kettle : MARK.fire.h.flames;
@@ -63,7 +65,7 @@ export class FireView {
         blendMode: Phaser.BlendModes.ADD,
       })
       .setDepth(DEPTH.groupUi - 20);
-    // A wisp off the embers once it's out.
+    // A wisp off the embers once it's out, or off damp wood all night.
     this.smoke = scene.add
       .particles(0, 0, 'curl', {
         x: { min: -9, max: 9 },
@@ -75,7 +77,7 @@ export class FireView {
         rotate: { min: -14, max: 14 },
         tint: FX.stoveSmoke,
         frequency: 420,
-        emitting: false,
+        emitting: damp,
       })
       .setDepth(DEPTH.groupUi - 20);
     this.gauge = new Gauge(scene, 0, 0, 'campfire', MARK.fire.r);
@@ -114,13 +116,13 @@ export class FireView {
       this.band = band;
       if (band === 'out') this.sparks.stop();
       else this.sparks.start().setFrequency(SPARKS[band]);
-      if (band === 'out') this.smoke.start();
+      if (band === 'out' || this.damp) this.smoke.start();
       else this.smoke.stop(true);
     }
     const flames = world.project(at.x, at.y, 40);
     this.sparks.setPosition(flames.x, flames.y);
-    const bed = world.project(at.x, at.y, 24);
-    this.smoke.setPosition(bed.x, bed.y);
+    const top = world.project(at.x, at.y, band === 'out' ? 24 : 58);
+    this.smoke.setPosition(top.x, top.y);
 
     const now = this.scene.time.now;
     const beat = band === 'high' ? 0 : band === 'low' ? Math.sin(now / 150) * 0.06 : Math.sin(now / 110) * 0.09;
