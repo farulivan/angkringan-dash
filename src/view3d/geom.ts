@@ -530,6 +530,18 @@ export class Kit {
 }
 
 /**
+ * Free the geometry and the bones under a node. Materials are left alone: characters and dishes
+ * share them, and freeing one in use would make the renderer recompile its shader mid-shift.
+ */
+export function disposeGeometry(root: THREE.Object3D) {
+  root.traverse((o) => {
+    const m = o as THREE.SkinnedMesh;
+    m.geometry?.dispose();
+    m.skeleton?.dispose();
+  });
+}
+
+/**
  * Static batching: bake every mesh under `root` into world space and merge meshes that share a
  * material. Only for scenery that never moves; textured meshes keep their own draw call.
  */

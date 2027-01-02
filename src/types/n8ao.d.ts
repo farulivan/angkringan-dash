@@ -21,6 +21,8 @@ declare module 'n8ao' {
   export class N8AOPostPass extends Pass {
     constructor(scene: Scene, camera: Camera, width?: number, height?: number);
     configuration: N8AOConfiguration;
+    /** The depth levels the occlusion is sampled from. The pass doesn't free it with the rest. */
+    depthMipAtlas: { dispose(): void };
     setQualityMode(mode: 'Performance' | 'Low' | 'Medium' | 'High' | 'Ultra'): void;
     setSize(width: number, height: number): void;
   }

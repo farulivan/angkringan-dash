@@ -88,5 +88,7 @@ export class Post {
 
   dispose() {
     this.composer.dispose();
+    // The composer frees a pass's own render targets, and n8ao keeps this one a level deeper.
+    this.ao?.depthMipAtlas.dispose();
   }
 }

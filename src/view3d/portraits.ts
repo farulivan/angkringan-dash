@@ -5,6 +5,7 @@ import { Character } from './actors/character';
 import { OUTFITS, guestOutfit } from './actors/outfits';
 import { SPECIES } from './actors/species';
 import { decorModel } from './env/decor';
+import { disposeGeometry } from './geom';
 import { Stage } from './stage';
 import type { DecorId } from '../sim/content';
 import type { Member } from '../sim/shift';
@@ -123,5 +124,5 @@ function snapshot(scene: Phaser.Scene, key: string, subject: THREE.Object3D, cam
   scene.textures.addCanvas(key, canvas);
 
   target.dispose();
-  subject.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+  disposeGeometry(subject);
 }
