@@ -274,6 +274,25 @@ export function blockAt(x: number, y: number, hx: number, hy: number, h0: number
   return { x0: x - hx, x1: x + hx, y0: y - hy, y1: y + hy, h0, h1 };
 }
 
+/** Where a group stands for a photo together on its way out. */
+export interface PhotoSpot {
+  /** Everyone gets on and off here. */
+  way: Vec;
+  /** A place each for `size` guests, in the order they get there: whoever goes furthest in comes first. */
+  places(size: number): PhotoPlace[];
+}
+
+export interface PhotoPlace extends Stand {
+  /** For a place on the bench, where they hop up from. */
+  foot?: Vec;
+}
+
+/** What a diner stops for on the way out. */
+export interface Stops {
+  photo?: boolean;
+  snacks?: boolean;
+}
+
 /** A campfire the hero keeps lit. It warms the tables beside it. */
 export interface Campfire extends Vec {
   /** Out to the edge of its ring of stones. */
@@ -314,6 +333,11 @@ export interface Layout {
   tableExit(from: Seat): Vec[];
   /** The same with a stop at the tip box, in a place where the stall can have one. */
   tipExit?(from: Seat): { toBox: Vec[]; away: Vec[] };
+  /** The same in legs, one to each stop in turn and the last one out, in a place with somewhere to stop. */
+  exitBy?(from: Seat, stops: Stops): Vec[][];
+  photo?: PhotoSpot;
+  /** Where a diner stands to take something home. */
+  snacks?: Stand;
   /** For a group that gives up while carried: where it's set down, then the way out. */
   dropExit(at: Vec): Vec[];
 }
