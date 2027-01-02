@@ -8,7 +8,7 @@ import { buildMist } from '../env/air';
 import { buildBackpack, buildBoots, buildRailing, buildSpringPipe, buildTent, buildTrunkLamp, flagstone, trailStep, type TentTones } from '../env/camp';
 import { buildCampfire, buildChoppingBlock, buildLogRack, buildWoodpile } from '../env/campfire';
 import { Mugs, SARONG_COUNT, buildDrum, buildFireKettle, buildSarong, buildSinger, buildTrailLantern, type CampThings } from '../env/campPerks';
-import { buildGlowMushrooms, buildHydrangeas, buildSignpost } from '../env/forestDecor';
+import { buildGlowMushrooms, buildHydrangeas, buildSignpost, buildWindChimes } from '../env/forestDecor';
 import { buildPines, crown, fern, flowers, grass, pineCone, stone, treeFern, type Pine } from '../env/forest';
 import { FloorPaint, buildForestFloor, lightPool } from '../env/ground';
 import { buildWashStation } from '../env/props';
@@ -624,6 +624,13 @@ function buildDecor({ scene, statics, opts, reveals, ticks }: Site) {
   };
   if (decor.has('signpost')) stand('signpost', buildSignpost());
   if (decor.has('hydrangeas')) stand('hydrangeas', buildHydrangeas());
+  if (decor.has('chimes')) {
+    const chimes = buildWindChimes();
+    const { x, y } = middle(DECOR_ROOM.chimes);
+    scene.add(put(chimes.object, x, y, DECOR_ROOM.chimes.h1));
+    reveals.piece('chimes', chimes.object);
+    ticks.push((dt, now) => chimes.update(dt, now / 1000));
+  }
 }
 
 /** Each trail lantern's glow on the ground, and the one light that stands for all three. */

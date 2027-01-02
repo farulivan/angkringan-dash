@@ -115,12 +115,14 @@ function lantern(right: number, down: number): Block {
   return blockAt(p.x, p.y, 14, 14, 0, 127);
 }
 
-/** The room the decor on the floor takes. */
+/** The room the decor takes. */
 export const DECOR_ROOM = {
   /** Left of the lanterns, so it hides none of them and none of the line. */
   signpost: blockAt(onScreen(305, 235).x, onScreen(305, 235).y, 22, 22, 0, 150),
   mushrooms: blockAt(-50, 350, 28, 28, 0, 47),
   hydrangeas: blockAt(298, 44, 28, 28, 0, 65),
+  /** Hung from the branch that holds the trail's lamp, between the lamp and the trunk. */
+  chimes: blockAt(onScreen(683, -236).x, onScreen(683, -236).y, 10, 10, 90, 195),
 };
 
 /** The railing along the edge of the ridge, from behind the photo spot down to the way out. */

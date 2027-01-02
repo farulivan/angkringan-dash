@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seeded } from '../../view/art';
-import { G, Kit, paintGradient, paintRows, xform } from '../geom';
+import { G, Kit, finishMaterial, paintGradient, paintRows, xform } from '../geom';
 import { PAL, SIGN_SHAPE, TRAIL_SIGNS, trailSignTexture } from '../materials';
+import { IJUK } from './camp';
+import type { LiveDecor } from './decor';
 import { grass, stone } from './forest';
 import { buildMotes, type Mote, type Motes } from './motes';
 import { mesh } from './wicker';
@@ -331,4 +333,89 @@ export function buildHydrangeas(): THREE.Group {
     stone(k, rand, Math.sin(a) * 0.31, Math.cos(a) * 0.29, 0.13 + rand() * 0.06, 0.07 + rand() * 0.03, 0.45);
   }
   return k.build();
+}
+
+// ---------------------------------------------------------------------------
+// Bamboo wind chimes
+// ---------------------------------------------------------------------------
+
+/** How long each tube is, going round, and how thick, and how far out from the middle they hang. */
+const TUBES = [0.36, 0.43, 0.51, 0.61, 0.54, 0.44];
+const TUBE = { r: 0.0255, out: 0.078 };
+/** Bamboo paler than it looks by day: the night takes the warmth out of it. */
+const CULM = '#ffe3a8';
+
+/** One tube a metre long, hanging from the origin: a joint and a dyed band near the top, its foot cut on a slant. */
+function chimeTube(): THREE.BufferGeometry {
+  const { r } = TUBE;
+  const [pink, white] = ['#f7b3c4', '#fff8ea'];
+  const rows: [y: number, out: number, tone: string][] = [
+    [-1, 1, '#f0cd8e'], [-0.88, 1, CULM],
+    [-0.34, 1, CULM], [-0.34, 1.03, white], [-0.3, 1.03, white], [-0.3, 1.03, pink], [-0.2, 1.03, pink], [-0.2, 1, CULM],
+    [-0.04, 1, CULM], [-0.02, 1.12, '#dcb877'], [0, 1, CULM],
+  ];
+  const tube = paintRows(G.lathe(rows.map(([y, out]) => [r * out, y]), 14), rows.map(([, , tone]) => tone));
+  const { position } = tube.attributes;
+  for (let i = 0; i < position.count; i++) if (position.getY(i) < -0.99) position.setY(i, -0.95 - (position.getX(i) / r) * 0.06);
+  const k = new Kit();
+  k.addPainted('toy', tube);
+  k.add('toy', G.cyl(r, r, 0.004, 14), '#e9c384', { y: -0.001 });
+  return (k.build().children[0] as THREE.Mesh).geometry;
+}
+
+/**
+ * Bamboo tubes of different lengths under half a coconut shell, hanging from the origin. The wind
+ * comes and goes: it sets the tubes knocking against the disc between them, and turns the sail
+ * under it.
+ */
+export function buildWindChimes(): LiveDecor {
+  const object = new THREE.Group();
+  const top = new Kit();
+  // Tied round the branch it hangs from, which is 5 cm thick.
+  top.add('cloth', G.torus(0.03, 0.006, TAU, 6, 16), IJUK, { y: 0.026, ry: 0.9 });
+  const shell = -0.1;
+  top.add('toy', G.between(v3(0, 0, 0), v3(0, shell, 0), 0.0055, 5), IJUK);
+  top.add('toy', G.ball(0.02, 12, 9), '#f2c07e', { y: shell + 0.015 });
+  const coconut: [r: number, y: number, tone: string][] = [
+    [0.001, -0.065, '#7b5a50'], [0.097, -0.065, '#7b5a50'], [0.107, -0.055, '#d9ab7c'], [0.104, -0.038, '#a87a62'], [0.085, -0.012, '#956b58'], [0.05, 0.004, '#8a6253'], [0.001, 0.009, '#8a6253'],
+  ];
+  top.addPainted('toy', paintRows(G.lathe(coconut.map(([r, y]) => [r, y]), 26), coconut.map(([, , tone]) => tone)), { y: shell });
+
+  const tubes = new THREE.InstancedMesh(chimeTube(), finishMaterial('toy'), TUBES.length);
+  tubes.castShadow = tubes.receiveShadow = true;
+  tubes.frustumCulled = false;
+  tubes.position.y = shell - 0.056;
+
+  const clapper = new THREE.Group();
+  clapper.position.y = shell - 0.06;
+  const mid = new Kit();
+  mid.add('toy', G.between(v3(0, 0, 0), v3(0, -0.76, 0), 0.004, 5), IJUK);
+  mid.addPainted('toy', paintRows(G.lathe([[0.001, -0.015], [0.042, -0.015], [0.045, 0], [0.042, 0.015], [0.001, 0.015]], 20), ['#9a7663', '#9a7663', '#c99f80', '#c99f80', '#c99f80']), { y: -0.25 });
+  // The sail is two leaves of thin wood, the smaller one on both faces of the larger.
+  const leaf = new THREE.Shape();
+  leaf.moveTo(0, 0.1);
+  leaf.bezierCurveTo(0.015, 0.05, 0.07, 0.03, 0.07, -0.03);
+  leaf.bezierCurveTo(0.07, -0.07, 0.035, -0.09, 0, -0.09);
+  leaf.bezierCurveTo(-0.035, -0.09, -0.07, -0.07, -0.07, -0.03);
+  leaf.bezierCurveTo(-0.07, 0.03, -0.015, 0.05, 0, 0.1);
+  for (const [size, thick, tone] of [[1, 0.01, '#f4c684'], [0.68, 0.016, '#f9bccb']] as const) {
+    mid.add('toy', new THREE.ExtrudeGeometry(leaf, { depth: thick, bevelEnabled: false, curveSegments: 8 }).translate(0, 0, -thick / 2), tone, { y: -0.85, sx: size, sy: size });
+  }
+  clapper.add(mid.build());
+  object.add(top.build(), tubes, clapper);
+
+  const [m, q, at, size, lean] = [new THREE.Matrix4(), new THREE.Quaternion(), v3(0, 0, 0), v3(0, 0, 0), new THREE.Euler()];
+  const swing = (now: number) => {
+    const gust = 0.55 + 0.45 * Math.sin(now * 0.43) * Math.sin(now * 0.27 + 1);
+    object.rotation.set(Math.sin(now * 1.15) * 0.03 * gust, Math.PI / 4 + Math.sin(now * 0.37) * 0.3, Math.sin(now * 1.4 + 0.6) * 0.045 * gust);
+    TUBES.forEach((len, i) => {
+      const a = (i / TUBES.length) * TAU + 0.4;
+      lean.set(Math.sin(now * 2.2 + i * 1.9) * 0.085 * gust, 0, Math.sin(now * 1.8 + i * 2.7) * 0.085 * gust);
+      tubes.setMatrixAt(i, m.compose(at.set(Math.sin(a) * TUBE.out, 0, Math.cos(a) * TUBE.out), q.setFromEuler(lean), size.set(1, len, 1)));
+    });
+    tubes.instanceMatrix.needsUpdate = true;
+    clapper.rotation.set(Math.sin(now * 1.6 + 2) * 0.07 * gust, Math.sin(now * 0.9) * 0.9 * gust, Math.sin(now * 1.3) * 0.08 * gust);
+  };
+  swing(0);
+  return { object, update: (_, now) => swing(now) };
 }

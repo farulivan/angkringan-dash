@@ -3,7 +3,7 @@ import { seeded } from '../../view/art';
 import { propEyes } from '../actors/head';
 import { G, Kit, paintGradient, xform } from '../geom';
 import { PAL } from '../materials';
-import { buildGlowMushrooms, buildHydrangeas, buildSignpost } from './forestDecor';
+import { buildGlowMushrooms, buildHydrangeas, buildSignpost, buildWindChimes } from './forestDecor';
 import { buildBananaPlant, buildBecak, buildPlant, buildShopOpen, buildShopfront, ropeSpan } from './props';
 import { BIRDCAGE_ARM } from '../../sim/places/townLayout';
 import type { DecorId } from '../../sim/content';
@@ -557,5 +557,8 @@ export function decorModel(id: DecorId): DecorPicture {
       return { object: buildSignpost(), yaw: 0, pitch: 0.16, frame: new THREE.Sphere(v3(0, 0.99, 0), 0.43) };
     case 'hydrangeas':
       return { object: buildHydrangeas(), yaw: 0, pitch: 0.5 };
+    case 'chimes':
+      // The shell and the tubes: with the sail under them they'd be too thin to read.
+      return { object: buildWindChimes().object, yaw: Math.PI / 4, pitch: 0.24, frame: new THREE.Sphere(v3(0, -0.4, 0), 0.38) };
   }
 }

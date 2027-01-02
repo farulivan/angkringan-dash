@@ -13,7 +13,7 @@ import { petromax } from './stall';
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 /** Sugar-palm fibre (ijuk), the dark cord bamboo is lashed with. */
-const IJUK = '#5f4f63';
+export const IJUK = '#5f4f63';
 
 /** Three turns of cord round a crossing at (x, y, z), the middle one straight and the others aslant. */
 export function lashing(k: Kit, x: number, y: number, z: number, r: number) {

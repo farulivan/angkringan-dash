@@ -410,6 +410,7 @@ export const en = {
     mushrooms: { name: 'Glowing Mushrooms' },
     signpost: { name: 'Trail Signpost' },
     hydrangeas: { name: 'Hydrangeas' },
+    chimes: { name: 'Bamboo Wind Chimes' },
   },
 
   event: {
