@@ -31,7 +31,7 @@ export const forest: Place = {
   tableOrder: [4, 5, 3, 2],
   perks: ['table', 'sandals', 'tray', 'burner', 'firewood', 'hearth', 'sarong', 'ginger', 'photo', 'snack', 'basket', 'kentongan', 'lanterns', 'songs'],
   decor: [],
-  events: ['clear', 'moon', 'critic', 'celebrity'],
+  events: ['clear', 'moon', 'mist', 'coldSnap', 'campfireNight', 'celebrity', 'hikers', 'scouts', 'critic'],
   // The animals of the ridge first, then the ones who walked up from the town.
   guests: [
     'boar', 'deer', 'eagle', 'flyingFox', 'langur', 'leopard', 'loris', 'luwak', 'pangolin', 'peafowl', 'porcupine', 'squirrel',

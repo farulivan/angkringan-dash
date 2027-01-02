@@ -406,5 +406,10 @@ export const id: Strings = {
     rush: { name: 'Jam Sibuk', desc: 'Tamu datang bergelombang, dengan jeda sepi di antaranya. Tip naik 15%.' },
     tour: { name: 'Bus Wisata', desc: 'Banyak rombongan besar malam ini. Targetnya sedikit lebih tinggi.' },
     celebrity: { name: 'Artis Mampir', desc: 'Ada artis yang akan datang. Kalau ia senang, semua meja ikut ceria.' },
+    mist: { name: 'Kabut', desc: 'Kayu bakarnya lembap, jadi api unggun 40% lebih cepat padam. Tip naik 25%.' },
+    coldSnap: { name: 'Bediding', desc: 'Malam ini dingin sekali. Jauh dari api unggun, kesabaran tamu habis 20% lebih cepat.' },
+    campfireNight: { name: 'Malam Keakraban', desc: 'Tamu 30% lebih banyak, dan lebih banyak yang ceria. Targetnya juga naik.' },
+    hikers: { name: 'Rombongan Turun Gunung', desc: 'Pendaki yang baru turun mampir bergelombang, dengan jeda sepi di antaranya. Tip naik 15%.' },
+    scouts: { name: 'Persami', desc: 'Ada Pramuka berkemah di dekat sini, jadi banyak rombongan besar. Targetnya sedikit lebih tinggi.' },
   },
 };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BASE_STATS, CLASSIC_NIGHTS, DISHES, EVENTS_FROM, MODIFIERS, TRAITS, TUNING, UPGRADES, nightDef, starThresholds, starsFor, type PerkId, type Trait } from '../src/sim/content';
+import { BASE_STATS, CLASSIC_NIGHTS, DISHES, EVENTS_FROM, MODIFIERS, TRAITS, TUNING, UPGRADES, nightDef, starThresholds, starsFor, type EventId, type PerkId, type Trait } from '../src/sim/content';
 import { ShiftSim, FIXED_DT, LONG_LINE, lineBackedUp, type ShiftResult } from '../src/sim/shift';
 import { Bot } from '../src/sim/bot';
 import { Run, type RunSave } from '../src/sim/run';
@@ -306,6 +306,38 @@ describe('the campfire', () => {
     expect(sim.fuel).toBeGreaterThan(0.95);
     expect(sim.drainEvents()).toContainEqual({ type: 'fireFed', relit: true });
     expect(sim.hero.hands).toHaveLength(1);
+  });
+
+  it('bites harder away from the fire on a cold night, and no more than usual beside it', () => {
+    const calm = byTheFire({ burn: 60 });
+    const cold = byTheFire({ burn: 60, chill: 1.2 });
+    const [near, far] = [calm, cold].map((sim) => {
+      runFor(sim, TUNING.firstSpawn + 0.5);
+      const [diner, waiting] = sim.queue;
+      sim.seat(diner, 0);
+      runFor(sim, TUNING.seatingTime + TUNING.browse[1] + 0.1);
+      return { sim, diner, waiting };
+    });
+    expect(lost(far.sim, far.waiting) / lost(near.sim, near.waiting)).toBeCloseTo(1.2);
+    expect(lost(far.sim, far.diner) / lost(near.sim, near.diner)).toBeCloseTo(1);
+    far.sim.fuel = near.sim.fuel = 0;
+    expect(lost(far.sim, far.diner) / lost(near.sim, near.diner)).toBeCloseTo(1.2);
+  });
+
+  it('dies down 40% faster in the mist, whatever the firewood', () => {
+    for (const perks of [[], [UPGRADES.firewood]]) {
+      const run = new Run({ place: 'forest', seed: 3 });
+      for (const p of perks) run.takePerk(p);
+      const burnt = (event: EventId) => {
+        run.modifier = MODIFIERS[event];
+        const { stats } = run.shiftConfig();
+        const sim = byTheFire({ burn: 60, stats });
+        runFor(sim, 5);
+        return 1 - sim.fuel;
+      };
+      run.ensureModifier();
+      expect(burnt('mist') / burnt('clear')).toBeCloseTo(1.4);
+    }
   });
 
   it('burns out sooner each night, and never in less than half a minute', () => {

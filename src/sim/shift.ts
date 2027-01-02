@@ -198,6 +198,8 @@ export interface ShiftConfig {
   maxGroups?: number;
   /** Seconds the campfire takes to burn out from full, in a place that has one. */
   burn?: number;
+  /** How much faster patience falls away from the campfire, on a cold night. */
+  chill?: number;
 }
 
 export interface ShiftResult {
@@ -548,11 +550,11 @@ export class ShiftSim {
     else if (before >= TUNING.lowFire && this.fuel < TUNING.lowFire) this.emit({ type: 'fireLow' });
   }
 
-  /** What the campfire does to how fast a group's patience drains. */
+  /** What the campfire and the cold do to how fast a group's patience drains. */
   private chill(g: Group): number {
     if (!this.layout.fire) return 1;
-    if (this.fuel <= 0) return TUNING.coldDrain;
-    return g.tableId !== null && this.isWarm(g.tableId) ? TUNING.warmDrain : 1;
+    if (g.tableId !== null && this.isWarm(g.tableId)) return TUNING.warmDrain;
+    return (this.fuel > 0 ? 1 : TUNING.coldDrain) * (this.cfg.chill ?? 1);
   }
 
   private rollTrait(): Trait {

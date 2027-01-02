@@ -196,6 +196,7 @@ export class Run {
       tipMult: this.stats.tipMult * (m.tipMult ?? 1),
       cookMult: this.stats.cookMult * (m.cookMult ?? 1),
       drainMult: this.stats.drainMult * (m.drainMult ?? 1) * diff.drainMult * (def.drain ?? 1),
+      burnMult: this.stats.burnMult * (m.burnMult ?? 1),
     };
     const moods: Record<Mood, number> = {
       sunny: def.moods.sunny + (m.sunnyBonus ?? 0) + this.stats.sunnyBonus,
@@ -223,6 +224,7 @@ export class Run {
       waves: !!m.waves,
       maxGroups: def.maxGroups,
       burn: def.burn,
+      chill: m.chill,
     };
   }
 
