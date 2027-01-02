@@ -1,15 +1,27 @@
 import * as THREE from 'three';
 import type { DecorId, PerkId } from '../sim/content';
-import type { BulbString } from './env/props';
 
 /** Something in the stall for the first time tonight: a perk picked, or decor the stars brought. */
 export type NewThing = PerkId | DecorId;
+
+/** A string of lights that comes on bulb by bulb, or several that come on together. */
+export interface LightString {
+  readonly group: THREE.Object3D;
+  /** How many bulbs each of them has. */
+  readonly length: number;
+  /** Light only the first `n` bulbs along. */
+  light(n: number): void;
+  /** Where bulb `i` is, in world metres. */
+  bulbAt(i: number): THREE.Vector3;
+  /** What the bulbs are wound round, if anything, for their name to stay clear of. */
+  readonly box?: THREE.Box3;
+}
 
 /** One piece of a new perk or decor coming in, for the scene to answer with a sparkle and a sound. */
 export interface RevealBeat {
   /** Over the piece, in world metres. */
   at: THREE.Vector3;
-  /** The space the piece takes; a bulb has none. */
+  /** The space the piece takes; a bulb on a wire overhead has none. */
   box?: THREE.Box3;
   /** Seconds after the reveal starts. */
   delay: number;
@@ -61,7 +73,7 @@ export class Reveals {
   /** Pieces growing in, each with the time since it started (negative while it waits its turn). */
   private readonly pops: { piece: Piece; t: number }[] = [];
   /** A new string of lights, dark until the reveal lights it bulb by bulb. */
-  private string: { bulbs: BulbString; t: number | null } | null = null;
+  private string: { id: NewThing; bulbs: LightString; t: number | null } | null = null;
   /** What a new thing adds to the night's light, turned up from none to all as it's revealed. */
   private readonly warmUps = new Map<NewThing, ((k: number) => void)[]>();
   /** The ones turning up by the clock, each with the time since it started (negative while its thing still pops in). */
@@ -115,11 +127,11 @@ export class Reveals {
   }
 
   /** Note tonight's new string of lights: its wire goes up once the new poles stand, and the bulbs come on after. */
-  bulbs(bulbs: BulbString) {
-    if (!this.isNew('lights')) return;
+  bulbs(id: NewThing, bulbs: LightString) {
+    if (!this.isNew(id)) return;
     bulbs.light(0);
     bulbs.group.visible = false;
-    this.string = { bulbs, t: null };
+    this.string = { id, bulbs, t: null };
   }
 
   /** Put everything new out of sight. The place is built by now. */
@@ -149,11 +161,11 @@ export class Reveals {
       return { at: box.getCenter(new THREE.Vector3()).setY(box.max.y), box: box.clone(), delay: i * gap };
     });
     const after = pieces.length * gap;
-    const lit = id === 'lights' ? this.string : null;
+    const lit = this.string?.id === id ? this.string : null;
     if (!lit) this.warming.push({ sets: this.warmUps.get(id) ?? [], t: -after });
     else {
       lit.t = -after;
-      for (let i = 0; i < lit.bulbs.length; i++) beats.push({ at: lit.bulbs.bulbAt(i), delay: after + (i + 1) * BULB_STEP });
+      for (let i = 0; i < lit.bulbs.length; i++) beats.push({ at: lit.bulbs.bulbAt(i), box: lit.bulbs.box, delay: after + (i + 1) * BULB_STEP });
     }
     return beats;
   }
@@ -190,7 +202,7 @@ export class Reveals {
       lit.bulbs.group.visible = true;
       lit.bulbs.light(lit.t / BULB_STEP);
       const k = THREE.MathUtils.clamp(lit.t / (BULB_STEP * lit.bulbs.length), 0, 1);
-      for (const set of this.warmUps.get('lights') ?? []) set(THREE.MathUtils.smoothstep(k, 0, 1));
+      for (const set of this.warmUps.get(lit.id) ?? []) set(THREE.MathUtils.smoothstep(k, 0, 1));
       if (k >= 1) this.string = null;
     }
   }

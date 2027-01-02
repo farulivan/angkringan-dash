@@ -5,7 +5,7 @@ import { seeded } from '../../view/art';
 import type { Character } from '../actors/character';
 import { M } from '../camera';
 import { buildMist } from '../env/air';
-import { buildBackpack, buildBoots, buildRailing, buildSpringPipe, buildTent, buildTrunkLamp, flagstone, trailStep, type TentTones } from '../env/camp';
+import { TENTS, buildBackpack, buildBoots, buildRailing, buildSpringPipe, buildTent, buildTrunkLamp, flagstone, trailStep } from '../env/camp';
 import { buildCampfire, buildChoppingBlock, buildLogRack, buildWoodpile } from '../env/campfire';
 import { Mugs, SARONG_COUNT, buildDrum, buildFireKettle, buildSarong, buildSinger, buildTrailLantern, type CampThings } from '../env/campPerks';
 import { buildGlowMushrooms, buildHydrangeas, buildSignpost, buildWindChimes } from '../env/forestDecor';
@@ -14,6 +14,7 @@ import { FloorPaint, buildForestFloor, lightPool } from '../env/ground';
 import { buildJeep } from '../env/jeep';
 import { buildWashStation } from '../env/props';
 import { buildPhotoSpot, buildSnackStand } from '../env/stops';
+import { buildTentLights } from '../env/tentLights';
 import { buildValley } from '../env/valley';
 import { Kit, wind } from '../geom';
 import { nightRig, warmLight } from '../lighting';
@@ -484,13 +485,7 @@ function buildTrail(clearing: Clearing) {
   scene.add(put(lightPool('#ffd6b0', 2.2, 0.16), below.x, below.y, 1.4));
 }
 
-/** The hikers' tents, periwinkle and rose. */
-const TENTS: TentTones[] = [
-  { fly: '#a9b2e2', trim: '#f3e8d8', door: '#c9cff0' },
-  { fly: '#f6bcc8', trim: '#f7ebd8', door: '#fbdde0' },
-];
-
-/** Hikers staying the night, asleep by now: two dark tents, a pack and a pair of boots outside. */
+/** Hikers staying the night, asleep by now unless the stars have brought lights: two tents, a pack and a pair of boots outside. */
 function pitchTheTents({ paint, statics }: Clearing) {
   const { tents } = SCENERY;
   tents.forEach((p, i) => {
@@ -638,6 +633,20 @@ function buildDecor({ scene, statics, opts, reveals, ticks }: Site) {
     scene.add(put(chimes.object, x, y, DECOR_ROOM.chimes.h1));
     reveals.piece('chimes', chimes.object);
     ticks.push((dt, now) => chimes.update(dt, now / 1000));
+  }
+  if (decor.has('tentLights')) {
+    const lights = buildTentLights(SCENERY.tents.map(({ x, y, face }, i) => ({ x: x * M, z: y * M, face, tent: i })));
+    scene.add(lights.group);
+    reveals.bulbs('tentLights', lights);
+    ticks.push((_, now) => lights.update(now / 1000));
+    const [color, strength] = ['#ffd09a', 0.32];
+    // What comes out at each door.
+    const pools = SCENERY.tents.map(({ x, y, face }) => put(lightPool(color, 1.2, strength), x + Math.sin(face) * 94, y + Math.cos(face) * 94, 1.2));
+    scene.add(...pools);
+    reveals.warm('tentLights', (k) => {
+      lights.glow(k);
+      for (const pool of pools) poolGlow(pool, color, strength * k);
+    });
   }
 }
 

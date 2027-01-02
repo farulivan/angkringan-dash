@@ -412,6 +412,7 @@ export const en = {
     hydrangeas: { name: 'Hydrangeas' },
     chimes: { name: 'Bamboo Wind Chimes' },
     jeep: { name: "The Hikers' 4x4" },
+    tentLights: { name: 'Tent Lights' },
   },
 
   event: {

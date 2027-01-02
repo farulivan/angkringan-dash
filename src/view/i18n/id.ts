@@ -399,6 +399,7 @@ export const id: Strings = {
     hydrangeas: { name: 'Bunga Hortensia' },
     chimes: { name: 'Lonceng Angin Bambu' },
     jeep: { name: 'Jip Pendaki' },
+    tentLights: { name: 'Lampu Tenda' },
   },
 
   event: {

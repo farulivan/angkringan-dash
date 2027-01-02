@@ -402,7 +402,7 @@ function buildLamps({ scene, statics, opts, reveals, ticks }: Site) {
   }
   for (const s of strings) scene.add(s.group);
   ticks.push((_, now) => strings.forEach((s) => s.update(now)));
-  reveals.bulbs(strings[strings.length - 1]);
+  reveals.bulbs('lights', strings[strings.length - 1]);
 }
 
 /**

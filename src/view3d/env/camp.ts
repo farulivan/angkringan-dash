@@ -272,8 +272,46 @@ export interface TentTones {
   door: string;
 }
 
+/** The hikers' two tents, periwinkle and rose. */
+export const TENTS: TentTones[] = [
+  { fly: '#a9b2e2', trim: '#f3e8d8', door: '#c9cff0' },
+  { fly: '#f6bcc8', trim: '#f7ebd8', door: '#fbdde0' },
+];
+
 /** Half a tent's width, and its height, in metres. */
 const TENT = { half: 0.62, h: 1.02 };
+
+/** A tent pole's height and how far out it stands, from its foot (0) to the top of the tent (1). */
+const rib = (t: number) => ({ out: TENT.half * Math.pow(Math.cos((t * Math.PI) / 2), 0.78), up: TENT.h * Math.pow(Math.sin((t * Math.PI) / 2), 0.92) });
+
+/** The surface of a tent's front panel: `u` from one pole to the next, `t` up it, pushed `lift` outward. */
+export function tentSkin(u: number, t: number, lift = 0): THREE.Vector3 {
+  const { out, up } = rib(t);
+  // Taut between the poles, so it bellies out a little low down and dips toward the top.
+  const belly = Math.sin(Math.PI * u) * (0.05 * Math.sin(Math.PI * Math.min(1, t * 1.5)) - 0.045 * Math.sin(Math.PI * t));
+  return v3((u * 2 - 1) * out, up, out + belly + lift);
+}
+
+/** A piece of a tent's front panel, `nu` by `nt` cells. */
+export function tentPatch(u0: number, u1: number, t0: number, t1: number, lift: number, nu = 12, nt = 14): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (let j = 0; j <= nt; j++) {
+    for (let i = 0; i <= nu; i++) {
+      const p = tentSkin(u0 + ((u1 - u0) * i) / nu, t0 + ((t1 - t0) * j) / nt, lift);
+      pos.push(p.x, p.y, p.z);
+      if (i && j) {
+        const [a, b] = [(j - 1) * (nu + 1) + i, j * (nu + 1) + i];
+        idx.push(a - 1, a, b - 1, b - 1, a, b);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
 
 /**
  * A hiker's dome tent, its door facing +Z: four panels stretched over two crossed poles, a groundsheet
@@ -282,40 +320,12 @@ const TENT = { half: 0.62, h: 1.02 };
 export function buildTent({ fly, trim, door }: TentTones): THREE.Group {
   const k = new Kit();
   const { half, h } = TENT;
-  /** A pole's height and how far out it stands, from its foot (0) to the top of the tent (1). */
-  const rib = (t: number) => ({ out: half * Math.pow(Math.cos((t * Math.PI) / 2), 0.78), up: h * Math.pow(Math.sin((t * Math.PI) / 2), 0.92) });
-  /** A panel's surface: `u` from one pole to the next, `t` up it, pushed `lift` outward. */
-  const skin = (u: number, t: number, lift = 0) => {
-    const { out, up } = rib(t);
-    // Taut between the poles, so it bellies out a little low down and dips toward the top.
-    const belly = Math.sin(Math.PI * u) * (0.05 * Math.sin(Math.PI * Math.min(1, t * 1.5)) - 0.045 * Math.sin(Math.PI * t));
-    return v3((u * 2 - 1) * out, up, out + belly + lift);
-  };
-  const patch = (u0: number, u1: number, t0: number, t1: number, lift: number, nu = 12, nt = 14) => {
-    const pos: number[] = [];
-    const idx: number[] = [];
-    for (let j = 0; j <= nt; j++) {
-      for (let i = 0; i <= nu; i++) {
-        const p = skin(u0 + ((u1 - u0) * i) / nu, t0 + ((t1 - t0) * j) / nt, lift);
-        pos.push(p.x, p.y, p.z);
-        if (i && j) {
-          const [a, b] = [(j - 1) * (nu + 1) + i, j * (nu + 1) + i];
-          idx.push(a - 1, a, b - 1, b - 1, a, b);
-        }
-      }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    return g;
-  };
   for (let side = 0; side < 4; side++) {
     const ry = (side * Math.PI) / 2;
-    k.add('fabric', patch(0, 1, 0.1, 1, 0), side % 2 ? trim : fly, { ry });
-    k.add('fabric', patch(0, 1, 0, 0.11, 0.004, 10, 2), '#7f7896', { ry });
+    k.add('fabric', tentPatch(0, 1, 0.1, 1, 0), side % 2 ? trim : fly, { ry });
+    k.add('fabric', tentPatch(0, 1, 0, 0.11, 0.004, 10, 2), '#7f7896', { ry });
     // Its pole, in a sleeve down the corner.
-    const pole = Array.from({ length: 9 }, (_, i) => skin(1, i / 8, 0.006).add(v3(0.006, 0, 0)));
+    const pole = Array.from({ length: 9 }, (_, i) => tentSkin(1, i / 8, 0.006).add(v3(0.006, 0, 0)));
     k.add('satin', G.limb(pole, 0.016, 0.014, 8, 20), PAL.cream, { ry });
   }
   // The door: an arch with its zip, and a loop to pull.
@@ -329,7 +339,7 @@ export function buildTent({ fly, trim, door }: TentTones): THREE.Group {
         const a = Math.PI * (i / n);
         const f = ring / 5;
         // A D on its flat side: straight up from the ground, then round.
-        const p = skin(u0 + Math.cos(a) * w * f, t0 + Math.pow(Math.sin(a), 0.62) * tall * f, lift);
+        const p = tentSkin(u0 + Math.cos(a) * w * f, t0 + Math.pow(Math.sin(a), 0.62) * tall * f, lift);
         pos.push(p.x, p.y, p.z);
         if (i && ring) {
           const [q, b] = [(ring - 1) * (n + 1) + i, ring * (n + 1) + i];
@@ -346,9 +356,9 @@ export function buildTent({ fly, trim, door }: TentTones): THREE.Group {
   arch(0.37, 0.52, 0.013, trim);
   arch(0.33, 0.48, 0.018, '#6d6284');
   arch(0.315, 0.465, 0.023, door);
-  const zip = Array.from({ length: 6 }, (_, i) => skin(0.5, 0.12 + (i / 5) * 0.44, 0.029));
+  const zip = Array.from({ length: 6 }, (_, i) => tentSkin(0.5, 0.12 + (i / 5) * 0.44, 0.029));
   k.add('satin', G.limb(zip, 0.006, 0.006, 5, 10), '#6d6284');
-  k.add('satin', G.ball(0.016, 8, 6), PAL.honey, { x: 0.012, y: skin(0.5, 0.34).y, z: skin(0.5, 0.34).z + 0.03 });
+  k.add('satin', G.ball(0.016, 8, 6), PAL.honey, { x: 0.012, y: tentSkin(0.5, 0.34).y, z: tentSkin(0.5, 0.34).z + 0.03 });
   // The vent's cap over the crossing.
   k.add('fabric', G.ball(0.2, 20, 8), trim, { y: h - 0.03, sy: 0.24 });
   k.add('satin', G.ball(0.022, 10, 8), PAL.cream, { y: h + 0.022 });

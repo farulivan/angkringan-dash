@@ -3,9 +3,11 @@ import { seeded } from '../../view/art';
 import { propEyes } from '../actors/head';
 import { G, Kit, paintGradient, xform } from '../geom';
 import { PAL } from '../materials';
+import { TENTS, buildTent } from './camp';
 import { buildGlowMushrooms, buildHydrangeas, buildSignpost, buildWindChimes } from './forestDecor';
 import { buildJeep } from './jeep';
 import { buildBananaPlant, buildBecak, buildPlant, buildShopOpen, buildShopfront, ropeSpan } from './props';
+import { buildTentLights } from './tentLights';
 import { BIRDCAGE_ARM } from '../../sim/places/townLayout';
 import type { DecorId } from '../../sim/content';
 
@@ -563,5 +565,10 @@ export function decorModel(id: DecorId): DecorPicture {
       return { object: buildWindChimes().object, yaw: Math.PI / 4, pitch: 0.24, frame: new THREE.Sphere(v3(0, -0.4, 0), 0.38) };
     case 'jeep':
       return { object: buildJeep(), yaw: 0.62, pitch: 0.36, frame: new THREE.Sphere(v3(0, 0.72, 0), 1.24) };
+    case 'tentLights': {
+      const object = new THREE.Group();
+      object.add(buildTent(TENTS[0]), buildTentLights([{ x: 0, z: 0, face: 0, tent: 0 }]).group);
+      return { object, yaw: -0.42, pitch: 0.42, frame: new THREE.Sphere(v3(0, 0.44, 0), 0.98) };
+    }
   }
 }
