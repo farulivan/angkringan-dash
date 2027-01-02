@@ -68,6 +68,9 @@ export class Character {
   strumming = false;
   /** A tilt to the side while sitting or standing, in radians, for swaying along to a song. */
   lean = 0;
+  /** Striking a pose: how far each arm has gone to its turn about X and then Z in `arms`, 0 to 1. */
+  posing = 0;
+  arms: Record<'left' | 'right', [x: number, z: number]> = { left: [0, 0], right: [0, 0] };
   /** How fast the legs go round: 1 for a stroll, more for someone hurrying between tables. */
   cadence = 1;
   /** How high each step lifts the body: the bouncy sandals put a spring in it. */
@@ -288,6 +291,12 @@ export class Character {
       arm.rotation.x = lerp(arm.rotation.x, -1.19, held);
       arm.rotation.z = lerp(arm.rotation.z, s * 0.44, held);
       arm.position.z = lerp(arm.position.z, 0.05, held);
+    }
+    if (this.posing) {
+      for (const [arm, [x, z]] of [[this.armL, this.arms.left], [this.armR, this.arms.right]] as const) {
+        arm.rotation.x = lerp(arm.rotation.x, x, this.posing);
+        arm.rotation.z = lerp(arm.rotation.z, z, this.posing);
+      }
     }
     if (this.fanning) {
       // The right arm held out low over the coals and a little inward, the fan flapping about its

@@ -405,9 +405,13 @@ export const TUNING = {
   lowFire: 1 / 3,
   /** Hearts a table has left when it reaches for the warm sarongs. */
   wrapAt: 1,
-  /** Hearts a group has left when it pays happy enough for a photo, and the seconds between two photos. */
+  /**
+   * Hearts a group has left when it pays happy enough for a photo, the seconds between two photos,
+   * and the seconds before anyone has seen one, in which the group walks over and poses for it.
+   */
   photoHearts: 4,
   photoGap: 30,
+  photoSeen: 10,
   /** The same for a snack to take home. */
   snackHearts: 3,
   taskCap: 6,

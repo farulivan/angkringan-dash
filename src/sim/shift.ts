@@ -263,9 +263,9 @@ export class ShiftSim {
   private criticAt: number;
   private celebrityAt: number;
   private starSpawned = false;
-  /** When the last photo was taken, and whether the group it brings is still to come. */
+  /** When the last photo was asked for, and from when on a new group has seen it, until one that has comes along. */
   private photoAt = -Infinity;
-  private photoOut = false;
+  private photoOut = Infinity;
   private nextId = 1;
   private events: SimEvent[] = [];
 
@@ -600,10 +600,10 @@ export class ShiftSim {
     if (trait === 'critic') mood = 'plain';
     if (trait === 'star') mood = 'sunny';
     // No photo wins the critic over, so it waits for the group after.
-    const sawPhoto = this.photoOut && trait !== 'critic';
+    const sawPhoto = this.t >= this.photoOut && trait !== 'critic';
     if (sawPhoto) {
       mood = 'sunny';
-      this.photoOut = false;
+      this.photoOut = Infinity;
     }
     const animals = this.rng.shuffle([...this.place.guests]).slice(0, size);
     if (trait === 'critic') animals[0] = 'owl';
@@ -913,7 +913,7 @@ export class ShiftSim {
       const photo = this.stats.photos && g.patience >= TUNING.photoHearts && this.t - this.photoAt >= TUNING.photoGap;
       if (photo) {
         this.photoAt = this.t;
-        this.photoOut = true;
+        this.photoOut = this.t + TUNING.photoSeen;
       }
       this.servedGroups++;
       this.guestsServed += g.size;

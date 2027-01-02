@@ -117,6 +117,32 @@ export class Fx {
     }
   }
 
+  /** One coin in an arc from a hand to where it goes in. */
+  tossCoin(from: { x: number; y: number }, to: { x: number; y: number }, done: () => void) {
+    const k = this.scale();
+    const coin = this.scene.add.image(from.x, from.y, 'coin').setScale(0.42 * k).setDepth(DEPTH.groupUi - 20);
+    const arc = { t: 0 };
+    this.scene.tweens.add({
+      targets: arc,
+      t: 1,
+      duration: 360,
+      ease: 'Sine.easeIn',
+      onUpdate: () => coin.setPosition(from.x + (to.x - from.x) * arc.t, from.y + (to.y - from.y) * arc.t - Math.sin(arc.t * Math.PI) * 70 * k),
+      onComplete: () => {
+        coin.destroy();
+        done();
+      },
+    });
+  }
+
+  /** A camera's flash, `size` across: white over everything near it, gone in a blink. */
+  flash(x: number, y: number, size: number) {
+    const s = (size * this.scale()) / 256;
+    const g = this.scene.add.image(x, y, 'glow').setScale(s * 0.5).setDepth(DEPTH.fx + 1);
+    this.scene.tweens.add({ targets: g, scale: s, duration: 90, ease: 'Quad.easeOut' });
+    this.scene.tweens.add({ targets: g, alpha: 0, duration: 300, delay: 70, ease: 'Quad.easeOut', onComplete: () => g.destroy() });
+  }
+
   /** Light catching something shiny: a glint that opens, turns a little and closes. */
   glint(x: number, y: number, size = 30) {
     const s = (size * this.scale()) / 48;

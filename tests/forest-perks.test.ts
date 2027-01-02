@@ -101,14 +101,16 @@ describe("the forest's perks", () => {
     expect(warmed.waiting).toBeCloseTo(plain.waiting);
   });
 
-  it('a photo by a happy group brings the next one in cheerful, and only one is taken every half a minute', () => {
-    const sim = night(['photo'], { spawn: [8, 8] });
+  it('a photo by a happy group brings one in cheerful once it has been taken, and there is one every half a minute', () => {
+    const sim = night(['photo'], { spawn: [9, 9] });
     expect(pays(sim, 0, TUNING.photoHearts - 0.01).photo).toBe(false);
     expect(pays(sim, 1, TUNING.photoHearts + 0.01).photo).toBe(true);
     const taken = sim.t;
-    const next = diner(sim, 2, 'paying');
-    expect(next).toMatchObject({ mood: 'sunny', sawPhoto: true });
-    expect(diner(sim, 3, 'paying')).toMatchObject({ mood: 'plain', sawPhoto: false });
+    const [posing, seen] = [diner(sim, 2, 'paying'), diner(sim, 3, 'paying')];
+    expect(posing.arrivedAt - taken).toBeLessThan(TUNING.photoSeen);
+    expect(posing).toMatchObject({ mood: 'plain', sawPhoto: false });
+    expect(seen).toMatchObject({ mood: 'sunny', sawPhoto: true });
+    expect(front(sim)).toMatchObject({ mood: 'plain', sawPhoto: false });
     expect(pays(sim, 5, 5).photo).toBe(false);
     runFor(sim, taken + TUNING.photoGap - sim.t);
     expect(pays(sim, 1, 5).photo).toBe(true);

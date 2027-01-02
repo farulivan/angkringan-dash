@@ -21,6 +21,7 @@ import { newNightLog, showReport, type NightLog, type ReportAction, type ReportO
 import { Fx } from '../fx';
 import { FireView, type Fly } from '../campfire';
 import { CampPerks } from '../campPerks';
+import { NEXT_OUT, WayOut } from '../wayOut';
 import { fitPanel, fitScene, onResize } from '../screen';
 import { safe, screen, visible } from '../size';
 import { Reviews } from '../review';
@@ -167,6 +168,7 @@ export class ShiftScene extends Phaser.Scene {
   private fire?: FireView;
   /** The Pine Forest's perks at work. */
   private camp?: CampPerks;
+  private wayOut?: WayOut;
   private reviews!: Reviews;
   private washBubbles!: Phaser.GameObjects.Particles.ParticleEmitter;
   /** Dust kicked up by Rabbit's sandals, once the stall has bought them. */
@@ -217,6 +219,7 @@ export class ShiftScene extends Phaser.Scene {
     this.flights = [];
     this.fire = undefined;
     this.camp = undefined;
+    this.wayOut = undefined;
     this.ticketViews = [];
     this.markers = new Map();
     this.pinned = [];
@@ -287,6 +290,7 @@ export class ShiftScene extends Phaser.Scene {
     if (this.world.camp) this.camp = new CampPerks(this, this.sim, this.world, this.fx, fly, (id) => this.unseen !== id);
     this.reviews = new Reviews(this);
     this.hud = new Hud(this, this.run, this.sim, () => this.togglePause());
+    if (this.world.camp) this.wayOut = new WayOut(this, this.world, this.fx, this.hud, fly, build.perks);
     const front = this.plan.line.spots[0];
     this.lineSide = this.sp(front.x, front.y).x < W / 2 ? 'left' : 'right';
     this.hints = new HintBanner(this, this.lineSide === 'right' ? () => this.overCart(0, 155, 0).x : undefined);
@@ -967,6 +971,7 @@ export class ShiftScene extends Phaser.Scene {
           this.tips.set(e.groupId, { tip: e.tip, streak: e.streakBonus });
           this.hud.hold(e.tip + e.streakBonus);
         }
+        this.wayOut?.paid(e.groupId, e);
         const total = boxed ? e.amount : e.amount + e.tip + e.streakBonus;
         this.fx.flyCoins(p.x, p.y + 40, Math.min(9, 2 + Math.floor(total / 8)), this.hud.coinAt(), () => this.hud.bump());
         // The guests' review carries the coins; when one is already up, the coins float on their own.
@@ -1098,6 +1103,7 @@ export class ShiftScene extends Phaser.Scene {
         // Tips still on their way to the box go in now, before the night's card.
         for (const tip of this.tips.values()) this.tipLands(tip);
         this.tips.clear();
+        this.wayOut?.close();
         this.time.delayedCall(900, () => this.showResults());
         break;
       default:
@@ -1334,6 +1340,10 @@ export class ShiftScene extends Phaser.Scene {
           this.tweens.add({ targets: v.ui, alpha: 1, duration: 300 });
           // A group that found the line full earlier says so as it comes back into sight.
           if (g.back) this.lineWords(p, t().float.backAgain, true);
+          else if (g.sawPhoto) {
+            this.lineWords(p, t().float.sawPhoto, true);
+            this.fx.emote(p.x, p.y - 40 * w, 'perk_photo', 62);
+          }
         }
       }
       const k = v.placement === 'drag' ? 1 : Math.min(1, dt * 12);
@@ -1430,6 +1440,7 @@ export class ShiftScene extends Phaser.Scene {
   private removeGroupView(v: GroupView) {
     v.ui.destroy();
     this.camp?.gone(v.members);
+    this.wayOut?.gone(v.members);
     for (const m of v.members) this.world.removeActor(m);
     this.groupViews.delete(v.id);
   }
@@ -1536,20 +1547,23 @@ export class ShiftScene extends Phaser.Scene {
     const gone = () => {
       if (--left === 0) this.removeGroupView(v);
     };
-    v.members.forEach((m, i) => {
+    for (const m of v.members) {
       m.char.eating = false;
       this.tweens.killTweensOf(m.char);
       m.char.reach = 0;
       m.setRing(null);
+    }
+    if (!fromLine && this.wayOut) return this.wayOut.leave(g, v.members, ss, speed, gone);
+    v.members.forEach((m, i) => {
       const tipping = i === v.members.length - 1 && this.tips.has(g.id);
       if (!fromLine && ss[i] && tipping) {
-        this.time.delayedCall(i * 330, () => this.tipOnTheWay(m, ss[i], g.id, speed, gone));
+        this.time.delayedCall(i * NEXT_OUT, () => this.tipOnTheWay(m, ss[i], g.id, speed, gone));
       } else if (!fromLine && ss[i]) {
-        this.time.delayedCall(i * 330, () => m.walk(tableExit(ss[i]), speed, gone));
+        this.time.delayedCall(i * NEXT_OUT, () => m.walk(tableExit(ss[i]), speed, gone));
       } else if (carried) {
         // One after another, so they land apart and walk off in file.
         const away = () => m.walk(drop.slice(1), speed, gone);
-        this.time.delayedCall(i * 330, () => m.hopTo(drop[0], { dur: 0.38, arc: 36 }, away));
+        this.time.delayedCall(i * NEXT_OUT, () => m.hopTo(drop[0], { dur: 0.38, arc: 36 }, away));
       } else {
         m.lift = 0;
         // All at once: in the gap they file out one behind the other. Off a stool, they hop down
@@ -1584,22 +1598,7 @@ export class ShiftScene extends Phaser.Scene {
     const slot = this.world.tipSlot;
     if (!tip || !slot) return;
     this.tips.delete(groupId);
-    const from = this.sp(m.x, m.y + 20, 62);
-    const to = this.sp(slot.x, slot.y, slot.h + 2);
-    const k = markScale();
-    const coin = this.add.image(from.x, from.y, 'coin').setScale(0.42 * k).setDepth(DEPTH.groupUi - 20);
-    const arc = { t: 0 };
-    this.tweens.add({
-      targets: arc,
-      t: 1,
-      duration: 360,
-      ease: 'Sine.easeIn',
-      onUpdate: () => coin.setPosition(from.x + (to.x - from.x) * arc.t, from.y + (to.y - from.y) * arc.t - Math.sin(arc.t * Math.PI) * 70 * k),
-      onComplete: () => {
-        coin.destroy();
-        this.tipLands(tip);
-      },
-    });
+    this.fx.tossCoin(this.sp(m.x, m.y + 20, 62), this.sp(slot.x, slot.y, slot.h + 2), () => this.tipLands(tip));
   }
 
   /**
