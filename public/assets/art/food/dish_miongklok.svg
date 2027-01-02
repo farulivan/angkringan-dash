@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="104" viewBox="0 0 128 104">
+  <ellipse cx="64" cy="94" rx="44" ry="8" fill="#000" opacity="0.22"/>
+  <!-- an enamel bowl with a blue rim -->
+  <path d="M8 44 Q12 94 64 94 Q116 94 120 44 Z" fill="#f0ece4"/>
+  <path d="M14 58 Q64 74 114 58" stroke="#9ec5e0" stroke-width="3" fill="none"/>
+  <rect x="48" y="88" width="32" height="8" rx="3" fill="#cfc7ba"/>
+  <ellipse cx="64" cy="44" rx="56" ry="18" fill="#5f8fcf"/>
+  <!-- noodles under a thick, shiny gravy -->
+  <ellipse cx="64" cy="45" rx="51" ry="15" fill="#a8642a"/>
+  <path d="M18 42 Q34 32 64 32 Q94 32 110 42 Q96 37 64 38 Q34 37 18 42 Z" fill="#c9843f"/>
+  <g stroke="#ffe79a" stroke-width="4" fill="none" stroke-linecap="round">
+    <path d="M28 47 q8 -8 16 0 t16 0 t16 0 t16 0"/><path d="M36 54 q7 -7 14 0 t14 0 t14 0 t12 -1"/><path d="M40 41 q7 -6 14 0 t14 0 t14 0"/>
+  </g>
+  <ellipse cx="88" cy="52" rx="11" ry="2.6" fill="#fff" opacity="0.5"/>
+  <!-- chives -->
+  <g stroke="#5fb04f" stroke-width="4" stroke-linecap="round"><path d="M30 42 l6 -3"/><path d="M52 50 l6 2"/><path d="M76 46 l6 -3"/><path d="M96 44 l5 3"/><path d="M64 56 l6 -1"/><path d="M42 54 l5 2"/></g>
+  <!-- two sticks of satay laid across it -->
+  <g stroke="#d9b37a" stroke-width="4" stroke-linecap="round"><path d="M14 40 L120 8"/><path d="M18 54 L124 24"/></g>
+  <g fill="#a95c2d">
+    <rect x="18" y="28" width="15" height="14" rx="5" transform="rotate(-17 25 35)"/><rect x="34" y="23" width="15" height="14" rx="5" transform="rotate(-17 41 30)"/><rect x="50" y="18" width="15" height="14" rx="5" transform="rotate(-17 57 25)"/><rect x="66" y="13" width="15" height="14" rx="5" transform="rotate(-17 73 20)"/>
+  </g>
+  <g fill="#954d24">
+    <rect x="22" y="43" width="15" height="14" rx="5" transform="rotate(-16 29 50)"/><rect x="38" y="38" width="15" height="14" rx="5" transform="rotate(-16 45 45)"/><rect x="54" y="34" width="15" height="14" rx="5" transform="rotate(-16 61 41)"/><rect x="70" y="29" width="15" height="14" rx="5" transform="rotate(-16 77 36)"/>
+  </g>
+  <g fill="#ffd9a0" opacity="0.65"><ellipse cx="24" cy="32" rx="3" ry="1.6"/><ellipse cx="40" cy="27" rx="3" ry="1.6"/><ellipse cx="56" cy="22" rx="3" ry="1.6"/><ellipse cx="72" cy="17" rx="3" ry="1.6"/><ellipse cx="28" cy="47" rx="3" ry="1.6"/><ellipse cx="44" cy="42" rx="3" ry="1.6"/><ellipse cx="60" cy="38" rx="3" ry="1.6"/><ellipse cx="76" cy="33" rx="3" ry="1.6"/></g>
+</svg>

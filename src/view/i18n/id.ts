@@ -198,6 +198,12 @@ export const id: Strings = {
       bakmiGodhog: 'Bakmi godhognya hangat dan gurih.',
       bakmiGoreng: 'Bakmi gorengnya juara!',
       kopiJoss: 'Kopi josnya nikmat sekali!',
+      jadahTempe: 'Jadahnya gurih, tempe bacemnya manis. Pas!',
+      mendoan: 'Mendoan hangat memang paling enak!',
+      ubiBakar: 'Ubi bakarnya lembut dan semanis madu!',
+      miOngklok: 'Kuah mi ongkloknya kental dan gurih!',
+      wedangRonde: 'Kuah jahenya hangat, rondenya kenyal!',
+      wedangUwuh: 'Wedang uwuhnya harum, badan jadi hangat.',
     },
   },
 
@@ -328,6 +334,12 @@ export const id: Strings = {
     bakmiGodhog: 'Bakmi Godhog',
     bakmiGoreng: 'Bakmi Goreng',
     kopiJoss: 'Kopi Joss',
+    jadahTempe: 'Jadah Tempe',
+    mendoan: 'Mendoan',
+    ubiBakar: 'Ubi Bakar',
+    miOngklok: 'Mi Ongklok',
+    wedangRonde: 'Wedang Ronde',
+    wedangUwuh: 'Wedang Uwuh',
   },
 
   trait: {

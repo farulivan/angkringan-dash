@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="104" viewBox="0 0 128 104">
+  <ellipse cx="64" cy="92" rx="50" ry="10" fill="#000" opacity="0.2"/>
+  <!-- saucer -->
+  <ellipse cx="64" cy="86" rx="50" ry="14" fill="#e7e1d6"/>
+  <ellipse cx="64" cy="84" rx="48" ry="12" fill="#fffdf8"/>
+  <ellipse cx="64" cy="84" rx="38" ry="8" fill="none" stroke="#9ec5e0" stroke-width="2"/>
+  <!-- a ribbed glass of sappanwood red -->
+  <path d="M38 24 L45 84 Q64 90 83 84 L90 24 Z" fill="#e8f0f8" opacity="0.9"/>
+  <ellipse cx="64" cy="24" rx="26" ry="5.5" fill="#f6fafd" stroke="#c9d6e2" stroke-width="1.6"/>
+  <path d="M40 36 L46.5 82 Q64 88 81.5 82 L88 36 Z" fill="#d6506a"/>
+  <path d="M40 36 L46.5 82 Q52 85 58 86 L54 36 Z" fill="#e8798c" opacity="0.7"/>
+  <ellipse cx="64" cy="36" rx="24" ry="5.5" fill="#f08c9c"/>
+  <!-- a cinnamon stick -->
+  <path d="M71 36 L88 5" stroke="#8a5330" stroke-width="9" stroke-linecap="round"/>
+  <path d="M71.5 33 L86.5 6" stroke="#b87a4a" stroke-width="4" stroke-linecap="round"/>
+  <!-- clove and nutmeg leaves -->
+  <path d="M52 37 Q32 29 22 9 Q44 12 57 34 Z" fill="#5fb04f"/>
+  <path d="M53 34 Q40 24 28 14" stroke="#3f8f3c" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+  <path d="M60 36 Q49 17 57 2 Q70 16 67 36 Z" fill="#8bc46a"/>
+  <path d="M62.5 34 Q59 19 58.5 9" stroke="#5f9a45" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+  <path d="M77 38 Q92 25 112 28 Q101 43 80 41 Z" fill="#b99a4a"/>
+  <path d="M82 37.5 Q94 31.5 105 30.5" stroke="#8a7030" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+  <!-- the glass in front -->
+  <g stroke="#ffffff" stroke-width="2" opacity="0.35"><path d="M49 42 L54 84"/><path d="M64 43 L64 86"/><path d="M79 42 L74 84"/></g>
+  <path d="M43.5 42 L48 76" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity="0.5"/>
+  <!-- rock sugar -->
+  <g><path d="M92 78 l7 -5 l7 4 l-1 7 l-8 2 z" fill="#f2d9a8"/><path d="M92 78 l7 -5 l7 4 l-8 3 z" fill="#fff6e2"/><path d="M26 80 l5 -4 l6 3 l-1 6 l-7 1 z" fill="#f2d9a8"/><path d="M26 80 l5 -4 l6 3 l-7 2 z" fill="#fff6e2"/></g>
+</svg>

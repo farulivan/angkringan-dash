@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BASE_STATS, CLASSIC_NIGHTS, EVENTS_FROM, TUNING, UPGRADES, nightDef, starThresholds, starsFor, type PerkId } from '../src/sim/content';
+import { BASE_STATS, CLASSIC_NIGHTS, DISHES, EVENTS_FROM, MODIFIERS, TRAITS, TUNING, UPGRADES, nightDef, starThresholds, starsFor, type PerkId, type Trait } from '../src/sim/content';
 import { ShiftSim, FIXED_DT, LONG_LINE, lineBackedUp, type ShiftResult } from '../src/sim/shift';
 import { Bot } from '../src/sim/bot';
 import { Run, type RunSave } from '../src/sim/run';
@@ -9,6 +9,9 @@ import { bareStall, decorBetween, fullStall, nextDecor } from '../src/sim/stall'
 import { config, runFor } from './night';
 
 const { town, forest } = PLACES;
+
+/** The icons drawn so far, by file name. */
+const ICONS = Object.keys(import.meta.glob('../public/assets/art/*/*.svg')).map((file) => file.replace(/^.*\/|\.svg$/g, ''));
 
 function firstGroup(sim: ShiftSim) {
   runFor(sim, TUNING.firstSpawn + 0.1);
@@ -35,6 +38,22 @@ describe('every place', () => {
         expect(nights[n].groups).toBeGreaterThanOrEqual(nights[n - 1].groups);
         expect(nights[n].spawn[1]).toBeLessThanOrEqual(nights[n - 1].spawn[1]);
       }
+    });
+
+    it(`${place.id}: keeps a dish on the menu once it's there`, () => {
+      const menus = place.nights.map((night) => night.menu);
+      for (let n = 1; n < menus.length; n++) expect(menus[n].slice(0, menus[n - 1].length)).toEqual(menus[n - 1]);
+    });
+
+    it(`${place.id}: has an icon for each dish, perk, event and kind of guest it brings`, () => {
+      const last = place.nights[CLASSIC_NIGHTS];
+      const needed = [
+        ...last.menu.map((id) => DISHES[id]),
+        ...place.perks.map((id) => UPGRADES[id]),
+        ...place.events.map((id) => MODIFIERS[id]),
+        ...Object.keys(last.traits).map((id) => TRAITS[id as Trait]),
+      ];
+      for (const { icon } of needed) expect(ICONS).toContain(icon);
     });
 
     it(`${place.id}: builds every table once, and New Table goes as far as there are tables left`, () => {

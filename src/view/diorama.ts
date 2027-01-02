@@ -4,7 +4,8 @@ import { World3D, type Actor } from '../view3d/world';
 import { HEIGHT, at } from '../view3d/site';
 import { gameView, passPoint } from '../view3d/plan';
 import type { IsoView, Zoom } from '../view3d/camera';
-import type { Food } from '../view3d/env/props';
+import type { Food } from '../view3d/env/dishes';
+import type { Animal, OutfitId } from '../sim/content';
 import { clusterOffsets, seats, tableSpot, tabletop, type Layout, type Vec } from '../sim/layout';
 import { PLACES, type Place, type PlaceId } from '../sim/places';
 import { DEPTH } from './theme';
@@ -26,7 +27,7 @@ export const TITLE_VIEW: IsoView = { yaw: 45, pitch: 33, fov: 16, target: { x: 3
 /** Some guests, each a species and an outfit, and what they eat at which table. */
 interface Party {
   table: number;
-  guests: [string, string][];
+  guests: [Animal, OutfitId][];
   food: Food;
 }
 
@@ -46,17 +47,18 @@ const CAST: Record<PlaceId, { diners: Party[]; served: Party; line: Party['guest
   },
   forest: {
     diners: [
-      { table: 3, guests: [['bear', 'sweater'], ['cat', 'stripes'], ['chick', 'overalls']], food: 'sate' },
-      { table: 1, guests: [['kancil', 'dress'], ['sheep', 'cardigan']], food: 'bakmiGodhog' },
-      { table: 4, guests: [['owl', 'vest']], food: 'kopiJoss' },
+      { table: 3, guests: [['deer', 'downJacket'], ['luwak', 'flannel'], ['squirrel', 'fleece']], food: 'jadahTempe' },
+      { table: 1, guests: [['leopard', 'halfZip'], ['loris', 'puffer']], food: 'miOngklok' },
+      { table: 4, guests: [['owl', 'jumper']], food: 'wedangUwuh' },
     ],
-    served: { table: 0, guests: [['penguin', 'hoodie'], ['duck', 'scarf']], food: 'nasiKucing' },
+    served: { table: 0, guests: [['porcupine', 'anorak'], ['duck', 'windbreaker']], food: 'nasiKucing' },
     line: [
-      [['giraffe', 'jacket'], ['monkey', 'tee']],
-      [['frog', 'hoodie']],
+      [['peafowl', 'gilet'], ['boar', 'flannelBlue']],
+      [['flyingFox', 'halfZip']],
     ],
   },
 };
+
 const WALK_SPEED = 230;
 
 type Step = { walk: Vec; from: Vec } | { act: 'take' | 'give' | 'wait' | 'bus' | 'wash'; secs: number; face: number };

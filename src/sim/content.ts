@@ -13,6 +13,19 @@ export type Mood = 'sunny' | 'plain' | 'grumpy';
 /** Personality on top of mood. Changes patience, timing, tips and how a group affects neighbors. */
 export type Trait = 'none' | 'rushed' | 'chatty' | 'star' | 'critic';
 
+/** Who comes to eat. The rabbit is the player and the panda is the cook, so they never do. */
+export type Animal =
+  | 'bear' | 'buffalo' | 'cat' | 'chick' | 'chicken' | 'cow' | 'crocodile' | 'duck' | 'elephant' | 'frog'
+  | 'giraffe' | 'goat' | 'gorilla' | 'hippo' | 'horse' | 'kancil' | 'monkey' | 'moose' | 'narwhal' | 'owl'
+  | 'parrot' | 'penguin' | 'rhino' | 'sheep' | 'sloth' | 'snake' | 'walrus' | 'whale' | 'zebra'
+  | 'boar' | 'deer' | 'eagle' | 'flyingFox' | 'langur' | 'leopard' | 'loris' | 'luwak' | 'pangolin'
+  | 'peafowl' | 'porcupine' | 'squirrel';
+
+/** What guests wear, by name; the 3D view decides what each one looks like (`OUTFITS` in view3d/actors). */
+export type OutfitId =
+  | 'hoodie' | 'stripes' | 'overalls' | 'sweater' | 'scarf' | 'dress' | 'vest' | 'jacket' | 'tee' | 'cardigan'
+  | 'puffer' | 'downJacket' | 'gilet' | 'windbreaker' | 'anorak' | 'fleece' | 'halfZip' | 'flannel' | 'flannelBlue' | 'jumper';
+
 export type DishId =
   | 'sate'
   | 'jagungBakar'
@@ -21,7 +34,13 @@ export type DishId =
   | 'rotiBakar'
   | 'bakmiGodhog'
   | 'bakmiGoreng'
-  | 'kopiJoss';
+  | 'kopiJoss'
+  | 'jadahTempe'
+  | 'mendoan'
+  | 'ubiBakar'
+  | 'miOngklok'
+  | 'wedangRonde'
+  | 'wedangUwuh';
 
 export interface DishDef {
   id: DishId;
@@ -41,6 +60,12 @@ export const DISHES: Record<DishId, DishDef> = {
   bakmiGodhog: { id: 'bakmiGodhog', icon: 'dish_bakmigodhog', price: 11, cook: 6 },
   bakmiGoreng: { id: 'bakmiGoreng', icon: 'dish_bakmigoreng', price: 10, cook: 5.5 },
   kopiJoss: { id: 'kopiJoss', icon: 'dish_kopijoss', price: 12, cook: 5 },
+  jadahTempe: { id: 'jadahTempe', icon: 'dish_jadahtempe', price: 8, cook: 4.5 },
+  mendoan: { id: 'mendoan', icon: 'dish_mendoan', price: 9, cook: 5 },
+  ubiBakar: { id: 'ubiBakar', icon: 'dish_ubibakar', price: 9, cook: 4.5 },
+  miOngklok: { id: 'miOngklok', icon: 'dish_miongklok', price: 11, cook: 6 },
+  wedangRonde: { id: 'wedangRonde', icon: 'dish_wedangronde', price: 10, cook: 5.5 },
+  wedangUwuh: { id: 'wedangUwuh', icon: 'dish_wedanguwuh', price: 12, cook: 5 },
 };
 
 export interface TraitDef {

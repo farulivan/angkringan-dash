@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { seeded } from '../../view/art';
-import { propEyes } from '../actors/character';
+import { propEyes } from '../actors/head';
 import { G, Kit, paintGradient, xform } from '../geom';
 import { PAL } from '../materials';
 import { buildBananaPlant, buildBecak, buildPlant, buildShopOpen, buildShopfront, ropeSpan } from './props';
