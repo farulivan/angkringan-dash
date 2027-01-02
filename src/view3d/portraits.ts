@@ -15,15 +15,16 @@ const SIZE = 128;
 /**
  * A guest's face as a Phaser texture, for UI that has to say whose something is, like the tag over
  * a plate waiting on the pass. The 3D head is rendered into a small transparent image, once per
- * session for each animal and for each hat it turns up in, so the tags always match the guests on
- * the floor. `event` is the night's.
+ * session for each animal and for each hat or uniform it turns up in, so the tags always match the
+ * guests on the floor. `event` is the night's.
  */
 export function headTexture(scene: Phaser.Scene, { animal, outfit }: Member, event?: EventId): string {
-  const { beanie: hat, lamp } = guestOutfit(animal, outfit, event);
-  const beanie = SPECIES[animal].hatless ? undefined : hat;
-  const key = `head:${animal}${beanie ? `:${beanie.color}` : ''}${lamp ? ':lamp' : ''}`;
+  const look = guestOutfit(animal, outfit, event);
+  const beanie = SPECIES[animal].hatless ? undefined : look.beanie;
+  const scout = look.extra === 'scout';
+  const key = `head:${animal}${beanie ? `:${beanie.color}` : ''}${look.lamp ? ':lamp' : ''}${scout ? ':scout' : ''}`;
   if (scene.textures.exists(key)) return key;
-  const char = new Character({ species: animal, outfit: { ...OUTFITS.hoodie, beanie, lamp } });
+  const char = new Character({ species: animal, outfit: scout ? look : { ...OUTFITS.hoodie, beanie, lamp: look.lamp } });
   char.update(0, 0);
   // Framed on the head, seen a little from above, the way the game camera sees guests, from
   // further back when antlers or a crest reach out of the frame.

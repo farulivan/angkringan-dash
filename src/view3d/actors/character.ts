@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { G, Kit, finishMaterial, type Finish } from '../geom';
 import { PAL, blobShadow } from '../materials';
 import { BODY } from './body';
-import { carryPack, wearHeadlamp } from './gear';
+import { carryPack, tieNeckerchief, wearBeret, wearHeadlamp } from './gear';
 import { buildHead } from './head';
 import { dressTorso, sleeve, wearBeanie, wearHat, type Hat, type OutfitSpec } from './outfits';
 import { tail } from './parts';
@@ -120,6 +120,7 @@ export class Character {
     const t = new Kit();
     dressTorso(t, o);
     if (o.pack && (!head.tail || head.tail.type === 'long')) carryPack(t, o.pack);
+    if (o.neckerchief) tieNeckerchief(t);
     parts.push([t, this.body, null]);
 
     // Arms, pivoting at the shoulder; the hand is the animal's fur colour.
@@ -148,6 +149,7 @@ export class Character {
     const beanie = !head.hatless && o.beanie;
     if (spec.hat) wearHat(h, spec.hat, head, surface);
     else if (beanie) wearBeanie(h, beanie, head);
+    else if (o.beret && !head.hatless) wearBeret(h, o.beret, head);
     this.lamp = !!o.lamp;
     if (this.lamp) wearHeadlamp(h, head, !!beanie);
     parts.push([h, this.head, new THREE.Matrix4().makeTranslation(0, BODY.headY, 0)]);

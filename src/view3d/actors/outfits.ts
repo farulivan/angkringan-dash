@@ -23,7 +23,7 @@ export interface OutfitSpec extends Cloth {
   shoes?: string;
   /** Hiking boots on a thick sole, with socks in this colour showing over the top. */
   socks?: string;
-  extra?: 'overalls' | 'hoodie' | 'apron' | 'chef' | 'scarf' | 'cardigan' | 'towel' | 'collar' | 'quilted' | 'windbreaker' | 'fleece' | 'jumper';
+  extra?: 'overalls' | 'hoodie' | 'apron' | 'chef' | 'scarf' | 'cardigan' | 'towel' | 'collar' | 'quilted' | 'windbreaker' | 'fleece' | 'jumper' | 'scout';
   trim?: string;
   /** Horizontal stripes in this colour across the top. */
   stripes?: string;
@@ -34,6 +34,9 @@ export interface OutfitSpec extends Cloth {
   /** A headlamp, and a pack on the back for animals with no wings or broad tail there. */
   lamp?: boolean;
   pack?: Pack;
+  /** A scout's neckerchief, and a beret in this colour for animals with nothing growing on the crown. */
+  neckerchief?: boolean;
+  beret?: string;
 }
 
 const TROUSERS = { grey: '#6f6888', plum: '#7a7392', dusk: '#6a6280' };
@@ -91,6 +94,11 @@ const PACKS: Partial<Record<OutfitId, Pack>> = {
   jumper: { color: '#c3b0e6', mat: SAND },
 };
 
+/** What everyone wears on the night of the scout camp. */
+const UNIFORM: OutfitSpec = { top: '#ecd0a2', extra: 'scout', trim: '#d8b283', legs: '#85675d', shoes: PAL.charcoal, neckerchief: true, beret: '#8d6c60' };
+/** The shirt's khaki for an animal in the same colours. */
+const PALE_KHAKI = '#f7e4c0';
+
 /**
  * Outfits in the pastel palette. Rabbit keeps the one strong coral so the player is the first
  * thing the eye finds; guests wear soft, varied colours that never match the furniture. The
@@ -106,24 +114,29 @@ export const OUTFITS: Record<OutfitId | 'hero' | 'cook', OutfitSpec> = {
 /**
  * A guest's look. A shirt or a hat the same colour as the fur would read as one blob, so the guest
  * changes: in town into batik, or stripes if it's the batik that blends in, and on the ridge into the
- * next of the hiking clothes that doesn't. On the night hikers come down, all of them carry their gear.
+ * next of the hiking clothes that doesn't. On the night hikers come down, all of them carry their gear,
+ * and on the night of the scout camp they're all in uniform.
  */
 export function guestOutfit(animal: Animal, outfit: OutfitId, event?: EventId): OutfitSpec {
+  if (event === 'scouts') return alike(SPECIES[animal].fur, new THREE.Color(UNIFORM.top)) ? { ...UNIFORM, top: PALE_KHAKI } : UNIFORM;
   const id = unlikeFur(animal, outfit);
   return event === 'hikers' ? { ...OUTFITS[id], lamp: true, pack: PACKS[id] } : OUTFITS[id];
+}
+
+/** Whether two colours are close enough to read as one. */
+function alike(fur: string, cloth: THREE.Color): boolean {
+  const skin = new THREE.Color(fur);
+  return Math.abs(skin.r - cloth.r) + Math.abs(skin.g - cloth.g) + Math.abs(skin.b - cloth.b) < 0.32;
 }
 
 /** The outfit, or the one to wear instead if it blends in with the animal. */
 function unlikeFur(animal: Animal, outfit: OutfitId): OutfitId {
   const { fur, hatless } = SPECIES[animal];
-  const skin = new THREE.Color(fur);
-  const cloth = new THREE.Color();
-  const near = () => Math.abs(skin.r - cloth.r) + Math.abs(skin.g - cloth.g) + Math.abs(skin.b - cloth.b) < 0.32;
   const blends = (id: OutfitId) => {
     const { top, motif, beanie } = OUTFITS[id];
-    cloth.set(top);
+    const cloth = new THREE.Color(top);
     if (motif?.kind === 'check') cloth.lerp(new THREE.Color(motif.color), 0.5);
-    return near() || (!hatless && !!beanie && (cloth.set(beanie.color), near()));
+    return alike(fur, cloth) || (!hatless && !!beanie && alike(fur, new THREE.Color(beanie.color)));
   };
   if (!blends(outfit)) return outfit;
   if (!(outfit in HIKING_CLOTHES)) return outfit === 'sweater' ? 'stripes' : 'sweater';
@@ -160,7 +173,7 @@ type Row = [number, number, string];
 const turned = (rows: Row[], seg = 32) => paintRows(G.lathe(rows.map(([r, y]) => [r, y]), seg), rows.map((row) => row[2]));
 
 /** The torso's radius at height `y` over its base. */
-function girth(y: number) {
+export function girth(y: number) {
   const i = Math.max(2, TORSO.findIndex(([, top]) => y <= top));
   const [r0, y0] = TORSO[i - 1];
   const [r1, y1] = TORSO[i];
@@ -255,6 +268,20 @@ export function dressTorso(t: Kit, o: OutfitSpec) {
     // A row of knitted diamonds round the dark band.
     for (let i = 0; i < 14; i++) t.add('fabric', onTorso(xform(new THREE.BoxGeometry(0.03, 0.03, 0.008), { rz: Math.PI / 4 }), ((i + 0.5) / 14) * Math.PI * 2, 0.1975), trim);
     t.add('fabric', G.torus(0.118, 0.045, Math.PI * 2, 10, 28), o.top, { y: BODY.torsoBase + 0.445, rx: Math.PI / 2 });
+    return;
+  }
+  if (o.extra === 'scout') {
+    const legs = o.legs ?? PAL.charcoal;
+    t.addPainted('fabric', turned([[0, 0, legs], ...bands(girth, 0, [[0.06, legs], [0.4, o.top]]), ...toNeck(o.top)]), { y: BODY.torsoBase });
+    const [belt, brass] = [PAL.charcoal, '#f3d79b'];
+    t.add('satin', G.lathe([[girth(0.05), 0.046], [girth(0.05) + 0.012, 0.052], [girth(0.085) + 0.012, 0.083], [girth(0.09), 0.089]]), belt, { y: BODY.torsoBase });
+    t.add('satin', onTorso(G.box(0.066, 0.052, 0.016, 0.01, 3), 0, 0.0675, 0.014), brass);
+    // Chest pockets, each with a buttoned flap.
+    for (const a of [-0.66, 0.66]) {
+      t.add('fabric', onTorso(G.box(0.1, 0.094, 0.018, 0.012, 2), a, 0.215, 0.002), trim);
+      t.add('fabric', onTorso(G.box(0.108, 0.038, 0.024, 0.01, 2), a, 0.255, 0.004), o.top);
+      t.add('satin', onTorso(G.ball(0.0095, 10, 8), a, 0.247, 0.017), brass);
+    }
     return;
   }
   // Enough rings that stripes and two-tone splits land on vertex rows.
