@@ -333,7 +333,7 @@ export class ShiftScene extends Phaser.Scene {
     }
 
     const m = music(this);
-    m?.start();
+    m?.play(place.id);
     m?.setIntensity(0.2);
 
     this.showIntro();

@@ -51,7 +51,9 @@ export class UpgradeScene extends Phaser.Scene {
     this.input.enabled = true;
     // The run's own stall carries on behind the perk choice, dimmed.
     new Diorama(this, { place: this.run.place, build: this.run.stall() });
-    music(this)?.setIntensity(0.2);
+    const m = music(this);
+    m?.play(this.run.place.id);
+    m?.setIntensity(0.2);
     this.add.container(0, 0).setDepth(DEPTH.overlay).add(dimmer(this, 0.4));
 
     this.offer = this.run.offerPerks(3);

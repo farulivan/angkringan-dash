@@ -27,7 +27,9 @@ export class RunEndScene extends Phaser.Scene {
     this.cameras.main.fadeIn(400, 18, 10, 30);
     this.input.enabled = true;
     new Diorama(this, { place: run.place, build: run.stall() });
-    music(this)?.setIntensity(won ? 0.45 : 0.15);
+    const m = music(this);
+    m?.play(run.place.id);
+    m?.setIntensity(won ? 0.45 : 0.15);
     const root = this.add.container(0, 0).setDepth(DEPTH.overlay);
     root.add(dimmer(this, 0.5));
 
