@@ -52,7 +52,7 @@ pnpm build         # static build in dist/
 pnpm preview       # serve dist/ locally
 ```
 
-The stall's second place, the Pine Forest, isn't open in the game yet. In development, http://localhost:5173/?place=forest plays it: start a new run from the title. Adding `&night=8` starts that run on night 8, with the perks a bot picked on the way there.
+The stall's second place, the Pine Forest, is being tested, and nothing in the game leads there yet. Adding `?place=forest` to the address plays it, on the live site and in development: start a new run from the title. In development, `&night=8` starts that run on night 8, with the perks a bot picked on the way there.
 
 The build uses relative paths, so `dist/` plays from any folder or static host. For itch.io, zip the contents of `dist/` (with `index.html` at the top of the zip) and upload it as an HTML5 game with a 16:9 viewport.
 
@@ -112,7 +112,7 @@ src/
     assets.ts          Manifest of every file the game loads.
     art.ts             Textures drawn in code: soft particles, hearts, coins, speech bubbles.
     diorama.ts         The stall on an ordinary evening, behind the title and the screens between nights.
-    devStall.ts        In development, the address picks what to show: ?place= and ?night= for a new run, ?stall= for a given stall and its perks, ?event= for tonight's event, ?reveal= for the reveal of a perk or a piece of decor.
+    devStall.ts        What the address picks: ?place=forest for a new run, on the live site too. In development also ?night= for a new run, ?stall= for a given stall and its perks, ?event= for tonight's event, ?reveal= for the reveal of a perk or a piece of decor.
     campfire.ts        The campfire on screen: its flames, its gauge, and Rabbit putting a log on.
     campSound.ts       What the camp sounds like all night: the fire, the spring, crickets, wind and chimes.
     campPerks.ts       The forest's perks in use: a ginger drink for everyone who sits down, sarongs for cold guests, the basket on Rabbit's back, Panda's drum, and the songs by the fire.

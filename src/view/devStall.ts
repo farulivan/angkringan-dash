@@ -1,6 +1,6 @@
 import { Bot, pickPerk } from '../sim/bot';
 import { BASE_STATS, MODIFIERS, UPGRADES, type DecorId, type Difficulty, type EventId, type PerkId } from '../sim/content';
-import { PLACES, type Place, type PlaceId } from '../sim/places';
+import type { Place, PlaceId } from '../sim/places';
 import { Run, type RunMode } from '../sim/run';
 import { FIXED_DT, ShiftSim } from '../sim/shift';
 import { bareStall, fullStall, stallFrom, type StallBuild } from '../sim/stall';
@@ -11,10 +11,12 @@ const MID: Record<PlaceId, { perks: PerkId[]; stars: number }> = {
   forest: { perks: ['table', 'firewood', 'burner', 'table', 'sarong', 'snack', 'ginger', 'photo'], stars: 7 },
 };
 
-/** Where a new run starts: Town Park, or in development the place named in the address, like `?place=forest`. */
+/**
+ * Where a new run starts: Town Park, or the Pine Forest with `?place=forest` in the address. That
+ * works on the live site too, so the forest can be tested there before the game leads to it.
+ */
 export function startPlace(): PlaceId {
-  const pick = import.meta.env.DEV ? new URLSearchParams(location.search).get('place') : null;
-  return pick && pick in PLACES ? (pick as PlaceId) : 'town';
+  return new URLSearchParams(location.search).get('place') === 'forest' ? 'forest' : 'town';
 }
 
 /**
@@ -22,10 +24,12 @@ export function startPlace(): PlaceId {
  * the nights before it and picks a perk after each, so the stall has grown the way a run's would.
  */
 export function newRun(opts: { mode: RunMode; difficulty: Difficulty; tutorial: boolean }): Run {
-  if (!import.meta.env.DEV) return new Run(opts);
   const place = startPlace();
+  // The tutorial is Town Park's first night.
+  const tutorial = opts.tutorial && place === 'town';
+  if (!import.meta.env.DEV) return new Run({ ...opts, place, tutorial });
   const from = Number(new URLSearchParams(location.search).get('night')) || 0;
-  const run = new Run({ ...opts, place, tutorial: opts.tutorial && place === 'town' && !from });
+  const run = new Run({ ...opts, place, tutorial: tutorial && !from });
   while (run.night < from && !run.isLastNight) {
     run.ensureModifier();
     const sim = new ShiftSim(run.shiftConfig());
