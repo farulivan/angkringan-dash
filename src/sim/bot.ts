@@ -134,12 +134,13 @@ export type PerkPolicy = 'balanced' | 'tablesFirst' | 'noTables';
 
 /**
  * Everything but tables, most useful first, the way a sensible player ranks them: what every place
- * shares, then Town Park's own and the Pine Forest's.
+ * shares, then Town Park's own and the Pine Forest's. The forest's stand in order of the coins each
+ * one adds to a night for the 2 s bot.
  */
 const PRIORITY: PerkId[] = [
   'sandals', 'tray', 'burner',
   'radio', 'fan', 'peanuts', 'bell', 'tipjar', 'stools', 'lights', 'tea', 'busker', 'cat',
-  'basket', 'ginger', 'kentongan', 'hearth', 'sarong', 'firewood', 'snack', 'lanterns', 'songs', 'photo',
+  'songs', 'snack', 'photo', 'lanterns', 'kentongan', 'basket', 'sarong', 'hearth', 'ginger', 'firewood',
 ];
 
 export function pickPerk(run: Run, offer: UpgradeDef[], policy: PerkPolicy): UpgradeDef | undefined {
