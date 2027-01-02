@@ -11,6 +11,7 @@ import type { Actor, World3D } from '../view3d/world';
 import { sfx } from './audio';
 import type { Fly } from './campfire';
 import type { Fx } from './fx';
+import { music } from './music';
 import { DEPTH, FX } from './theme';
 
 /** One guest's ginger drink. */
@@ -42,6 +43,8 @@ interface Wrap {
   near: number;
 }
 
+/** The pitch of each stroke on the bamboo drum, next to the A it's made as: that A twice, then up to a D. */
+const BEATS = [1, 1, 1.335];
 /** Milliseconds between two mugs of a round, and between two guests wrapping up. */
 const NEXT_MUG = 150;
 const NEXT_WRAP = 150;
@@ -116,7 +119,7 @@ export class CampPerks {
     const p = this.world.iso.projectWorld(drum.object.position);
     STROKES.forEach((at, i) =>
       this.scene.time.delayedCall(at * 1000, () => {
-        sfx(this.scene, 'seat', { rate: 2.1 + i * 0.12, volume: 0.9 });
+        sfx(this.scene, 'drum', { rate: BEATS[i] });
         this.fx.ripple(p.x, p.y, FX.notes[1]);
       }),
     );
@@ -257,6 +260,7 @@ export class CampPerks {
         const cup: Cup = { mug, drinker: m, home, down: false };
         round.cups.push(cup);
         camp.kettle!.pour();
+        sfx(scene, 'pour');
         camp.kettle!.spout(mug.position);
         // Its handle out to the side, where the camera sees it.
         mug.rotation.set(0, m.face - 0.5, 0, 'YXZ');
@@ -310,6 +314,7 @@ export class CampPerks {
     const singing = this.sim.fuel > 0 && this.shown('songs');
     if (singing !== this.singing) {
       this.singing = singer.character.strumming = singing;
+      music(this.scene)?.strum(singing);
       if (singing) this.tune!.start();
       else this.tune!.stop();
     }
@@ -337,7 +342,7 @@ export class CampPerks {
     const wrap: Wrap = { actor, sarong, on: false, leaving: false, near: Infinity };
     this.wraps.push(wrap);
     const { body } = actor.char;
-    sfx(scene, 'pickup', { rate: 0.9, volume: 0.6 });
+    sfx(scene, 'cloth', { rate: 1.2, volume: 0.8 });
     scene.tweens.add({ targets: hung.rotation, y: Math.PI * 2 + actor.face - Math.PI / 2, duration: 520, ease: 'Sine.easeOut' });
     this.fly(hung, (out) => shoulders(body, out), 0.52, 0.85, () => {
       hung.visible = false;
@@ -347,7 +352,7 @@ export class CampPerks {
       worn.scale.set(1.14, 0.12, 1.14);
       scene.tweens.add({ targets: worn.scale, x: 1, y: 1, z: 1, duration: 320, ease: 'Back.easeOut' });
       scene.tweens.add({ targets: actor.char, wrapped: 1, duration: 220, ease: 'Sine.easeOut' });
-      sfx(scene, 'pop', { rate: 0.85, volume: 0.6 });
+      sfx(scene, 'cloth');
     });
   }
 
@@ -372,7 +377,7 @@ export class CampPerks {
         hung.removeFromParent();
         worn.removeFromParent();
       }
-      sfx(scene, 'seat', { rate: 1.3, volume: 0.35 });
+      sfx(scene, 'cloth', { rate: 0.85, volume: 0.6 });
     });
     wrap.on = false;
   }

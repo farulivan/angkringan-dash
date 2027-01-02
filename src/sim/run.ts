@@ -66,7 +66,7 @@ export class Run {
   readonly mode: RunMode;
   readonly difficulty: Difficulty;
   night = 0;
-  stats: RunStats = { ...BASE_STATS };
+  stats: RunStats;
   perks: PerkId[] = [];
   results: (ShiftResult | null)[] = [];
   modifier: ModifierDef = MODIFIERS.clear;
@@ -76,6 +76,7 @@ export class Run {
 
   constructor(opts: { place?: PlaceId; seed?: number; mode?: RunMode; difficulty?: Difficulty; tutorial?: boolean } = {}) {
     this.place = PLACES[opts.place ?? 'town'];
+    this.stats = { ...BASE_STATS, ...this.place.stats };
     this.seed = opts.seed ?? randomSeed();
     this.mode = opts.mode ?? 'classic';
     this.difficulty = opts.difficulty ?? 'normal';

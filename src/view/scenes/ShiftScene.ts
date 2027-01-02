@@ -13,7 +13,7 @@ import { GROUP_UI, MARK, colliders, hitKey, hudLayout, inHud, markScale, pickRul
 import { addFireworks, addRain } from '../weather';
 import { DEPTH, H, W, label, PAL, SHAPE, TXT, FX, title, FLOAT } from '../theme';
 import { Bubble, badge, button, card, chip, dimmer, fitImage, frame, goTo, iconWell, pinKey, pinOrigin, plate, row, tag, tipCard, type Badge, type Chip } from '../ui';
-import { sfx } from '../audio';
+import { audioContext, sfx } from '../audio';
 import { BUBBLE_RES } from '../art';
 import { music } from '../music';
 import { Hud, HintBanner } from '../hud';
@@ -21,6 +21,7 @@ import { newNightLog, showReport, type NightLog, type ReportAction, type ReportO
 import { Fx } from '../fx';
 import { FireView, type Fly } from '../campfire';
 import { CampPerks } from '../campPerks';
+import { CampSound } from '../campSound';
 import { NEXT_OUT, WayOut } from '../wayOut';
 import { fitPanel, fitScene, onResize } from '../screen';
 import { safe, screen, visible } from '../size';
@@ -169,6 +170,8 @@ export class ShiftScene extends Phaser.Scene {
   /** The Pine Forest's perks at work. */
   private camp?: CampPerks;
   private wayOut?: WayOut;
+  /** What the camp sounds like tonight. */
+  private campSound?: CampSound;
   private reviews!: Reviews;
   private washBubbles!: Phaser.GameObjects.Particles.ParticleEmitter;
   /** Dust kicked up by Rabbit's sandals, once the stall has bought them. */
@@ -222,6 +225,7 @@ export class ShiftScene extends Phaser.Scene {
     this.fire = undefined;
     this.camp = undefined;
     this.wayOut = undefined;
+    this.campSound = undefined;
     this.ticketViews = [];
     this.markers = new Map();
     this.pinned = [];
@@ -289,6 +293,8 @@ export class ShiftScene extends Phaser.Scene {
     const fly: Fly = (...flight) => this.fly(...flight);
     if (this.world.fire) this.fire = new FireView(this, this.sim, this.world, this.fx, fly, (mod.burnMult ?? 1) < 1);
     if (this.world.camp) this.camp = new CampPerks(this, this.sim, this.world, this.fx, fly, (id) => this.unseen !== id);
+    const ctx = audioContext(this);
+    if (this.world.fire && ctx) this.campSound = new CampSound(this, ctx, mod.id, build.decor.includes('chimes'));
     this.reviews = new Reviews(this);
     this.hud = new Hud(this, this.run, this.sim, () => this.togglePause());
     if (this.world.camp) this.wayOut = new WayOut(this, this.world, this.fx, this.hud, fly, build.perks);
@@ -327,7 +333,7 @@ export class ShiftScene extends Phaser.Scene {
     }
 
     const m = music(this);
-    m?.start();
+    m?.play(place.id);
     m?.setIntensity(0.2);
 
     this.showIntro();
@@ -871,6 +877,7 @@ export class ShiftScene extends Phaser.Scene {
     this.syncHover();
     this.fire?.update(dt);
     this.camp?.update(dt, live);
+    this.campSound?.update(dt, this.world.fire!.glow(), this.paused ? 0.3 : this.ended ? 0.5 : this.started ? 1 : 0.7);
     this.hud.update(this.sim, dt);
     if (live) {
       this.updateCoach(dt);
@@ -1959,9 +1966,9 @@ export class ShiftScene extends Phaser.Scene {
       c.angle = tk.progress >= 0 ? Math.sin(this.time.now / 120 + i) * 3 : 0;
     });
     this.world.cooking = sim.cooking.length > 0;
-    // The clay stove is the fourth burner: the helper works it once the cart's three are full.
+    // The clay stove is the last burner: the helper works it once the ones on the cart are full.
     // (Setting an emitter's frequency restarts its count, so only when it changes.)
-    const busy = sim.cooking.length > 3;
+    const busy = sim.cooking.length === sim.stats.burners;
     if (busy !== this.world.helperBusy) this.angloSmoke?.setFrequency(busy ? ANGLO_BUSY : ANGLO_IDLE);
     this.world.helperBusy = busy;
   }

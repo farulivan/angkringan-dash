@@ -340,6 +340,22 @@ describe('the campfire', () => {
     }
   });
 
+  it('keeps guests from walking out by the middle of a run', () => {
+    const walkedOut = (feedsFire: boolean) => {
+      let lost = 0;
+      for (let seed = 1; seed <= 12; seed++) {
+        const run = new Run({ place: 'forest', seed });
+        run.night = 8;
+        for (const id of ['table', 'table', 'sandals', 'tray'] as const) run.takePerk(UPGRADES[id]);
+        const sim = new ShiftSim(run.shiftConfig());
+        runFor(sim, 900, new Bot(sim, 2, true, feedsFire));
+        lost += sim.result().lost;
+      }
+      return lost;
+    };
+    expect(walkedOut(false)).toBeGreaterThan(2 * walkedOut(true));
+  });
+
   it('burns out sooner each night, and never in less than half a minute', () => {
     const { nights } = forest;
     for (let n = 2; n <= 40; n++) expect(nightDef(nights, n).burn).toBeLessThanOrEqual(nightDef(nights, n - 1).burn!);
@@ -448,6 +464,15 @@ describe('stars and runs', () => {
     for (let i = 0; i < 7; i++) run.advance();
     expect(run.night).toBe(8);
     expect(run.isLastNight).toBe(false);
+  });
+
+  it('starts the forest with one grill, and keeps the ones it adds', () => {
+    const run = new Run({ place: 'forest', seed: 4 });
+    expect(run.stats).toEqual({ ...BASE_STATS, burners: 1 });
+    run.takePerk(UPGRADES.burner);
+    expect(run.stats.burners).toBe(2);
+    expect(Run.fromSave(run.toSave())!.stats).toEqual(run.stats);
+    expect(new Run({ seed: 4 }).stats).toEqual(BASE_STATS);
   });
 
   it('offers perks that respect their max stacks', () => {
@@ -579,7 +604,7 @@ describe('the first nights', () => {
       for (const night of [0, 1]) {
         let wins = 0;
         for (let seed = 1; seed <= 20; seed++) {
-          const stats = { ...BASE_STATS, drainMult: place.nights[night].drain ?? 1 };
+          const stats = { ...BASE_STATS, ...place.stats, drainMult: place.nights[night].drain ?? 1 };
           const sim = new ShiftSim(config({ seed, stats }, place.nights[night], place));
           runFor(sim, 900, new Bot(sim, 1.2, false));
           if (sim.result().passed) wins++;

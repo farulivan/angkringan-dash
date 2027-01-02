@@ -69,6 +69,8 @@ export class Character {
   fanRate = 1;
   /** Playing a guitar hung across the body, its neck out to the character's left (+X). */
   strumming = false;
+  /** How fast the strokes go: 1 keeps time with Town Park's music. */
+  strumRate = 1;
   /** A tilt to the side while sitting or standing, in radians, for swaying along to a song. */
   lean = 0;
   /** Striking a pose: how far each arm has gone to its turn about X and then Z in `arms`, 0 to 1. */
@@ -320,7 +322,7 @@ export class Character {
     if (this.strumming) {
       // The arm on +X holds the neck out to the side; the other brushes the strings over the
       // body in a lilt, and the player sways and nods along.
-      const brush = Math.sin(t * 9) * (0.7 + 0.3 * Math.sin(t * 1.3));
+      const brush = Math.sin(t * 9 * this.strumRate) * (0.7 + 0.3 * Math.sin(t * 1.3));
       this.armR.rotation.set(-1.3, 0, -0.05);
       this.armL.rotation.set(-1.0 + brush * 0.12, 0, 0.55 + brush * 0.06);
       this.body.rotation.z = Math.sin(t * 2.1) * 0.05;

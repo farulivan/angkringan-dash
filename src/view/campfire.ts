@@ -133,11 +133,11 @@ export class FireView {
 
   /** Under a third left. */
   low() {
-    sfx(this.scene, 'pop', { rate: 0.7, volume: 0.8 });
+    sfx(this.scene, 'firelow');
   }
 
   out() {
-    sfx(this.scene, 'storm', { rate: 1.3, volume: 0.6 });
+    sfx(this.scene, 'snuff');
     const { x, y } = this.gauge.container;
     this.fx.floatText(x, y - 44 * markScale(), t().float.fireOut, FLOAT.coral, 32);
   }
@@ -170,8 +170,10 @@ export class FireView {
         this.flying--;
         world.fire?.flare();
         this.sparks.emitParticle(relit ? 40 : 16);
-        sfx(scene, 'seat', { rate: 0.7 });
-        if (relit) sfx(scene, 'cheer', { volume: 0.6 });
+        sfx(scene, 'log');
+        if (!relit) return;
+        sfx(scene, 'relight');
+        sfx(scene, 'cheer', { volume: 0.5 });
       });
     });
   }

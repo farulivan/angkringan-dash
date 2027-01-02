@@ -29,4 +29,5 @@ Made for Angkringan Dash. Copyright © 2026 Farul Ivan, all rights reserved (see
 - All SVG art under `public/assets/art`: the dishes, icons, emotes and the kettle logo.
 - The textures drawn in code by `src/view/art.ts` (particles, hearts, coins, speech bubbles).
 - The 3D stall, furniture, dishes and characters, Rabbit, Panda and every guest, built in code under `src/view3d`.
-- The background music, generated at runtime by `src/view/music.ts`.
+- The background music, generated at runtime by `src/view/music`.
+- The Pine Forest's own sounds, generated at runtime by `src/view/synth.ts`.

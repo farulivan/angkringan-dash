@@ -510,6 +510,8 @@ const SEAT = { len: 0.6, r: 0.165 };
 export function buildSinger(): Busker {
   const character = new Character({ species: 'bear', outfit: SINGER_OUTFIT });
   character.pose = 'sit';
+  // The forest's music is slower than the town's.
+  character.strumRate = 0.83;
   const singer = buildMusician(character, seatOffset(SEAT.r * 2 - 0.01), 1.38);
   const k = new Kit();
   log(k, SEAT.len, SEAT.r, { y: SEAT.r - 0.01, z: -0.02 }, { around: 22, ends: 1.18 });

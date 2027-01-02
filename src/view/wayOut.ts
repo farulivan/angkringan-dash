@@ -157,7 +157,7 @@ export class WayOut {
     const { fx, scene } = this;
     const p = this.world.iso.projectWorld(phone);
     const k = markScale();
-    sfx(scene, 'click', { rate: 1.7 });
+    sfx(scene, 'shutter');
     fx.flash(p.x, p.y, 620);
     scene.time.delayedCall(140, () => {
       sfx(scene, 'pickup', { rate: 1.25, volume: 0.7 });

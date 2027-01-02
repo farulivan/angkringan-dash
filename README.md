@@ -114,6 +114,7 @@ src/
     diorama.ts         The stall on an ordinary evening, behind the title and the screens between nights.
     devStall.ts        In development, the address picks what to show: ?place= and ?night= for a new run, ?stall= for a given stall and its perks, ?event= for tonight's event, ?reveal= for the reveal of a perk or a piece of decor.
     campfire.ts        The campfire on screen: its flames, its gauge, and Rabbit putting a log on.
+    campSound.ts       What the camp sounds like all night: the fire, the spring, crickets, wind and chimes.
     campPerks.ts       The forest's perks in use: a ginger drink for everyone who sits down, sarongs for cold guests, the basket on Rabbit's back, Panda's drum, and the songs by the fire.
     wayOut.ts          Guests leaving the forest in file, with a photo or a box of snacks on the way.
     weather.ts         Rain and fireworks for the Drizzle and New Year's Eve events.
@@ -125,7 +126,8 @@ src/
     size.ts, screen.ts The design frame, what the screen shows around it, and UI pinned to its edges.
     theme.ts           Resolution, palette, font stack and draw depths.
     audio.ts           Sound effect volumes and pitch variation.
-    music.ts           Background music, generated live with WebAudio.
+    synth.ts           Sounds worked out in code: the forest's effects, its camp's loops, and the strings in its music.
+    music/             Background music, generated live with WebAudio: the player and the stings, the instruments in band.ts, and a tune for each place.
     settings.ts        Player settings (localStorage).
     save.ts            Records and the run in progress (localStorage).
     fatal.ts           The screen for a crash, lost graphics or a browser without WebGL 2.
@@ -148,6 +150,7 @@ tests/iso-ux.test.ts   Layout checks for the diagonal camera: each screen's fram
 tests/ui-consistency.test.ts  Screens take every colour and font from the UI kit.
 tests/routes.test.ts   Guests walk in, out of line, back from a full line and away from their tables round the furniture, the decor, the perks and each other.
 tests/spacing.test.ts  Guests leaving the same way keep apart, and nobody waits for good.
+tests/sounds.test.ts   No sound made in code clips, clicks or jumps where it loops.
 ```
 
 The simulation runs at a fixed 60 Hz step and never touches Phaser. The view reads its state each frame and turns its events into sound and effects. That split is what makes the bot balance test possible. A frame can run none, one or two steps, so the view draws Rabbit between the last two, as far as the clock is into the next one, and Rabbit walks smoothly at any refresh rate.
@@ -176,7 +179,9 @@ The screens around the nights (title, language, perks, run end) show the stall o
 
 ## Music and sound
 
-The music is generated live in `src/view/music.ts`: a lo-fi loop in D major pentatonic with a pad, a kalimba-style melody, bass and soft percussion. Bass, shaker and drums fade in as the stall gets busier. The stings that open a night and win one are played on the same voices in the same key: a rising run up the D major chord that rings out like a bell, and a higher one that lands on a soft Dmaj9. It runs on Phaser's AudioContext, so it starts on the first click like the sound effects. The other sound effects are CC0 files listed in `CREDITS.md`.
+The music is generated live in `src/view/music`, and each place has its own tune. Town Park's is a lo-fi loop in D major pentatonic with a pad, a kalimba-style melody, bass and soft percussion. The Pine Forest's is slower, with a bamboo flute over a zither and a gong. The flute's phrases are written out, several for each part of the song, and it picks another one every time round. A guitar plays along while Campfire Songs has somebody singing. In both tunes bass, shaker and drums fade in as the stall gets busier, and both are in D, so the stings that open a night and win one fit either: a rising run up the D major chord that rings out like a bell, and a higher one that lands on a soft Dmaj9. The music runs on Phaser's AudioContext, so it starts on the first click like the sound effects.
+
+Most sound effects are CC0 files listed in `CREDITS.md`. The ones only the Pine Forest needs are worked out in code by `src/view/synth.ts` as its first night loads: a log landing, the fire going out and catching again, the bamboo drum, the camera, a drink being poured. So is what goes on there all night, which `src/view/campSound.ts` plays: water, crickets, wind in the pines and the campfire. The fire is as loud as its flames are tall and crackles less as they sink, so you can hear it burning down.
 
 ## Balance
 
@@ -184,7 +189,7 @@ The music is generated live in `src/view/music.ts`: a lo-fi loop in D major pent
 
 Town Park's goals are read for the 2 s bot. It clears nights 1 to 5 every time, then a little less often, down to about three runs in four on the last night. It takes three stars on night 1 almost every time and less and less often after it, until only its best runs get them: 4 in 90 over the last three nights. From night 11 the three-star coins are also read for the 1 s bot, which takes three stars on about half of nights 10 to 13 and a third of the last two. The faster bots clear nearly every night, and the fastest still takes three stars on most of them. At 2 s, a stall that never builds a table clears fewer of the nights from night 10 on than one that builds every table first. At the faster speeds both do about as well.
 
-In the Pine Forest each line also says how many logs the campfire got and how often it went out, and the 2 s bot plays a second time without ever feeding it. Its nights are still as busy as Town Park's, with the same goals, and the forest's own perks make them a little too easy for now: the 2 s bot clears the last night in 26 runs of 30, against 22 in Town Park. Never feeding the fire costs it at most 2 wins a night up to night 10, and 7 to 12 a night from there on.
+In the Pine Forest each line also says how many logs the campfire got and how often it went out, and the 2 s bot plays a second time without ever feeding it. Its nights are a step harder than Town Park's. The 2 s bot clears the first seven every time and the last one in 19 runs of 30, against 22 in Town Park. Without a log all night it still clears nights 1 to 3 every time, then about every other night 9, and 15 of the last 90. A stall there starts with one grill where Town Park's has two, and the hill's own dishes take longer to cook, so Extra Grill is worth having.
 
 Re-run the report after changing anything in `content.ts`, `layout.ts` or `places/`.
 

@@ -1,4 +1,4 @@
-import type { Animal, EventId, NightDef, OutfitId, PerkId, StarDecor } from '../content';
+import type { Animal, EventId, NightDef, OutfitId, PerkId, RunStats, StarDecor } from '../content';
 import type { Layout } from '../layout';
 import { forest } from './forest';
 import { town } from './town';
@@ -17,6 +17,8 @@ export interface Place {
   /** The tables a run starts with, and the order New Table builds the rest in. */
   firstTables: readonly number[];
   tableOrder: readonly number[];
+  /** What a stall can do here before any perks, where that isn't `BASE_STATS`. */
+  stats?: Partial<RunStats>;
   /** The perks on offer between nights. */
   perks: readonly PerkId[];
   /** The decor a run's stars bring, the fewest stars first. */

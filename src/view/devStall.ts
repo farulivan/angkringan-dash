@@ -59,7 +59,7 @@ export function shownStall(place: Place, build: StallBuild): StallBuild {
  */
 export function playShown(run: Run, build: StallBuild) {
   if (!import.meta.env.DEV || !new URLSearchParams(location.search).has('stall')) return;
-  run.stats = { ...BASE_STATS };
+  run.stats = { ...BASE_STATS, ...run.place.stats };
   for (const [id, level] of Object.entries(build.perks)) for (let i = 0; i < level; i++) UPGRADES[id as PerkId].apply(run.stats);
 }
 

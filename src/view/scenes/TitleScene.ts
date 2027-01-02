@@ -82,7 +82,7 @@ export class TitleScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.input.keyboard?.off('keydown-ENTER', enter));
 
     const m = music(this);
-    m?.start();
+    m?.play('town');
     m?.setIntensity(0.18);
   }
 
