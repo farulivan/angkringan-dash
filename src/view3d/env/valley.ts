@@ -5,6 +5,7 @@ import { radial, seeded } from '../../view/art';
 import { M } from '../camera';
 import { canvas, mistTexture } from '../materials';
 import { gameView } from '../plan';
+import { mesh } from './wicker';
 
 /**
  * The valley under the ridge: pine hills standing out of the mist, rice terraces, a village on a
@@ -370,6 +371,27 @@ function lightPoints(scene: THREE.Scene, spot: THREE.Texture, time: { value: num
   return points;
 }
 
+/** The sky, standing along the valley's far edge: how far it goes to each side, and its colours by metres up from the valley floor. */
+const SKY = {
+  down: LAND.down0 - 10,
+  right: [-1900, 1100],
+  clear: [[-1, '#a199cc'], [1.2, '#a199cc'], [3, '#7f78ab'], [6, '#5f588a'], [12, '#5f588a']],
+  misty: [[-1, '#a7a0d2'], [1.2, '#a7a0d2'], [3, '#8c85b6'], [6, '#726a9b'], [12, '#726a9b']],
+} as const;
+
+/** The night sky behind the far hills, palest where it meets them. Only the squarer screens reach up to it. */
+function buildSky(misty: boolean): THREE.Mesh {
+  const sides = SKY.right.map((right) => beyond(onScreen(right, SKY.down)));
+  const rows = misty ? SKY.misty : SKY.clear;
+  const g = mesh(
+    2,
+    rows.length,
+    (i, j) => sides[i].clone().setY(VALLEY_Y + rows[j][0]),
+    (_, j) => tone(rows[j][1]),
+  );
+  return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
+}
+
 /** Everything below the ridge, its mist standing `rise` metres higher than on a clear night. `update` takes the time in seconds. */
 export function buildValley(scene: THREE.Scene, rise = 0): { update(now: number): void } {
   const time = { value: 0 };
@@ -411,8 +433,7 @@ export function buildValley(scene: THREE.Scene, rise = 0): { update(now: number)
     }
   }
   const mist = mistTexture();
-  const mesh = new THREE.Mesh(model.build(), landMaterial(time, mist, rise));
-  scene.add(mesh);
+  scene.add(new THREE.Mesh(model.build(), landMaterial(time, mist, rise)), buildSky(rise > 0));
 
   const spot = spotTexture();
   /** Lights of one size. Through deep mist each is a wide, faint glow. */
@@ -438,6 +459,14 @@ export function buildValley(scene: THREE.Scene, rise = 0): { update(now: number)
   // Two cars on the road, one each way.
   const cars = lights(1.3, [{ at: road.getPointAt(0), color: '#fff6e0', bright: 1.5 }, { at: road.getPointAt(1), color: '#ffb0a0', bright: 1.2 }]);
   const spots = cars.geometry.attributes.position as THREE.BufferAttribute;
+
+  // Stars, more of them higher up, where the sky is darker.
+  const star = () => {
+    const p = beyond(onScreen(lerp(-1500, 400, rand()), SKY.down));
+    p.y += 2.2 + Math.sqrt(rand()) * 6;
+    return { at: p, color: '#eceaff', bright: 0.7 + rand() ** 3 * 1.5 };
+  };
+  if (!rise) lights(0.72, many(110, star));
 
   return {
     update(now) {
