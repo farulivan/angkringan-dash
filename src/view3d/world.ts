@@ -10,7 +10,7 @@ import { SHELLS, buildWovenTray } from './env/upgrades';
 import { Character } from './actors/character';
 import { OUTFITS, guestOutfit } from './actors/outfits';
 import { paces } from './actors/spacing';
-import { batchStatic, disposeGeometry } from './geom';
+import { batchStatic, disposeGeometry, frost } from './geom';
 import { ringTexture } from './materials';
 import { buildForest } from './places/forest';
 import { buildTown } from './places/town';
@@ -60,6 +60,8 @@ export class Actor {
   /** On a way shared with other guests: it keeps behind whoever is in front, at `pace` of its speed. */
   inFile = false;
   pace = 1;
+  /** Out of the fire's warmth on a freezing night, so its breath shows. */
+  cold = false;
   private lastX: number;
   private lastY: number;
   private path: Vec[] = [];
@@ -274,6 +276,7 @@ export class World3D {
   constructor(game: Phaser.Game, opts: WorldOptions) {
     // Everything below asks the plan for its points, so it has to know the place first.
     setPlace(opts.place);
+    frost.value.set(0, 0);
     this.stage = Stage.get(game);
     this.iso = new IsoCamera(gameView());
     this.iso.frame = frameFor;
@@ -531,6 +534,7 @@ export class World3D {
     }
     this.onFrame?.(dt, now);
     this.things.camp?.mugs?.update();
+    this.things.breath?.update(now / 1000, this.actors);
   }
 
   /** Stop drawing and free the GPU memory this world used. */

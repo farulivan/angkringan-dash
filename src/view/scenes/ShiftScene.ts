@@ -191,6 +191,8 @@ export class ShiftScene extends Phaser.Scene {
   private idleFor = 0;
   private musicTimer = 0;
   private coaching = false;
+  /** Tonight's event wears on everyone away from the campfire. */
+  private freezing = false;
   private seenTraits = new Set<Trait>();
   private offBlur?: () => void;
   /** What the night report needs: coins over time, storm-offs, dishes sold. */
@@ -260,6 +262,7 @@ export class ShiftScene extends Phaser.Scene {
     this.coaching = this.run.isTutorial;
 
     const mod = this.run.modifier;
+    this.freezing = (mod.chill ?? 1) > 1;
     this.world = new World3D(this.game, {
       place,
       name: t().brand.stall,
@@ -1322,7 +1325,12 @@ export class ShiftScene extends Phaser.Scene {
 
       if (v.mood !== g.mood) this.applyMood(v, g.mood);
       if (v.state !== g.state) this.onGroupStateChange(g, v);
-      for (const m of v.members) m.char.eating = g.state === 'eating';
+      // Whoever the fire doesn't warm loses patience faster on a freezing night, and their breath shows it.
+      const cold = this.freezing && g.state !== 'eating' && g.state !== 'leaving' && !(g.tableId !== null && this.sim.isWarm(g.tableId));
+      for (const m of v.members) {
+        m.char.eating = g.state === 'eating';
+        m.cold = cold;
+      }
 
       // The UI follows its anchor smoothly. Over a table, the hearts and the bubble together sit
       // over the middle of it.

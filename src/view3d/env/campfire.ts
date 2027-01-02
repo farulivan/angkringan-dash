@@ -27,6 +27,8 @@ export interface CampfireModel {
   tip(out: THREE.Vector3): THREE.Vector3;
   /** How bright it is right now: 1 when there's plenty left, give or take its flicker. */
   glow(): number;
+  /** Whether it burns at all. */
+  alight(): boolean;
   update(dt: number, now: number): void;
 }
 
@@ -474,6 +476,7 @@ export function buildCampfire(r: number, withHearth = false): CampfireModel {
     },
     tip: (out) => object.localToWorld(out.set(0, 0.03 + uniforms.tall.value, 0)),
     glow: () => glow,
+    alight: () => fuel > 0,
     update(dt, now) {
       const t = now / 1000;
       tall += (tallAt(fuel) - tall) * (1 - Math.exp(-dt * 7));

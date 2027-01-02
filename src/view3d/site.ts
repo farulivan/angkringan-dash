@@ -7,6 +7,7 @@ import { Character, seatOffset } from './actors/character';
 import { OUTFITS } from './actors/outfits';
 import { M } from './camera';
 import type { CampfireModel } from './env/campfire';
+import type { ColdBreath } from './env/cold';
 import type { CampThings } from './env/campPerks';
 import { STREET_Y, lightPool } from './env/ground';
 import { MAT_TOP, buildBench, buildTable } from './env/props';
@@ -165,6 +166,8 @@ export interface Things {
   camp?: CampThings;
   /** Mist over the whole place, on a misty night. */
   mist?: GroundMist;
+  /** On a freezing night, the breath of whoever is cold. */
+  breath?: ColdBreath;
 }
 
 // ---------------------------------------------------------------------------

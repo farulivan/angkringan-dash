@@ -8,6 +8,7 @@ import { buildMist } from '../env/air';
 import { TENTS, buildBackpack, buildBoots, buildRailing, buildSpringPipe, buildTent, buildTrunkLamp, flagstone, trailStep } from '../env/camp';
 import { buildCampfire, buildChoppingBlock, buildLogRack, buildWoodpile } from '../env/campfire';
 import { Mugs, SARONG_COUNT, buildDrum, buildFireKettle, buildSarong, buildSinger, buildTrailLantern, type CampThings } from '../env/campPerks';
+import { ColdBreath, frostOver } from '../env/cold';
 import { buildFireflies, buildGlowMushrooms, buildHydrangeas, buildSignpost, buildWindChimes } from '../env/forestDecor';
 import { buildPines, crown, fern, flowers, grass, pineCone, stone, treeFern, type Pine } from '../env/forest';
 import { FloorPaint, buildForestFloor, lightPool } from '../env/ground';
@@ -16,7 +17,7 @@ import { buildWashStation } from '../env/props';
 import { buildPhotoSpot, buildSnackStand } from '../env/stops';
 import { buildTentLights } from '../env/tentLights';
 import { buildValley } from '../env/valley';
-import { Kit, wind } from '../geom';
+import { Kit, frost, wind } from '../geom';
 import { nightRig, warmLight } from '../lighting';
 import { GroundMist } from '../mist';
 import { gameView, plan } from '../plan';
@@ -144,8 +145,11 @@ export function buildForest(site: Site): Things {
   pitchTheTents(clearing(76));
   layFlagstones(clearing(77));
   paint.weather(seeded(78));
-  scene.add(buildForestFloor(outline, paint));
-  statics.add(k.build());
+  const cold = site.opts.event === 'coldSnap';
+  scene.add(buildForestFloor(outline, paint, cold));
+  const still = k.build();
+  if (cold) frostOver(still, 3);
+  statics.add(still);
   // On its own: what's batched with the rest throws a shadow.
   scene.add(low.build({ castShadow: false }));
   setUpPhotoSpot(site, [wild.k.build(), wild.low.build({ castShadow: false })]);
@@ -165,6 +169,7 @@ export function buildForest(site: Site): Things {
   }
   hangTrays(site, cart);
   if (site.opts.event === 'mist') things.mist = rollInTheMist(site, things, trailLamp);
+  if (cold) letItFreeze(site, things);
   ticks.push((_, now) => {
     wind.value = now / 1000;
     valley.update(now / 1000);
@@ -179,6 +184,11 @@ function lightTheNight({ scene, stage, opts, ticks }: Site) {
   hemi.intensity *= 0.92;
   moon.color.set('#dde4ff');
   if (opts.event === 'moon') moon.intensity *= 1.45;
+  if (opts.event === 'coldSnap') {
+    hemi.color.set('#acc2f4');
+    moon.color.set('#cfe2ff');
+    moon.intensity *= 1.2;
+  }
   // On a misty night the trees go pale sooner.
   scene.fog = opts.event === 'mist' ? new THREE.Fog('#8d88b8', 32.6, 43) : new THREE.Fog('#7d79ab', 34, 43);
   const bank = (right: number, down: number, wide: number, tall: number, thick: number) => {
@@ -204,6 +214,22 @@ function rollInTheMist({ ticks }: Site, { fire, cart, camp }: Things, trailLamp:
   );
   ticks.push((_, now) => mist.drift(now / 1000));
   return mist;
+}
+
+/** How far the fire keeps the frost off, in metres: past the four warm tables, and past all six with the hearth. */
+const THAW = { ring: 2.75, hearth: 3.9, out: 0.5 };
+
+/** A freezing night: frost lies wherever the fire's warmth doesn't reach, and creeps in on it once it's out. */
+function letItFreeze({ scene, opts, ticks }: Site, things: Things) {
+  const { fire } = things;
+  things.breath = new ColdBreath();
+  scene.add(things.breath.object);
+  const warm = opts.build.perks.hearth ? THAW.hearth : THAW.ring;
+  frost.value.set(1, warm);
+  ticks.push((dt) => {
+    const lit = fire!.alight();
+    frost.value.y += ((lit ? warm : THAW.out) - frost.value.y) * (1 - Math.exp(-dt * (lit ? 1.6 : 0.5)));
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -505,11 +531,12 @@ function buildTrail(clearing: Clearing): THREE.Vector3 {
 }
 
 /** Hikers staying the night, asleep by now unless the stars have brought lights: two tents, a pack and a pair of boots outside. */
-function pitchTheTents({ paint, statics }: Clearing) {
+function pitchTheTents({ paint, statics, opts }: Clearing) {
   const { tents } = SCENERY;
   tents.forEach((p, i) => {
     const tent = put(buildTent(TENTS[i]), p.x, p.y);
     tent.rotation.y = p.face;
+    if (opts.event === 'coldSnap') frostOver(tent);
     statics.add(tent);
     paint.patch('shade', p, 118, 0.62);
     paint.patch('earth', { x: p.x + 60, y: p.y + 55 }, 74, 0.6, 0.7, Math.PI / 4);
