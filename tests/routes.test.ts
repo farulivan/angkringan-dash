@@ -451,6 +451,7 @@ describe('town: the tip box and the stools', () => {
     }
   });
 
+  // Over three thousand walks, which can take GitHub's runners longer than Vitest's own limit of 5 seconds.
   it('walks a guest who gives up on the way in back out, past everyone waiting', () => {
     for (const size of SIZES) {
       QUEUE_SPOTS.forEach((_, row) => {
@@ -463,7 +464,7 @@ describe('town: the tip box and the stools', () => {
         }
       });
     }
-  });
+  }, 30000);
 
   it('walks a group up to a full line on the stools and back, clear of it', () => {
     const full = QUEUE_SPOTS.flatMap((_, j) => onStools(4, j));
