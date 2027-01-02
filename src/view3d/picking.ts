@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Block } from '../sim/layout';
 import { M, type IsoCamera } from './camera';
 
 /**
@@ -16,15 +17,9 @@ import { M, type IsoCamera } from './camera';
  * Only three.js math is used, so the rules can be tested without WebGL.
  */
 
-/** A box on the floor plan owned by one target, in centimetres; h is height above the deck. */
-export interface Part<T> {
+/** A box on the floor plan owned by one target, in centimetres. */
+export interface Part<T> extends Block {
   target: T;
-  x0: number;
-  x1: number;
-  y0: number;
-  y1: number;
-  h0: number;
-  h1: number;
 }
 
 /** A point a target can be snapped to, in floor centimetres. */
@@ -119,8 +114,8 @@ export interface Rect {
   y1: number;
 }
 
-/** The screen box round a part's eight corners, in game pixels. */
-export function screenRect(iso: IsoCamera, p: Part<unknown>): Rect {
+/** The screen box round a block's eight corners, in game pixels. */
+export function screenRect(iso: IsoCamera, p: Block): Rect {
   const r = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
   for (const x of [p.x0, p.x1]) {
     for (const y of [p.y0, p.y1]) {

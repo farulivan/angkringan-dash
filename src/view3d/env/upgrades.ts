@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HELPER_TURN, SPEAKER_OFF, STOVE_OFF } from '../../sim/places/townLayout';
+import { SPEAKER_OFF, STOVE_OFF } from '../../sim/places/townLayout';
 import { seeded } from '../../view/art';
-import { Character, petHead, propEyes, taperedTube, type HeadSpec, type OutfitSpec } from '../actors/character';
+import { Character } from '../actors/character';
+import { petHead, propEyes, taperedTube, type HeadSpec } from '../actors/head';
+import type { OutfitSpec } from '../actors/outfits';
+import type { Species } from '../actors/species';
 import { G, Kit, paintGradient, paintRadial, paintSplit, xform } from '../geom';
 import { PAL } from '../materials';
-import { glassGeometry } from './props';
 import { bambooFan, charcoalGrill } from './stall';
-import { plateGeometry } from './ware';
+import { glassGeometry, plateGeometry } from './ware';
 
 /**
  * The things perks add to the stall. Each builder returns a group standing on its own origin, in
@@ -850,28 +852,22 @@ export interface Busker {
   update(dt: number, now: number): void;
 }
 
-/**
- * The Street Musician: a goat with a kentrung across the chest, strumming and swaying, with an
- * open tin for coins at its feet. Faces +Z.
- */
-export function buildBusker(species: string): Busker {
-  const character = new Character({ species, outfit: BUSKER_OUTFIT });
+/** A character with a guitar across the chest, strumming and swaying: a small kentrung, or a full guitar at a larger `size`. Its root is `y` metres up, and it faces +Z. */
+export function buildMusician(character: Character, y = 0, size = 1.15): Busker {
   const guitar = kentrung();
-  guitar.scale.setScalar(1.15);
+  guitar.scale.setScalar(size);
   guitar.position.set(-0.1, 0.37, 0.25);
   guitar.rotation.set(-0.3, 0, 0.42);
   character.body.add(guitar);
   character.strumming = true;
-  const k = new Kit();
-  k.addPainted('satin', paintSplit(G.vessel([[0, 0], [0.055, 0], [0.055, 0.075]], 0.004, 20), PAL.alu, PAL.periwinkle, 0.05), { x: 0.3, z: 0.22 });
-  for (let i = 0; i < 4; i++) k.add('metal', G.cyl(0.014, 0.014, 0.004, 12), PAL.honey, { x: 0.3 + Math.cos(i * 2) * 0.022, y: 0.012 + i * 0.003, z: 0.22 + Math.sin(i * 2) * 0.022 });
+  character.root.position.y = y;
   const object = new THREE.Group();
-  object.add(character.root, k.build());
+  object.add(character.root);
   let hop = 1;
   return {
     character,
     object,
-    notesFrom: v3(0.1, 1.45, 0.1),
+    notesFrom: v3(0.1, y + 1.45, 0.1),
     cheer() {
       hop = 0;
     },
@@ -879,10 +875,20 @@ export function buildBusker(species: string): Busker {
       character.update(dt, now);
       if (hop < 1) {
         hop = Math.min(1, hop + dt / 0.45);
-        character.root.position.y = Math.sin(hop * Math.PI) * 0.1;
+        character.root.position.y = y + Math.sin(hop * Math.PI) * 0.1;
       }
     },
   };
+}
+
+/** The Street Musician, with an open tin for coins at its feet. */
+export function buildBusker(species: Species): Busker {
+  const busker = buildMusician(new Character({ species, outfit: BUSKER_OUTFIT }));
+  const k = new Kit();
+  k.addPainted('satin', paintSplit(G.vessel([[0, 0], [0.055, 0], [0.055, 0.075]], 0.004, 20), PAL.alu, PAL.periwinkle, 0.05), { x: 0.3, z: 0.22 });
+  for (let i = 0; i < 4; i++) k.add('metal', G.cyl(0.014, 0.014, 0.004, 12), PAL.honey, { x: 0.3 + Math.cos(i * 2) * 0.022, y: 0.012 + i * 0.003, z: 0.22 + Math.sin(i * 2) * 0.022 });
+  busker.object.add(k.build());
+  return busker;
 }
 
 // ---------------------------------------------------------------------------
@@ -1062,10 +1068,10 @@ export interface HelperCorner {
 /**
  * Burner II: a helper at a clay anglo on an upturned crate, cooking the dish the cart has no room
  * for. The helper stands on the origin facing +Z with the stove in front, its draught hole toward
- * the camera once the corner is turned by `HELPER_TURN`. They fan slowly to keep the coals alive,
- * and hard while a dish cooks there, when the coals flare.
+ * the camera once the corner is turned by `turn`. They fan slowly to keep the coals alive, and
+ * hard while a dish cooks there, when the coals flare.
  */
-export function buildHelperCorner(species: string): HelperCorner {
+export function buildHelperCorner(species: Species, turn: number): HelperCorner {
   const k = new Kit();
   const embers = new Kit();
   const z = STOVE_OFF / 100;
@@ -1077,7 +1083,7 @@ export function buildHelperCorner(species: string): HelperCorner {
   const sh = 0.2;
   const pot = G.lathe([[0.0005, 0], [0.13, 0], [0.15, 0.04], [0.17, sh - 0.02], [0.18, sh]], 32);
   k.addPainted('toy', paintGradient(pot, '#b98476', PAL.terracotta, 0, sh), { y: ch, z });
-  const hole = Math.PI / 4 - HELPER_TURN;
+  const hole = Math.PI / 4 - turn;
   const out = (r: number) => ({ x: Math.sin(hole) * r, z: z + Math.cos(hole) * r, ry: hole });
   k.add('matte', G.box(0.1, 0.075, 0.03, 0.02), PAL.soot, { ...out(0.155), y: ch + 0.07 });
   embers.add('glow', G.box(0.075, 0.05, 0.02, 0.015), PAL.ember, { ...out(0.162), y: ch + 0.07 }, 1.4);

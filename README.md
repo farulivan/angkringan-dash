@@ -52,6 +52,8 @@ pnpm build         # static build in dist/
 pnpm preview       # serve dist/ locally
 ```
 
+The stall's second place, the Pine Forest, isn't open in the game yet. In development, http://localhost:5173/?place=forest plays it: start a new run from the title. Adding `&night=8` starts that run on night 8, with the perks a bot picked on the way there.
+
 The build uses relative paths, so `dist/` plays from any folder or static host. For itch.io, zip the contents of `dist/` (with `index.html` at the top of the zip) and upload it as an HTML5 game with a 16:9 viewport.
 
 ## Hosting
@@ -99,9 +101,9 @@ src/
   main.ts              Loads the font and starts Phaser.
   sim/                 Pure TypeScript game rules. No Phaser imports.
     content.ts         Dishes, guest traits, perks, events, difficulty, tuning: what every place shares.
-    places/            Where the stall can stand. town.ts has the nights, menu, perks, decor and guests of Town Park, townLayout.ts its floor plan in centimetres and the routes guests walk.
-    layout.ts          What a floor plan is made of: tables and benches, the line, the walkway graph.
-    shift.ts           One night: guests, patience, mood contagion, streak, kitchen, Rabbit's task queue.
+    places/            Where the stall can stand. town.ts has the nights, menu, perks, decor and guests of Town Park, townLayout.ts its floor plan in centimetres and the routes guests walk. forest.ts and forestLayout.ts are the Pine Forest's.
+    layout.ts          What a floor plan is made of: tables and benches, the line, the campfire, the stops on the way out, the walkway graph.
+    shift.ts           One night: guests, patience, mood contagion, streak, kitchen, the campfire, Rabbit's task queue.
     run.ts             Classic/endless runs, perks, events, save/restore. Everything derives from one seed.
     stall.ts           What a run has built: its tables, how far each perk has gone, the decor its stars earned.
     rng.ts             Seeded PRNG whose state saves with the run.
@@ -110,7 +112,10 @@ src/
     assets.ts          Manifest of every file the game loads.
     art.ts             Textures drawn in code: soft particles, hearts, coins, speech bubbles.
     diorama.ts         The stall on an ordinary evening, behind the title and the screens between nights.
-    devStall.ts        In development, ?stall= and ?reveal= in the address show a given stall, or the reveal of a perk or a piece of decor.
+    devStall.ts        In development, the address picks what to show: ?place= and ?night= for a new run, ?stall= for a given stall and its perks, ?reveal= for the reveal of a perk or a piece of decor.
+    campfire.ts        The campfire on screen: its flames, its gauge, and Rabbit putting a log on.
+    campPerks.ts       The forest's perks in use: a ginger drink for everyone who sits down, sarongs for cold guests, the basket on Rabbit's back, Panda's drum, and the songs by the fire.
+    wayOut.ts          Guests leaving the forest in file, with a photo or a box of snacks on the way.
     weather.ts         Rain and fireworks for the Drizzle and New Year's Eve events.
     i18n/              English and Indonesian strings, and the live language switch.
     hud.ts, fx.ts      Top bar, hint banner, floating text, coins, particles.
@@ -133,12 +138,15 @@ src/
     plan.ts            The camera, shared heights and the click boxes. No DOM, so tests can load it.
     picking.ts         Turns a click into a target: a ray against boxes, then a careful snap.
     portraits.ts       Guests' 3D heads and the decor rendered to textures, for the tags over waiting plates and the night report.
-    actors/, env/      Characters and props built from rounded shapes in code.
+    actors/            Characters, built from rounded shapes in code. species.ts has each animal's head, parts.ts the ears, horns and tails that go on it, and outfits.ts what everyone wears. spacing.ts keeps guests who walk the same way a step apart.
+    env/               Everything else, built the same way: the cart, the furniture, the food, perks and decor. dishes.ts has what's served, forest.ts the Pine Forest's plants and stones, camp.ts its tents, trail and spring, campPerks.ts and stops.ts its perks, wicker.ts anything woven, valley.ts the view from the ridge.
 tests/shift.test.ts    Rules tests, and what every place has to have.
-tests/balance/         The bot's balance report, a file for each speed so they play side by side.
+tests/forest-perks.test.ts  What each of the Pine Forest's own perks does to a night.
+tests/balance/         The bot's balance report, a file for each place and speed so they play side by side.
 tests/iso-ux.test.ts   Layout checks for the diagonal camera: each screen's framing, click sizes, HUD clearance and overlapping marks, from phones to TVs.
 tests/ui-consistency.test.ts  Screens take every colour and font from the UI kit.
 tests/routes.test.ts   Guests walk in, out of line, back from a full line and away from their tables round the furniture, the decor, the perks and each other.
+tests/spacing.test.ts  Guests leaving the same way keep apart, and nobody waits for good.
 ```
 
 The simulation runs at a fixed 60 Hz step and never touches Phaser. The view reads its state each frame and turns its events into sound and effects. That split is what makes the bot balance test possible. A frame can run none, one or two steps, so the view draws Rabbit between the last two, as far as the clock is into the next one, and Rabbit walks smoothly at any refresh rate.
@@ -155,7 +163,11 @@ The stall and everyone in it are 3D, built in code (see below). The flat art is 
 
 Texture keys match the file names, and `src/view/assets.ts` lists them all. To change a piece, open the SVG in Figma or Inkscape, edit it, keep the canvas size (positions in the code assume it) and reload. To use a PNG instead, load it under the same key in `queueAssets` in `src/view/assets.ts`.
 
-The world is 3D. The stall, furniture, dishes and characters are built in code from rounded shapes in `src/view3d`, with no model files. Parts that share a finish share one material, scenery is merged into a few meshes, and each character is one skinned mesh per finish, so a full house stays at a few hundred draw calls. Light comes from a lavender sky, a soft moon that casts the shadows, and warm point lights at the cart, the tables and the lamp post. Phaser draws the HUD, bubbles and menus on a transparent canvas on top, placed with the camera's projection.
+The world is 3D. The stall, furniture, dishes and characters are built in code from rounded shapes in `src/view3d`, with no model files. Parts that share a finish share one material, scenery is merged into a few meshes, and each character is one skinned mesh per finish, so a full house stays at a few hundred draw calls. Light comes from a lavender sky, a soft moon that casts the shadows, and warm point lights: at the cart, the tables and the lamp post in Town Park, and at the cart, the campfire, the trail's lamp and its lanterns in the Pine Forest. Phaser draws the HUD, bubbles and menus on a transparent canvas on top, placed with the camera's projection.
+
+A guest is an animal's head on the body everyone shares, in an outfit from the place's list. When the top or the hat is close to the colour of the fur, the guest wears another outfit from that list, so nobody blends into their clothes (`guestOutfit` in `src/view3d/actors/outfits.ts`).
+
+The Pine Forest's leaves and grass share one material that sways with the wind, and its floor is one mesh with a painted map of where it's worn, mossy or in shade. The valley under the ridge is a small model of its own, about twice as far from the camera as the clearing. Its light is painted into its colours, and no lamp in the clearing reaches it. Plants and stones are scattered from fixed seeds, clear of every route Rabbit and the guests take.
 
 The screens around the nights (title, language, perks, run end) show the stall on an ordinary evening, from `src/view/diorama.ts`: guests eating, a group in line, and Rabbit serving one table in a loop. The perk pick and the run's end show the stall as the run has built it, and the title and language screens show it with every perk. The face on the tag over a waiting plate is that guest's 3D head, rendered to a texture the first time it's needed, and the night report pictures a piece of decor by rendering its model the same way (`src/view3d/portraits.ts`).
 
@@ -165,9 +177,13 @@ The music is generated live in `src/view/music.ts`: a lo-fi loop in D major pent
 
 ## Balance
 
-`pnpm balance` plays 30 classic runs from night 1 to the end with three bots: a fast one (0.45 s reaction), a steady one (1 s) and one that plays about as fast as a person does (2 s). Each run goes the way a player's would: tonight's event, the three perks the run offers after each night, and one the bot picks. It builds a table when guests waited long in line or left angry the night before, and otherwise takes the most useful perk on offer, by a fixed ranking. For every night the report prints coin percentiles, win rate, star spread, guests lost, groups that turned back from a full line, how long groups waited in line, how many tables the stall had and how long the night ran. Then it prints the night a run's stars reach each decoration's threshold, and wins by night for a bot that builds every table first and one that never builds any.
+`pnpm balance` plays 30 classic runs in each place, from night 1 to the end, with three bots: a fast one (0.45 s reaction), a steady one (1 s) and one that plays about as fast as a person does (2 s). Each run goes the way a player's would: tonight's event, the three perks the run offers after each night, and one the bot picks. It builds a table when guests waited long in line or left angry the night before, and otherwise takes the most useful perk on offer, by a fixed ranking. For every night the report prints coin percentiles, win rate, star spread, guests lost, groups that turned back from a full line, how long groups waited in line, how many tables the stall had and how long the night ran. Then it prints the night a run's stars reach each decoration's threshold, and wins by night for a bot that builds every table first and one that never builds any.
 
-The goals are read for the 2 s bot. It clears nights 1 to 5 every time, then a little less often, down to about three runs in four on the last night. It takes three stars on night 1 almost every time and less and less often after it, until only its best runs get them: 4 in 90 over the last three nights. From night 11 the three-star coins are also read for the 1 s bot, which takes three stars on about half of nights 10 to 13 and a third of the last two. The faster bots clear nearly every night, and the fastest still takes three stars on most of them. At 2 s, a stall that never builds a table clears fewer of the nights from night 10 on than one that builds every table first. At the faster speeds both do about as well. Re-run the report after changing anything in `content.ts`, `layout.ts` or `places/`.
+Town Park's goals are read for the 2 s bot. It clears nights 1 to 5 every time, then a little less often, down to about three runs in four on the last night. It takes three stars on night 1 almost every time and less and less often after it, until only its best runs get them: 4 in 90 over the last three nights. From night 11 the three-star coins are also read for the 1 s bot, which takes three stars on about half of nights 10 to 13 and a third of the last two. The faster bots clear nearly every night, and the fastest still takes three stars on most of them. At 2 s, a stall that never builds a table clears fewer of the nights from night 10 on than one that builds every table first. At the faster speeds both do about as well.
+
+In the Pine Forest each line also says how many logs the campfire got and how often it went out, and the 2 s bot plays a second time without ever feeding it. Its nights are still as busy as Town Park's, with the same goals, and the forest's own perks make them a little too easy for now: the 2 s bot clears the last night in 26 runs of 30, against 22 in Town Park. Never feeding the fire costs it no wins before night 10, and 3 to 12 a night from there on.
+
+Re-run the report after changing anything in `content.ts`, `layout.ts` or `places/`.
 
 ## Saved data
 

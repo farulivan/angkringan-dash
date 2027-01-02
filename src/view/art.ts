@@ -12,6 +12,9 @@ export type Ctx = CanvasRenderingContext2D;
 /** The request bubble is baked this many times its drawn size, and shown scaled down by as much. */
 export const BUBBLE_RES = 2;
 
+/** A photo on paper: its size, the picture in it, `y` from its middle, and how many times its drawn size it's baked. */
+export const PRINT = { w: 92, h: 104, view: { w: 76, h: 72, y: -8 }, res: 3 };
+
 function make(scene: Phaser.Scene, key: string, w: number, h: number, draw: (ctx: Ctx) => void) {
   if (scene.textures.exists(key)) return;
   const tex = scene.textures.createCanvas(key, w, h);
@@ -261,6 +264,57 @@ export function buildTextures(scene: Phaser.Scene) {
       // One flat paper shape; no outline, like the rest of the kit.
       path(ctx);
       ctx.fillStyle = css(PAL.paper);
+      ctx.fill();
+    });
+  }
+
+  {
+    // A photo of guests at the forest's photo spot: the view behind them, and the paper that goes
+    // over their faces with a window cut in it.
+    const { w, h, view, res } = PRINT;
+    const [pw, ph] = [w + 12, h + 16];
+    const middle = (ctx: Ctx) => {
+      ctx.scale(res, res);
+      ctx.translate(pw / 2, ph / 2);
+    };
+    make(scene, 'printView', pw * res, ph * res, (ctx) => {
+      middle(ctx);
+      // The paper's shadow goes down first, so it darkens neither the picture nor the faces.
+      ctx.globalAlpha = SHAPE.worldShadowAlpha;
+      ctx.fillStyle = css(PAL.night);
+      rr(ctx, -w / 2, -h / 2 + 5, w, h, 7);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      const [x, y] = [-view.w / 2, view.y - view.h / 2];
+      ctx.fillStyle = vgrad(ctx, y, y + view.h, [[0, '#8d86cc'], [0.6, '#c3a3cf'], [1, '#e6b3bf']]);
+      ctx.fillRect(x - 1, y - 1, view.w + 2, view.h + 2);
+      const rand = seeded(29);
+      for (let i = 0; i < 26; i++) {
+        ctx.fillStyle = `rgba(255,236,190,${0.45 + rand() * 0.5})`;
+        ctx.beginPath();
+        ctx.arc(x + rand() * view.w, y + view.h * (0.1 + rand() * 0.75), 0.5 + rand() * 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#f7a9bd';
+      ctx.lineWidth = 5;
+      heartPath(ctx, 0, view.y + 3, 66);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffe1e6';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([0.1, 6]);
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    });
+    make(scene, 'print', pw * res, ph * res, (ctx) => {
+      middle(ctx);
+      ctx.fillStyle = css(PAL.paper);
+      rr(ctx, -w / 2, -h / 2, w, h, 7);
+      ctx.fill();
+      ctx.clearRect(-view.w / 2, view.y - view.h / 2, view.w, view.h);
+      // A heart under the picture, as on the perk's icon.
+      heartPath(ctx, 0, h / 2 - 10, 13);
+      ctx.fillStyle = '#ff8fb4';
       ctx.fill();
     });
   }

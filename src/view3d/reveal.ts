@@ -33,10 +33,14 @@ interface Piece {
   box: THREE.Box3;
 }
 
+type PieceOptions = Pick<Piece, 'from' | 'with' | 'replaces'>;
+
 /** How long a piece takes to grow in, past full size and back, in seconds. */
 export const POP_S = 0.45;
 /** Seconds between the bulbs of a new string coming on. */
 const BULB_STEP = 0.11;
+/** Seconds for what anything else adds to the light to come up. */
+const WARM_S = 1;
 
 /** A back ease that goes about an eighth past full size before it settles. */
 function popEase(k: number): number {
@@ -58,8 +62,10 @@ export class Reveals {
   private readonly pops: { piece: Piece; t: number }[] = [];
   /** A new string of lights, dark until the reveal lights it bulb by bulb. */
   private string: { bulbs: BulbString; t: number | null } | null = null;
-  /** What new lights add to the night, turned up from none to all as their bulbs come on. */
-  private readonly warmUp: ((k: number) => void)[] = [];
+  /** What a new thing adds to the night's light, turned up from none to all as it's revealed. */
+  private readonly warmUps = new Map<NewThing, ((k: number) => void)[]>();
+  /** The ones turning up by the clock, each with the time since it started (negative while its thing still pops in). */
+  private readonly warming: { sets: ((k: number) => void)[]; t: number }[] = [];
 
   constructor(
     private readonly scene: THREE.Scene,
@@ -76,17 +82,17 @@ export class Reveals {
    * Add a perk's or the decor's thing that never moves. It's batched with the rest of `batch`,
    * except on its first night, when it stands on its own so it can pop in.
    */
-  keep(id: NewThing, o: THREE.Object3D, batch: THREE.Object3D) {
+  keep(id: NewThing, o: THREE.Object3D, batch: THREE.Object3D, opts: PieceOptions = {}) {
     if (!this.isNew(id)) {
       batch.add(o);
       return;
     }
     this.scene.add(o);
-    this.piece(id, o);
+    this.piece(id, o, opts);
   }
 
   /** Note a thing tonight's new perk or decor put in the stall, to pop it in. */
-  piece(id: NewThing, object: THREE.Object3D, opts: Pick<Piece, 'from' | 'with' | 'replaces'> = {}) {
+  piece(id: NewThing, object: THREE.Object3D, opts: PieceOptions = {}) {
     if (!this.isNew(id)) return;
     // A skinned character measures its box through its bind inverse, which only updateMatrixWorld
     // refreshes. Left as it was built at the origin, the box would land twice as far out.
@@ -97,9 +103,15 @@ export class Reveals {
     this.pieces.set(id, list);
   }
 
-  /** Note something new lights add to the night: `set` turns it from none (0) to all of it (1). */
-  warm(set: (k: number) => void) {
-    if (this.isNew('lights')) this.warmUp.push(set);
+  /**
+   * Note something a new thing adds to the night's light: `set` turns it from none (0) to all of it
+   * (1), with the bulbs of a new string of lights, or over a second once anything else stands.
+   */
+  warm(id: NewThing, set: (k: number) => void) {
+    if (!this.isNew(id)) return;
+    const sets = this.warmUps.get(id);
+    if (sets) sets.push(set);
+    else this.warmUps.set(id, [set]);
   }
 
   /** Note tonight's new string of lights: its wire goes up once the new poles stand, and the bulbs come on after. */
@@ -116,7 +128,7 @@ export class Reveals {
       p.object.visible = false;
       for (const o of p.with ?? []) o.visible = false;
     }
-    for (const set of this.warmUp) set(0);
+    for (const set of [...this.warmUps.values()].flat()) set(0);
   }
 
   /**
@@ -136,9 +148,10 @@ export class Reveals {
       const { box } = piece;
       return { at: box.getCenter(new THREE.Vector3()).setY(box.max.y), box: box.clone(), delay: i * gap };
     });
+    const after = pieces.length * gap;
     const lit = id === 'lights' ? this.string : null;
-    if (lit) {
-      const after = pieces.length * gap;
+    if (!lit) this.warming.push({ sets: this.warmUps.get(id) ?? [], t: -after });
+    else {
       lit.t = -after;
       for (let i = 0; i < lit.bulbs.length; i++) beats.push({ at: lit.bulbs.bulbAt(i), delay: after + (i + 1) * BULB_STEP });
     }
@@ -164,6 +177,12 @@ export class Reveals {
       if (from) object.position.copy(from).multiplyScalar(1 - s);
       if (k >= 1) this.pops.splice(i, 1);
     }
+    for (let i = this.warming.length - 1; i >= 0; i--) {
+      const warm = this.warming[i];
+      warm.t += dt;
+      for (const set of warm.sets) set(THREE.MathUtils.smoothstep(warm.t / WARM_S, 0, 1));
+      if (warm.t >= WARM_S) this.warming.splice(i, 1);
+    }
     const lit = this.string;
     if (lit && lit.t !== null) {
       lit.t += dt;
@@ -171,11 +190,8 @@ export class Reveals {
       lit.bulbs.group.visible = true;
       lit.bulbs.light(lit.t / BULB_STEP);
       const k = THREE.MathUtils.clamp(lit.t / (BULB_STEP * lit.bulbs.length), 0, 1);
-      for (const set of this.warmUp) set(THREE.MathUtils.smoothstep(k, 0, 1));
-      if (k >= 1) {
-        this.string = null;
-        this.warmUp.length = 0;
-      }
+      for (const set of this.warmUps.get('lights') ?? []) set(THREE.MathUtils.smoothstep(k, 0, 1));
+      if (k >= 1) this.string = null;
     }
   }
 }

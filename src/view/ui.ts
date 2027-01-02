@@ -1113,6 +1113,80 @@ export class Meter {
   }
 }
 
+/** The gauge's shapes, as shares of its radius: the ring's middle and width, and the picture. */
+const GAUGE = { ring: 0.78, w: 0.24, icon: 1.04 };
+
+/**
+ * A round gauge over the world: a paper disc with a picture on it, and a ring that runs down as
+ * whatever it measures does. The ring is honey, or coral once it needs you. With nothing left the
+ * disc turns coral too and the picture fades.
+ */
+export class Gauge {
+  readonly container: Phaser.GameObjects.Container;
+  private readonly ring: Phaser.GameObjects.Graphics;
+  private readonly full: Phaser.GameObjects.Image;
+  private readonly empty: Phaser.GameObjects.Image;
+  private readonly icon: Phaser.GameObjects.Image;
+  private drawn = '';
+
+  constructor(scene: Phaser.Scene, x: number, y: number, icon: string, readonly r = 26) {
+    this.container = scene.add.container(x, y);
+    // Baked at twice its size, like the order bubble, since it grows on a phone.
+    const R = 2;
+    const sy = 4;
+    const disc = (face: number, track: number) => {
+      const c = r + 2;
+      const key = bake(scene, `gauge:${face}:${r}`, c * 2 * R, (c * 2 + sy) * R, (ctx) => {
+        ctx.scale(R, R);
+        const round = () => {
+          ctx.beginPath();
+          ctx.arc(c, c, r, 0, Math.PI * 2);
+        };
+        flatShadow(ctx, round, SHAPE.worldShadowAlpha, PAL.night, 0, sy);
+        round();
+        ctx.fillStyle = css(face);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(c, c, r * GAUGE.ring, 0, Math.PI * 2);
+        ctx.strokeStyle = css(track);
+        ctx.lineWidth = r * GAUGE.w;
+        ctx.stroke();
+      });
+      return scene.add.image(0, 0, key).setScale(1 / R).setOrigin(0.5, c / (c * 2 + sy));
+    };
+    this.full = disc(PAL.paper, PAL.paperDeep);
+    this.empty = disc(PAL.coralSoft, PAL.stitch);
+    this.ring = scene.add.graphics();
+    this.icon = fitImage(scene.add.image(0, 0, icon), r * GAUGE.icon);
+    this.container.add([this.full, this.empty, this.ring, this.icon]);
+    this.set(1);
+  }
+
+  /** Show this much left, from 1 to 0. */
+  set(left: number, low = false) {
+    // The ring is a live shape, so it's drawn again only once it has moved far enough to see.
+    const n = Math.ceil(Phaser.Math.Clamp(left, 0, 1) * 120);
+    const key = `${n}:${low}`;
+    if (key === this.drawn) return;
+    this.drawn = key;
+    this.full.setVisible(n > 0);
+    this.empty.setVisible(n === 0);
+    this.icon.setAlpha(n > 0 ? 1 : 0.45);
+    this.ring.clear();
+    if (n === 0) return;
+    const [at, w] = [this.r * GAUGE.ring, this.r * GAUGE.w];
+    const color = low ? PAL.coral : PAL.honey;
+    const end = -Math.PI / 2 + (Math.PI * 2 * n) / 120;
+    this.ring.lineStyle(w, color, 1);
+    this.ring.beginPath();
+    this.ring.arc(0, 0, at, -Math.PI / 2, end, false);
+    this.ring.strokePath();
+    this.ring.fillStyle(color, 1);
+    this.ring.fillCircle(0, -at, w / 2);
+    this.ring.fillCircle(Math.cos(end) * at, Math.sin(end) * at, w / 2);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Bubbles and tips
 // ---------------------------------------------------------------------------

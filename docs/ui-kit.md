@@ -70,6 +70,7 @@ Each accent means one thing. A honey chip is about money or a goal, a honey row 
 | `iconWell()` | Every icon on a card sits in a well, so flat glyphs and illustrated dishes share a frame. |
 | `badge()` | Round marks: task numbers (coral), the "!" on a tip (honey), a tick (mint). |
 | `Meter` | Progress: honey while climbing, mint once the goal is passed. |
+| `Gauge` | Something in the world that runs down, floating over it: a picture on a paper disc, in a ring that empties. Honey while there's enough, coral once it needs you, a coral disc when nothing is left. The campfire has one. |
 | `Bubble` | Speech bubbles over the world: tooltips, the coach's label, guest reviews. Tones `paper`, `good`, `bad`. |
 | `tipCard()` | Coaching hints, How to play rows, new-guest rows. |
 | `divider()` | Splitting a card: a keyline with a small honey diamond. |

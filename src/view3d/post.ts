@@ -28,7 +28,8 @@ export class Post {
   /** Hover and selection outline. Put objects in `outline.selection`. */
   readonly outline: OutlineEffect;
 
-  constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, quality: Quality) {
+  /** `sharp` is how much of the picture's height the tilt-shift leaves sharp. */
+  constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, quality: Quality, sharp: number) {
     this.composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
     this.composer.addPass(new RenderPass(scene, camera));
 
@@ -56,9 +57,9 @@ export class Post {
     });
     const effects: ConstructorParameters<typeof EffectPass>[1][] = [];
     if (quality === 'high') {
-      // Blur only the outer edges of the frame, never the play area: fully sharp over the middle
-      // 76% of the screen height, easing to blurred over the next 6% at the top and bottom.
-      this.tilt = new TiltShiftEffect({ focusArea: 0.88, feather: 0.12, offset: 0.0, kernelSize: KernelSize.SMALL });
+      // Blur only the outer edges of the frame, never the play area: fully sharp over the middle,
+      // easing to blurred over the next 6% of the height at the top and bottom.
+      this.tilt = new TiltShiftEffect({ focusArea: sharp + 0.12, feather: 0.12, offset: 0.0, kernelSize: KernelSize.SMALL });
       effects.push(this.tilt);
     }
     // Honey, the colour of everything clickable in the UI, strong enough to read on the pale floor.

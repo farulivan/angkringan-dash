@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <!-- split logs, dry and stacked, and the flame they feed -->
+  <path d="M29 75 L62 65" stroke="#8a5a3c" stroke-width="28"/>
+  <path d="M59 78 L90 69" stroke="#7a4a2d" stroke-width="28"/>
+  <path d="M42 49 L74 39" stroke="#a06a45" stroke-width="28"/>
+  <g stroke="#6b3f26" stroke-width="2.5" stroke-linecap="round" opacity="0.55"><path d="M60 36 l10 -3"/><path d="M62 46 l10 -3"/><path d="M76 76 l10 -3"/><path d="M78 85 l8 -2.5"/></g>
+  <g fill="#c98a52"><circle cx="28" cy="75" r="14.5"/><circle cx="58" cy="78" r="14.5"/><circle cx="42" cy="49" r="14.5"/></g>
+  <g fill="#f6dba6"><circle cx="28" cy="75" r="11.5"/><circle cx="58" cy="78" r="11.5"/><circle cx="42" cy="49" r="11.5"/></g>
+  <g fill="none" stroke="#d9a866" stroke-width="2.2"><circle cx="28" cy="75" r="6.3"/><circle cx="58" cy="78" r="6.3"/><circle cx="42" cy="49" r="6.3"/></g>
+  <g fill="#c98a52"><circle cx="28" cy="75" r="1.9"/><circle cx="58" cy="78" r="1.9"/><circle cx="42" cy="49" r="1.9"/></g>
+  <path d="M79 2 C86 10 91 15 89.5 23 C88.4 29 84 32 79 32 C73.5 32 69 29 68.3 23 C67.5 17 72 14 73.5 9.5 C75 13.5 77 14 78.2 11.5 C77.5 8 77.8 5 79 2 Z" fill="#ff9639"/>
+  <path d="M79 16 C82 20 84 23.5 82 27 C81 29 77 29 76 27 C74.7 24 76.5 21 79 16 Z" fill="#fff6b0"/>
+</svg>

@@ -3,12 +3,15 @@ import type { DecorId, PerkId } from '../sim/content';
 import { benches, type TableDef, type Vec } from '../sim/layout';
 import type { Place } from '../sim/places';
 import type { StallBuild } from '../sim/stall';
-import { Character, OUTFITS, seatOffset } from './actors/character';
+import { Character, seatOffset } from './actors/character';
+import { OUTFITS } from './actors/outfits';
 import { M } from './camera';
+import type { CampfireModel } from './env/campfire';
+import type { CampThings } from './env/campPerks';
 import { STREET_Y, lightPool } from './env/ground';
 import { MAT_TOP, buildBench, buildTable } from './env/props';
 import { STALL, bambooFan, buildStall } from './env/stall';
-import { STOOL_TOP, buildWovenTray, type Busker, type StallCat, type TipBox } from './env/upgrades';
+import { STOOL_TOP, buildHelperCorner, buildWovenTray, type Busker, type StallCat, type TipBox } from './env/upgrades';
 import { G, Kit, batchStatic } from './geom';
 import { warmLight } from './lighting';
 import { PAL, poolTexture, ringTexture } from './materials';
@@ -127,6 +130,8 @@ export interface TableHandle {
 export interface Cart {
   group: THREE.Group;
   cook: Character;
+  /** The light of the petromax under its front beam. */
+  lamp: THREE.PointLight;
   /** Kettle spouts and the grill, where steam and smoke rise, in world metres. */
   steam: THREE.Vector3[];
   smoke: THREE.Vector3[];
@@ -155,19 +160,35 @@ export interface Things {
   cat?: StallCat;
   /** The service bell on the cart, and where its dome is in the world. */
   bell?: { ring(): void; at: THREE.Vector3 };
+  /** The campfire Rabbit feeds, in a place that has one. */
+  fire?: CampfireModel;
+  /** Where Rabbit takes its next log from, in world metres. */
+  logs?: THREE.Vector3;
+  /** What the Pine Forest's perks put up. */
+  camp?: CampThings;
 }
 
 // ---------------------------------------------------------------------------
 // Steps every place shares
 // ---------------------------------------------------------------------------
 
-/** The angkringan cart with its lamp and its coals lit, and Panda at the grill. */
+/**
+ * The angkringan cart with its lamp and its coals lit, and Panda at the grill. The cart is built
+ * facing +X with its counter along +Z. Where a plan's counter runs the other way round, it stands
+ * as its mirror image, so its dressed end faces the camera in every place.
+ */
 export function buildCart(site: Site): Cart {
   const { scene, opts, reveals } = site;
   const { cart, onCart } = plan();
   const { perks } = opts.build;
-  const stall = buildStall('Angkringan', opts.name, { sateGrill: perks.burner > 0 });
+  const step = (to: Vec): Vec => ({ x: to.x - cart.x, y: to.y - cart.y });
+  const out = step(onCart(1, 0));
+  const along = step(onCart(0, 1));
+  const mirrored = out.x * along.y - out.y * along.x < 0;
+  const stall = buildStall('Angkringan', opts.name, { sateGrill: perks.burner > 0, mirrored });
   const group = put(stall.group, cart.x, cart.y);
+  group.rotation.y = -Math.atan2(out.y, out.x);
+  if (mirrored) group.scale.z = -1;
   scene.add(group);
   // The first burner's satay grill grows up out of the cart top.
   if (stall.sate && perks.burner === 1) reveals.piece('burner', stall.sate.object, { from: stall.sate.base });
@@ -175,7 +196,7 @@ export function buildCart(site: Site): Cart {
   const inWorld = (p: THREE.Vector3) => p.clone().applyMatrix4(group.matrixWorld);
 
   const [petromaxAt, coalsAt] = stall.lamps.map(inWorld);
-  warmLight(scene, petromaxAt.add(new THREE.Vector3(0.3, -0.3, 0)), '#ffe6c4', 5, 6.5);
+  const lamp = warmLight(scene, petromaxAt.add(new THREE.Vector3(out.x * 0.3, -0.3, out.y * 0.3)), '#ffe6c4', 5, 6.5);
   const coals = warmLight(scene, coalsAt, '#ffc49c', 1.3, 4);
   const coalBase = coals.intensity;
   const lit = onCart(120, 20);
@@ -184,8 +205,7 @@ export function buildCart(site: Site): Cart {
   // The vendor: Panda in a lurik shirt behind the grill, fanning the charcoal, facing the guests.
   const cook = new Character({ species: 'panda', outfit: OUTFITS.cook });
   cook.root.position.copy(inWorld(stall.cookSpot));
-  const front = onCart(1, 0);
-  cook.root.rotation.y = Math.atan2(front.x - cart.x, front.y - cart.y);
+  cook.root.rotation.y = Math.atan2(out.x, out.y);
   cook.grip(bambooFan());
   scene.add(cook.root);
 
@@ -206,7 +226,7 @@ export function buildCart(site: Site): Cart {
       coals.intensity = coalBase * (cooking ? (fanned ? 1.6 : 1.25) : 1);
     }
   });
-  return { group, cook, steam: stall.steam.map(inWorld), smoke: stall.smoke.map(inWorld) };
+  return { group, cook, lamp, steam: stall.steam.map(inWorld), smoke: stall.smoke.map(inWorld) };
 }
 
 /** Bamboo Tray: spare trays hung by a loop of string on the cart's near front post, face to the guests. */
@@ -229,6 +249,19 @@ export function hangTrays({ opts, reveals }: Site, { group }: Cart) {
   };
   if (level > 0) hang(0.2, 1.28);
   if (level > 1) hang(0.16, 1.72);
+}
+
+/** Burner II: the helper stands at `spot` with a clay stove in front of them, turned `turn` radians from facing +y. */
+export function buildHelper({ scene, reveals, ticks }: Site, things: Things, spot: Vec, turn: number) {
+  const corner = buildHelperCorner('kancil', turn);
+  put(corner.object, spot.x, spot.y);
+  corner.object.rotation.y = turn;
+  corner.object.name = 'perk:burner';
+  scene.add(corner.object);
+  reveals.piece('burner', corner.object);
+  corner.object.updateMatrixWorld(true);
+  things.angloSmoke = corner.smokeFrom.clone().applyMatrix4(corner.object.matrixWorld);
+  ticks.push((dt, now, { helperBusy }) => corner.update(dt, now, helperBusy));
 }
 
 /**

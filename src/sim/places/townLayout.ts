@@ -1,4 +1,4 @@
-import { ACROSS, buildWalkways, tableSpot, type Layout, type Seat, type Stand, type TableDef, type Vec, type Walkways } from '../layout';
+import { ACROSS, TABLE_SIZE, buildWalkways, tableSpot, type Layout, type Seat, type Stand, type TableDef, type Vec, type Walkways } from '../layout';
 
 /**
  * Town Park's floor plan, in centimetres: a wooden deck on an empty lot among the kampung's
@@ -98,12 +98,11 @@ export const POLES: Vec[] = [
   { x: 12, y: ROOM.d - 12 },
 ];
 
-const TABLE_SIZE = { 2: 78, 4: 115 } as const;
 /** Two rows along x, three columns along y: the first column is the front one, nearest the cart and the door. */
 const ROW_X = [465, 695];
 const COL_Y = [790, 545, 300];
 
-const table = (id: number, row: number, col: number, seats: 2 | 4, near: number[]): TableDef => ({ id, x: ROW_X[row], y: COL_Y[col], seats, size: TABLE_SIZE[seats], near });
+const table = (id: number, row: number, col: number, seats: 2 | 4, near: number[]): TableDef => ({ id, x: ROW_X[row], y: COL_Y[col], seats, size: TABLE_SIZE[seats], serve: 'y', near });
 
 /** Tables that share an edge of the grid influence each other's mood. */
 export const TABLES: TableDef[] = [
@@ -513,6 +512,7 @@ const onCart = (out: number, along: number): Vec => ({ x: STALL_AT.x + out, y: S
 
 export const TOWN_LAYOUT: Layout = {
   view: { x: 315, y: 585 },
+  keep: [],
   tables: TABLES,
   cart: STALL_AT,
   onCart,

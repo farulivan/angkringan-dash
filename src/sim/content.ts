@@ -13,6 +13,19 @@ export type Mood = 'sunny' | 'plain' | 'grumpy';
 /** Personality on top of mood. Changes patience, timing, tips and how a group affects neighbors. */
 export type Trait = 'none' | 'rushed' | 'chatty' | 'star' | 'critic';
 
+/** Who comes to eat. The rabbit is the player and the panda is the cook, so they never do. */
+export type Animal =
+  | 'bear' | 'buffalo' | 'cat' | 'chick' | 'chicken' | 'cow' | 'crocodile' | 'duck' | 'elephant' | 'frog'
+  | 'giraffe' | 'goat' | 'gorilla' | 'hippo' | 'horse' | 'kancil' | 'monkey' | 'moose' | 'narwhal' | 'owl'
+  | 'parrot' | 'penguin' | 'rhino' | 'sheep' | 'sloth' | 'snake' | 'walrus' | 'whale' | 'zebra'
+  | 'boar' | 'deer' | 'eagle' | 'flyingFox' | 'langur' | 'leopard' | 'loris' | 'luwak' | 'pangolin'
+  | 'peafowl' | 'porcupine' | 'squirrel';
+
+/** What guests wear, by name; the 3D view decides what each one looks like (`OUTFITS` in view3d/actors). */
+export type OutfitId =
+  | 'hoodie' | 'stripes' | 'overalls' | 'sweater' | 'scarf' | 'dress' | 'vest' | 'jacket' | 'tee' | 'cardigan'
+  | 'puffer' | 'downJacket' | 'gilet' | 'windbreaker' | 'anorak' | 'fleece' | 'halfZip' | 'flannel' | 'flannelBlue' | 'jumper';
+
 export type DishId =
   | 'sate'
   | 'jagungBakar'
@@ -21,7 +34,13 @@ export type DishId =
   | 'rotiBakar'
   | 'bakmiGodhog'
   | 'bakmiGoreng'
-  | 'kopiJoss';
+  | 'kopiJoss'
+  | 'jadahTempe'
+  | 'mendoan'
+  | 'ubiBakar'
+  | 'miOngklok'
+  | 'wedangRonde'
+  | 'wedangUwuh';
 
 export interface DishDef {
   id: DishId;
@@ -41,6 +60,12 @@ export const DISHES: Record<DishId, DishDef> = {
   bakmiGodhog: { id: 'bakmiGodhog', icon: 'dish_bakmigodhog', price: 11, cook: 6 },
   bakmiGoreng: { id: 'bakmiGoreng', icon: 'dish_bakmigoreng', price: 10, cook: 5.5 },
   kopiJoss: { id: 'kopiJoss', icon: 'dish_kopijoss', price: 12, cook: 5 },
+  jadahTempe: { id: 'jadahTempe', icon: 'dish_jadahtempe', price: 8, cook: 4.5 },
+  mendoan: { id: 'mendoan', icon: 'dish_mendoan', price: 9, cook: 5 },
+  ubiBakar: { id: 'ubiBakar', icon: 'dish_ubibakar', price: 9, cook: 4.5 },
+  miOngklok: { id: 'miOngklok', icon: 'dish_miongklok', price: 11, cook: 6 },
+  wedangRonde: { id: 'wedangRonde', icon: 'dish_wedangronde', price: 10, cook: 5.5 },
+  wedangUwuh: { id: 'wedangUwuh', icon: 'dish_wedanguwuh', price: 12, cook: 5 },
 };
 
 export interface TraitDef {
@@ -108,6 +133,23 @@ export interface RunStats {
   streakMax: number;
   /** Added to the night's weight for sunny guests: a bright stall draws cheerful people. */
   sunnyBonus: number;
+  /** How many times longer the campfire burns on a log. */
+  burnMult: number;
+  /** The campfire warms every table, the far ones too. */
+  warmsAll: boolean;
+  orderDrainMult: number;
+  /** Hearts a table down to its last one gets back, once a visit. */
+  wrapHearts: number;
+  /** Hearts a group gets back when its dish comes off the grill. */
+  readyHearts: number;
+  /** How much of a cheerful neighbour the singer is to a table the campfire warms. */
+  song: number;
+  /** How many tables' dirty dishes Rabbit carries without using a hand. */
+  basket: number;
+  /** Coins per guest a happy group pays for something to take home. */
+  snackPrice: number;
+  /** Happy groups stop for a photo on the way out, and it brings the next one in cheerful. */
+  photos: boolean;
 }
 
 export const BASE_STATS: RunStats = {
@@ -125,6 +167,15 @@ export const BASE_STATS: RunStats = {
   promptWindow: 6,
   streakMax: 6,
   sunnyBonus: 0,
+  burnMult: 1,
+  warmsAll: false,
+  orderDrainMult: 1,
+  wrapHearts: 0,
+  readyHearts: 0,
+  song: 0,
+  basket: 0,
+  snackPrice: 0,
+  photos: false,
 };
 
 export interface NightDef {
@@ -147,6 +198,8 @@ export interface NightDef {
   drain?: number;
   /** At most this many groups in at once; the tutorial brings them one by one. */
   maxGroups?: number;
+  /** Seconds the campfire takes to burn out from full, in a place that has one. */
+  burn?: number;
 }
 
 /** The number of nights in a classic run, after the tutorial. */
@@ -154,8 +207,9 @@ export const CLASSIC_NIGHTS = 15;
 
 /**
  * Night `night` of a place with these `nights`, the tutorial first. Endless keeps going past the
- * last one: one more group a night, guests a little sooner and a little less patient, and a goal
- * 85 coins higher each night, about twice as steep as the last classic nights climb.
+ * last one: one more group a night, guests a little sooner and a little less patient, a campfire
+ * that burns out a second sooner, and a goal 85 coins higher each night, about twice as steep as
+ * the last classic nights climb.
  */
 export function nightDef(nights: readonly NightDef[], night: number): NightDef {
   if (night < nights.length) return nights[night];
@@ -170,6 +224,7 @@ export function nightDef(nights: readonly NightDef[], night: number): NightDef {
     goal,
     stars: [Math.round((goal * 1.17) / 10) * 10, Math.round((goal * 1.39) / 10) * 10],
     drain: Math.min(1.6, (last.drain ?? 1) + 0.04 * k),
+    burn: last.burn && Math.max(30, last.burn - k),
     moods: {
       sunny: 0.24,
       plain: Math.max(0.2, last.moods.plain - 0.03 * k),
@@ -197,7 +252,17 @@ export type PerkId =
   | 'peanuts'
   | 'bell'
   | 'cat'
-  | 'lights';
+  | 'lights'
+  | 'firewood'
+  | 'hearth'
+  | 'sarong'
+  | 'ginger'
+  | 'photo'
+  | 'snack'
+  | 'basket'
+  | 'kentongan'
+  | 'lanterns'
+  | 'songs';
 
 export interface UpgradeDef {
   id: PerkId;
@@ -230,6 +295,16 @@ export const UPGRADES: Record<PerkId, UpgradeDef> = {
   bell: { id: 'bell', icon: 'perk_bell', max: 1, apply: (s) => { s.serviceBonus += 0.75; } },
   cat: { id: 'cat', icon: 'perk_cat', max: 1, apply: (s) => { s.promptWindow *= 1.25; s.streakMax += 2; } },
   lights: { id: 'lights', icon: 'perk_lights', max: 2, apply: (s) => { s.sunnyBonus += 0.1; } },
+  firewood: { id: 'firewood', icon: 'perk_firewood', max: 2, apply: (s) => { s.burnMult *= 1.35; } },
+  hearth: { id: 'hearth', icon: 'perk_hearth', max: 1, apply: (s) => { s.warmsAll = true; } },
+  sarong: { id: 'sarong', icon: 'perk_sarong', max: 1, apply: (s) => { s.wrapHearts = 2; } },
+  ginger: { id: 'ginger', icon: 'perk_ginger', max: 1, apply: (s) => { s.orderDrainMult *= 0.35; } },
+  photo: { id: 'photo', icon: 'perk_photo', max: 1, apply: (s) => { s.photos = true; } },
+  snack: { id: 'snack', icon: 'perk_snack', max: 2, apply: (s) => { s.snackPrice += 1; } },
+  basket: { id: 'basket', icon: 'perk_basket', max: 1, apply: (s) => { s.basket = 4; } },
+  kentongan: { id: 'kentongan', icon: 'perk_kentongan', max: 1, apply: (s) => { s.readyHearts = 1; } },
+  lanterns: { id: 'lanterns', icon: 'perk_lanterns', max: 1, apply: (s) => { s.queueDrainMult *= 0.6; } },
+  songs: { id: 'songs', icon: 'perk_songs', max: 1, apply: (s) => { s.song = 0.6; } },
 };
 
 export type DecorId = 'snakePlant' | 'banana' | 'flowers' | 'birdcage' | 'becak' | 'shopLights' | 'flags';
@@ -310,7 +385,9 @@ export const TUNING = {
   eat: [5, 7] as [number, number],
   seatingTime: 0.8,
   leaveTime: 1.2,
+  /** How long Rabbit stands still after each task, and after feeding the campfire: a log to pick up and toss. */
   actionPause: 0.2,
+  feedPause: 0.5,
   tipMood: { sunny: 1.5, plain: 1, grumpy: 0.6 } as Record<Mood, number>,
   criticPriceMult: 3,
   /** Each streak step (a guest served promptly) adds this much to the tip multiplier. */
@@ -321,6 +398,22 @@ export const TUNING = {
   awayTime: 20,
   /** Hearts a group comes back with after finding the line full: one short, so a full line still costs. */
   backPatience: 4,
+  /** How fast patience drains at a table a burning campfire warms, and everywhere once it's out. */
+  warmDrain: 0.7,
+  coldDrain: 1.2,
+  /** The campfire is low once less than this much of it is left. */
+  lowFire: 1 / 3,
+  /** Hearts a table has left when it reaches for the warm sarongs. */
+  wrapAt: 1,
+  /**
+   * Hearts a group has left when it pays happy enough for a photo, the seconds between two photos,
+   * and the seconds before anyone has seen one, in which the group walks over and poses for it.
+   */
+  photoHearts: 4,
+  photoGap: 30,
+  photoSeen: 10,
+  /** The same for a snack to take home. */
+  snackHearts: 3,
   taskCap: 6,
 };
 

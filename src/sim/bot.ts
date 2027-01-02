@@ -5,6 +5,8 @@ import type { Run } from './run';
 
 /** A walk this long, in centimetres, weighs as much as one point of urgency. */
 const WALK_PER_URGENCY = 400;
+/** The bot thinks of the campfire once this little of it is left. */
+const FEED_AT = 0.35;
 
 /**
  * A simple greedy player used for balancing. It reacts every `reaction` seconds,
@@ -12,7 +14,8 @@ const WALK_PER_URGENCY = 400;
  * The balance report plays it at three speeds: 0.45 s is quicker than anyone keeps
  * up for a whole night, 1 s is a practised player, and 2 s plays about as fast as a
  * person does, so the goals are read for that one. Three stars on the last nights are
- * read for the 1 s one as well.
+ * read for the 1 s one as well. With `feedsFire` off it lets the campfire go out, which shows
+ * what the fire is worth.
  */
 export class Bot {
   private cooldown = 0;
@@ -21,6 +24,7 @@ export class Bot {
     private sim: ShiftSim,
     private reaction = 0.45,
     private useMoods = true,
+    private feedsFire = true,
   ) {}
 
   update(dt: number) {
@@ -50,6 +54,8 @@ export class Bot {
             if (g.mood === 'sunny' && n.mood === 'grumpy') score += 3;
           }
         }
+        // The warm seats go to whoever runs out of patience first.
+        if (sim.isWarm(t.id)) score += g.trait === 'rushed' || g.trait === 'critic' || g.mood === 'grumpy' ? 1.5 : 0.6;
         if (score > bestScore) {
           bestScore = score;
           best = t.id;
@@ -66,9 +72,9 @@ export class Bot {
     const sim = this.sim;
     const h = sim.hero;
     if (h.task || h.queue.length) return;
-    const free = sim.stats.capacity - h.hands.length;
+    const free = sim.freeHands();
     const candidates: { target: Target; urgency: number; dist: number }[] = [];
-    const { walkways, tables, kitchen, tub } = sim.layout;
+    const { walkways, tables, kitchen, tub, fire } = sim.layout;
     const distTo = (p: { x: number; y: number }) => walkways.routeLength(h.node, walkways.nodeAt(p));
 
     const seated = [...sim.groups.values()].filter((g) => g.tableId !== null && g.state !== 'leaving');
@@ -98,14 +104,18 @@ export class Bot {
 
     const holdingDirty = h.hands.some((it) => it.kind === 'dirty');
     if (holdingDirty) {
-      candidates.push({ target: { kind: 'tub' }, urgency: free <= 0 ? 4 : 0.5, dist: distTo(tub) });
+      candidates.push({ target: { kind: 'tub' }, urgency: sim.canClear() ? 0.5 : 4, dist: distTo(tub) });
     }
-    if (free > 0) {
+    if (sim.canClear()) {
       for (const t of sim.tables) {
         if (t.dirty && t.groupId === null) {
           candidates.push({ target: { kind: 'table', tableId: t.id }, urgency: sim.queue.length ? 2.5 : 1, dist: distTo(tableSpot(tables[t.id])) });
         }
       }
+    }
+
+    if (fire && this.feedsFire && free > 0 && sim.fuel < FEED_AT) {
+      candidates.push({ target: { kind: 'fire' }, urgency: sim.fuel <= 0 ? 4.5 : 2 + 3 * (1 - sim.fuel / FEED_AT), dist: distTo(fire.spot) });
     }
 
     if (!candidates.length) return;
@@ -122,8 +132,16 @@ export class Bot {
  */
 export type PerkPolicy = 'balanced' | 'tablesFirst' | 'noTables';
 
-/** Everything but tables, most useful first, the way a sensible player ranks them. */
-const PRIORITY: PerkId[] = ['sandals', 'tray', 'burner', 'radio', 'fan', 'peanuts', 'bell', 'tipjar', 'stools', 'lights', 'tea', 'busker', 'cat'];
+/**
+ * Everything but tables, most useful first, the way a sensible player ranks them: what every place
+ * shares, then Town Park's own and the Pine Forest's. The forest's stand in order of the coins each
+ * one adds to a night for the 2 s bot.
+ */
+const PRIORITY: PerkId[] = [
+  'sandals', 'tray', 'burner',
+  'radio', 'fan', 'peanuts', 'bell', 'tipjar', 'stools', 'lights', 'tea', 'busker', 'cat',
+  'songs', 'snack', 'photo', 'lanterns', 'kentongan', 'basket', 'sarong', 'hearth', 'ginger', 'firewood',
+];
 
 export function pickPerk(run: Run, offer: UpgradeDef[], policy: PerkPolicy): UpgradeDef | undefined {
   const table = offer.find((u) => u.id === 'table');

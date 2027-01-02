@@ -1,8 +1,9 @@
-import type { EventId, NightDef, PerkId, StarDecor } from '../content';
+import type { Animal, EventId, NightDef, OutfitId, PerkId, StarDecor } from '../content';
 import type { Layout } from '../layout';
+import { forest } from './forest';
 import { town } from './town';
 
-export type PlaceId = 'town';
+export type PlaceId = 'town' | 'forest';
 
 /**
  * Somewhere the stall can stand, and everything that belongs to it: the floor plan, the nights,
@@ -22,10 +23,9 @@ export interface Place {
   decor: readonly StarDecor[];
   /** The events a night can roll, the clear night first. */
   events: readonly EventId[];
-  /** Guests' species. The rabbit is the player and the panda is the cook, so they never come. */
-  guests: readonly string[];
-  /** Guests' outfits, by id; the 3D view decides what each looks like (`guestOutfit` in view3d/world.ts). */
-  outfits: readonly string[];
+  guests: readonly Animal[];
+  /** What they wear. */
+  outfits: readonly OutfitId[];
 }
 
-export const PLACES: Record<PlaceId, Place> = { town };
+export const PLACES: Record<PlaceId, Place> = { town, forest };

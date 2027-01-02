@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BASE_STATS, CLASSIC_NIGHTS, EVENTS_FROM, TUNING, UPGRADES, nightDef, starThresholds, starsFor, type PerkId } from '../src/sim/content';
+import { BASE_STATS, CLASSIC_NIGHTS, DISHES, EVENTS_FROM, MODIFIERS, TRAITS, TUNING, UPGRADES, nightDef, starThresholds, starsFor, type PerkId, type Trait } from '../src/sim/content';
 import { ShiftSim, FIXED_DT, LONG_LINE, lineBackedUp, type ShiftResult } from '../src/sim/shift';
 import { Bot } from '../src/sim/bot';
 import { Run, type RunSave } from '../src/sim/run';
@@ -8,7 +8,10 @@ import { PLACES } from '../src/sim/places';
 import { bareStall, decorBetween, fullStall, nextDecor } from '../src/sim/stall';
 import { config, runFor } from './night';
 
-const { town } = PLACES;
+const { town, forest } = PLACES;
+
+/** The icons drawn so far, by file name. */
+const ICONS = Object.keys(import.meta.glob('../public/assets/art/*/*.svg')).map((file) => file.replace(/^.*\/|\.svg$/g, ''));
 
 function firstGroup(sim: ShiftSim) {
   runFor(sim, TUNING.firstSpawn + 0.1);
@@ -35,6 +38,22 @@ describe('every place', () => {
         expect(nights[n].groups).toBeGreaterThanOrEqual(nights[n - 1].groups);
         expect(nights[n].spawn[1]).toBeLessThanOrEqual(nights[n - 1].spawn[1]);
       }
+    });
+
+    it(`${place.id}: keeps a dish on the menu once it's there`, () => {
+      const menus = place.nights.map((night) => night.menu);
+      for (let n = 1; n < menus.length; n++) expect(menus[n].slice(0, menus[n - 1].length)).toEqual(menus[n - 1]);
+    });
+
+    it(`${place.id}: has an icon for each dish, perk, event and kind of guest it brings`, () => {
+      const last = place.nights[CLASSIC_NIGHTS];
+      const needed = [
+        ...last.menu.map((id) => DISHES[id]),
+        ...place.perks.map((id) => UPGRADES[id]),
+        ...place.events.map((id) => MODIFIERS[id]),
+        ...Object.keys(last.traits).map((id) => TRAITS[id as Trait]),
+      ];
+      for (const { icon } of needed) expect(ICONS).toContain(icon);
     });
 
     it(`${place.id}: builds every table once, and New Table goes as far as there are tables left`, () => {
@@ -221,6 +240,82 @@ describe('mood contagion', () => {
     runFor(sim, 0.1);
     expect(sim.lostGroups).toBe(1);
     expect(b.patience).toBeLessThan(before);
+  });
+});
+
+describe('the campfire', () => {
+  /** The forest with every table built and a fire that burns out in ten seconds. */
+  const byTheFire = (overrides: Parameters<typeof config>[0] = {}) =>
+    new ShiftSim(config({ burn: 10, tables: forest.layout.tables.map((t) => t.id), spawn: [0.2, 0.2], ...plainPairs, ...overrides }, forest.nights[1], forest));
+  /** Hearts a group loses in half a second. */
+  const lost = (sim: ShiftSim, id: number) => {
+    const g = sim.groups.get(id)!;
+    const before = g.patience;
+    runFor(sim, 0.5);
+    return before - g.patience;
+  };
+
+  it('burns down, gets low, and goes out once', () => {
+    const sim = byTheFire();
+    runFor(sim, 5);
+    expect(sim.fuel).toBeCloseTo(0.5);
+    runFor(sim, 20);
+    expect(sim.fuel).toBe(0);
+    expect(sim.drainEvents().map((e) => e.type).filter((t) => t.startsWith('fire'))).toEqual(['fireLow', 'fireOut']);
+  });
+
+  it('slows the tables beside it, and only those', () => {
+    const sim = byTheFire({ burn: 60 });
+    runFor(sim, TUNING.firstSpawn + 0.5);
+    const [warm, cold] = sim.queue;
+    const [near, far] = [0, 4];
+    expect(sim.isWarm(near)).toBe(true);
+    expect(sim.isWarm(far)).toBe(false);
+    sim.seat(warm, near);
+    sim.seat(cold, far);
+    runFor(sim, TUNING.seatingTime + TUNING.browse[1] + 0.1);
+    expect(lost(sim, warm) / lost(sim, cold)).toBeCloseTo(TUNING.warmDrain);
+  });
+
+  it('leaves everyone cold once it is out, the line included', () => {
+    const sim = byTheFire();
+    runFor(sim, TUNING.firstSpawn + 0.5);
+    const [diner, waiting] = sim.queue;
+    sim.seat(diner, 0);
+    runFor(sim, TUNING.seatingTime + TUNING.browse[1] + 0.1);
+    const lit = { diner: lost(sim, diner), waiting: lost(sim, waiting) };
+    runFor(sim, 10);
+    expect(sim.isWarm(0)).toBe(false);
+    expect(lost(sim, waiting) / lit.waiting).toBeCloseTo(TUNING.coldDrain);
+    expect(lost(sim, diner) / lit.diner).toBeCloseTo(TUNING.coldDrain / TUNING.warmDrain);
+  });
+
+  it('takes a free hand to feed, and one log fills it up again', () => {
+    const sim = byTheFire();
+    runFor(sim, 11);
+    sim.hero.hands = [{ kind: 'dirty', tableId: 0 }, { kind: 'dirty', tableId: 1 }];
+    sim.drainEvents();
+    sim.enqueue({ kind: 'fire' });
+    runFor(sim, 3);
+    expect(sim.fuel).toBe(0);
+    expect(sim.drainEvents()).toContainEqual({ type: 'handsFull' });
+
+    sim.hero.hands.pop();
+    sim.enqueue({ kind: 'fire' });
+    runFor(sim, 0.1);
+    expect(sim.fuel).toBeGreaterThan(0.95);
+    expect(sim.drainEvents()).toContainEqual({ type: 'fireFed', relit: true });
+    expect(sim.hero.hands).toHaveLength(1);
+  });
+
+  it('burns out sooner each night, and never in less than half a minute', () => {
+    const { nights } = forest;
+    for (let n = 2; n <= 40; n++) expect(nightDef(nights, n).burn).toBeLessThanOrEqual(nightDef(nights, n - 1).burn!);
+    expect(nightDef(nights, 40).burn).toBe(30);
+    const run = new Run({ place: 'forest', seed: 2 });
+    run.ensureModifier();
+    expect(run.shiftConfig().burn).toBe(nights[1].burn);
+    expect(nightDef(town.nights, 20).burn).toBeUndefined();
   });
 });
 
@@ -447,18 +542,20 @@ describe('stars and runs', () => {
 });
 
 describe('the first nights', () => {
-  it('the tutorial and night one are cleared by a slow, mood-blind player every time', () => {
-    for (const night of [0, 1]) {
-      let wins = 0;
-      for (let seed = 1; seed <= 20; seed++) {
-        const stats = { ...BASE_STATS, drainMult: town.nights[night].drain ?? 1 };
-        const sim = new ShiftSim(config({ seed, stats }, town.nights[night]));
-        runFor(sim, 900, new Bot(sim, 1.2, false));
-        if (sim.result().passed) wins++;
+  for (const place of Object.values(PLACES)) {
+    it(`${place.id}: the tutorial and night one are cleared by a slow, mood-blind player every time`, () => {
+      for (const night of [0, 1]) {
+        let wins = 0;
+        for (let seed = 1; seed <= 20; seed++) {
+          const stats = { ...BASE_STATS, drainMult: place.nights[night].drain ?? 1 };
+          const sim = new ShiftSim(config({ seed, stats }, place.nights[night], place));
+          runFor(sim, 900, new Bot(sim, 1.2, false));
+          if (sim.result().passed) wins++;
+        }
+        expect(wins, `night ${night}`).toBe(20);
       }
-      expect(wins, `night ${night}`).toBe(20);
-    }
-  });
+    });
+  }
 
   it('night one gives three stars to a player at about a person\'s pace', () => {
     let three = 0;

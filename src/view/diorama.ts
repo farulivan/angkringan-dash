@@ -4,9 +4,10 @@ import { World3D, type Actor } from '../view3d/world';
 import { HEIGHT, at } from '../view3d/site';
 import { gameView, passPoint } from '../view3d/plan';
 import type { IsoView, Zoom } from '../view3d/camera';
-import type { Food } from '../view3d/env/props';
+import type { Food } from '../view3d/env/dishes';
+import type { Animal, OutfitId } from '../sim/content';
 import { clusterOffsets, seats, tableSpot, tabletop, type Layout, type Vec } from '../sim/layout';
-import { PLACES, type Place } from '../sim/places';
+import { PLACES, type Place, type PlaceId } from '../sim/places';
 import { DEPTH } from './theme';
 import { fullStall, type StallBuild } from '../sim/stall';
 import { shownStall } from './devStall';
@@ -23,17 +24,41 @@ import { t } from './i18n';
 /** A closer view than the game's: the cart, the line and the front tables, left of the title's menu. */
 export const TITLE_VIEW: IsoView = { yaw: 45, pitch: 33, fov: 16, target: { x: 370, y: 690 }, distance: 23.5 };
 
-const DINERS: { table: number; guests: [string, string][]; food: Food }[] = [
-  { table: 1, guests: [['bear', 'sweater'], ['cat', 'stripes'], ['chick', 'overalls']], food: 'sate' },
-  { table: 3, guests: [['kancil', 'dress'], ['sheep', 'cardigan']], food: 'bakmiGodhog' },
-  { table: 4, guests: [['owl', 'vest']], food: 'kopiJoss' },
-];
-/** The table Rabbit serves, and who sits there waiting. */
-const SERVED = { table: 0, guests: [['penguin', 'hoodie'], ['duck', 'scarf']] as [string, string][], food: 'nasiKucing' as Food };
-const LINE: [string, string][][] = [
-  [['giraffe', 'jacket'], ['monkey', 'tee']],
-  [['frog', 'hoodie']],
-];
+/** Some guests, each a species and an outfit, and what they eat at which table. */
+interface Party {
+  table: number;
+  guests: [Animal, OutfitId][];
+  food: Food;
+}
+
+/** Who is out for the evening in each place: the diners, the table Rabbit serves, whose guests sit waiting, and the line. */
+const CAST: Record<PlaceId, { diners: Party[]; served: Party; line: Party['guests'][] }> = {
+  town: {
+    diners: [
+      { table: 1, guests: [['bear', 'sweater'], ['cat', 'stripes'], ['chick', 'overalls']], food: 'sate' },
+      { table: 3, guests: [['kancil', 'dress'], ['sheep', 'cardigan']], food: 'bakmiGodhog' },
+      { table: 4, guests: [['owl', 'vest']], food: 'kopiJoss' },
+    ],
+    served: { table: 0, guests: [['penguin', 'hoodie'], ['duck', 'scarf']], food: 'nasiKucing' },
+    line: [
+      [['giraffe', 'jacket'], ['monkey', 'tee']],
+      [['frog', 'hoodie']],
+    ],
+  },
+  forest: {
+    diners: [
+      { table: 3, guests: [['deer', 'downJacket'], ['luwak', 'flannel'], ['squirrel', 'fleece']], food: 'jadahTempe' },
+      { table: 1, guests: [['leopard', 'halfZip'], ['loris', 'puffer']], food: 'miOngklok' },
+      { table: 4, guests: [['owl', 'jumper']], food: 'wedangUwuh' },
+    ],
+    served: { table: 0, guests: [['porcupine', 'anorak'], ['duck', 'windbreaker']], food: 'nasiKucing' },
+    line: [
+      [['peafowl', 'gilet'], ['boar', 'flannelBlue']],
+      [['flyingFox', 'halfZip']],
+    ],
+  },
+};
+
 const WALK_SPEED = 230;
 
 type Step = { walk: Vec; from: Vec } | { act: 'take' | 'give' | 'wait' | 'bus' | 'wash'; secs: number; face: number };
@@ -50,6 +75,7 @@ interface Flight {
 export class Diorama {
   readonly world: World3D;
   private readonly plan: Layout;
+  private readonly servedParty: Party;
   private readonly view: IsoView;
   private readonly drift: boolean;
   private readonly served: Actor[] = [];
@@ -77,6 +103,8 @@ export class Diorama {
   ) {
     const place = opts.place ?? PLACES.town;
     const { tables, line, kitchen, tub } = (this.plan = place.layout);
+    const cast = CAST[place.id];
+    const serving = (this.servedParty = cast.served);
     this.drift = opts.drift ?? true;
     const build = shownStall(place, opts.build ?? fullStall(place));
     this.world = new World3D(scene.game, { place, name: t().brand.stall, build });
@@ -86,7 +114,7 @@ export class Diorama {
     this.world.cooking = true;
 
     // Guests at their tables, eating.
-    for (const d of DINERS) {
+    for (const d of cast.diners) {
       if ((opts.diners && !opts.diners.includes(d.table)) || !build.tables.includes(d.table)) continue;
       const ss = seats(tables[d.table]);
       d.guests.forEach(([animal, outfit], i) => {
@@ -98,8 +126,8 @@ export class Diorama {
       this.setMeal(d.table, d.food);
     }
     // The table Rabbit serves, waiting for its food.
-    const ss = seats(tables[SERVED.table]);
-    SERVED.guests.forEach(([animal, outfit], i) => {
+    const ss = seats(tables[serving.table]);
+    serving.guests.forEach(([animal, outfit], i) => {
       const a = this.world.addGuest(animal, outfit, ss[i].x, ss[i].y);
       a.seat = ss[i];
       a.face = ss[i].face;
@@ -107,7 +135,7 @@ export class Diorama {
     });
     // A group waiting on the mat, and one more joining, on the stools once the stall has them.
     const stools = build.perks.stools ? line.stools : undefined;
-    LINE.forEach((group, gi) => {
+    cast.line.forEach((group, gi) => {
       const spot = line.spots[gi];
       const offs = stools?.offsets(group.length, gi) ?? clusterOffsets(group.length);
       group.forEach(([animal, outfit], i) => {
@@ -122,7 +150,7 @@ export class Diorama {
     const hero = this.world.hero;
     hero.place(kitchen.x, kitchen.y);
     hero.face = hero.rest = kitchen.face;
-    const spot = tableSpot(tables[SERVED.table]);
+    const spot = tableSpot(tables[serving.table]);
     this.round = [
       { act: 'take', secs: 0.8, face: kitchen.face },
       { walk: spot, from: kitchen },
@@ -284,7 +312,7 @@ export class Diorama {
     if (act === 'take') {
       // The order comes up on the pass, and Rabbit lifts it off.
       const p = passPoint(0);
-      this.plate = this.world.dish(SERVED.food);
+      this.plate = this.world.dish(this.servedParty.food);
       this.plate.position.copy(at(p.x, p.y, p.h));
       this.fly(this.plate, hands, 0.35, () => this.holdPlate());
     } else if (act === 'give' && this.plate) {
@@ -292,7 +320,7 @@ export class Diorama {
       const plate = this.plate;
       this.plate = null;
       hero.char.hold([]);
-      this.fly(plate, (out) => out.copy(this.mealPoint(SERVED.table)), 0.3, () => {
+      this.fly(plate, (out) => out.copy(this.mealPoint(this.servedParty.table)), 0.3, () => {
         this.plate = null;
         for (const a of this.served) a.char.eating = true;
         this.servedMeal = plate;
@@ -303,7 +331,7 @@ export class Diorama {
       if (this.servedMeal) this.world.drop(this.servedMeal);
       this.servedMeal = null;
       const mess = this.world.dish('dirty');
-      mess.position.copy(this.mealPoint(SERVED.table));
+      mess.position.copy(this.mealPoint(this.servedParty.table));
       this.plate = mess;
       this.fly(mess, hands, 0.3, () => this.holdPlate());
     } else if (act === 'wash' && this.plate) {

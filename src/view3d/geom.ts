@@ -12,8 +12,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
  * Surface finishes. `fur` and `fabric` are for characters: matte, with a soft rim light so a
  * light-coloured guest still separates from a light floor. `eye` is a dark, low-shine dome; the
  * catch-lights are painted on as separate pieces, so no stray specular dot ever competes with them.
+ * `leaf` is for thin blades, seen and lit alike from both sides: it has the rim light too, and moves
+ * in the wind (see `wind`).
  */
-export type Finish = 'matte' | 'toy' | 'satin' | 'gloss' | 'metal' | 'cloth' | 'glow' | 'fur' | 'furMask' | 'fabric' | 'eye' | 'batik';
+export type Finish = 'matte' | 'toy' | 'satin' | 'gloss' | 'metal' | 'cloth' | 'glow' | 'fur' | 'furMask' | 'fabric' | 'eye' | 'batik' | 'leaf';
 
 /**
  * Javanese textile motifs, drawn per pixel by the `batik` finish. `lurik` is the woven stripe of
@@ -21,8 +23,8 @@ export type Finish = 'matte' | 'toy' | 'satin' | 'gloss' | 'metal' | 'cloth' | '
  * runs it across, for bands and hems. `kawung` is the four-petal palm-fruit motif and `ceplok` a
  * small round flower on a grid.
  */
-export type Motif = 'lurik' | 'kawung' | 'ceplok' | 'lurikH';
-const MOTIF_ID: Record<Motif, number> = { lurik: 1, kawung: 2, ceplok: 3, lurikH: 4 };
+export type Motif = 'lurik' | 'kawung' | 'ceplok' | 'lurikH' | 'check';
+const MOTIF_ID: Record<Motif, number> = { lurik: 1, kawung: 2, ceplok: 3, lurikH: 4, check: 5 };
 
 export interface Xform {
   x?: number;
@@ -85,6 +87,23 @@ export const G = {
     pts.push([0.0005, outer[0][1] + wall]);
     return new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
   },
+  /** A round limb along a smooth curve through `pts`, `r0` thick at its foot and `r1` at its tip (roots, branches, stems). */
+  limb: (pts: THREE.Vector3[], r0: number, r1: number, seg = 7, steps = 10) => {
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const g = new THREE.TubeGeometry(curve, steps, 1, seg);
+    // The tube comes out a metre thick all along, so each ring is drawn in to its own radius.
+    const pos = g.attributes.position;
+    const c = new THREE.Vector3();
+    for (let i = 0; i <= steps; i++) {
+      curve.getPointAt(i / steps, c);
+      const r = r0 + ((r1 - r0) * i) / steps;
+      for (let j = 0; j <= seg; j++) {
+        const k = i * (seg + 1) + j;
+        pos.setXYZ(k, c.x + (pos.getX(k) - c.x) * r, c.y + (pos.getY(k) - c.y) * r, c.z + (pos.getZ(k) - c.z) * r);
+      }
+    }
+    return g;
+  },
   /** A round rod from point a to point b (bamboo poles, rafters, cords). */
   between: (a: THREE.Vector3, b: THREE.Vector3, r: number, seg = 10) => {
     const dir = new THREE.Vector3().subVectors(b, a);
@@ -127,6 +146,16 @@ export function paint(g: THREE.BufferGeometry, color: THREE.ColorRepresentation,
     arr[i * 3 + 2] = tmpC.b * boost;
   }
   g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+  return g;
+}
+
+/** Paint a lathe row by row, from the first point of its profile up. Two rows at one height make a crisp edge between colours. */
+export function paintRows(g: THREE.LatheGeometry, colors: THREE.ColorRepresentation[]) {
+  const rows = colors.map((c) => new THREE.Color(c));
+  const col = new Float32Array(g.attributes.position.count * 3);
+  // A lathe lists its points column by column, each from the bottom up.
+  for (let i = 0; i < g.attributes.position.count; i++) rows[i % rows.length].toArray(col, i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return g;
 }
 
@@ -175,9 +204,10 @@ export function paintGradient(g: THREE.BufferGeometry, bottom: THREE.ColorRepres
 
 /**
  * Paint a geometry for the `batik` finish: `base` is the cloth, `motif` the colour of the pattern,
- * and `period` the motif's repeat in metres of the geometry's own space.
+ * and `period` the motif's repeat in metres of the geometry's own space. `around` lays that many
+ * repeats round a lathe or a capsule, so the cloth wraps it without a join.
  */
-export function paintMotif(g: THREE.BufferGeometry, base: THREE.ColorRepresentation, motif: THREE.ColorRepresentation, kind: Motif, period: number) {
+export function paintMotif(g: THREE.BufferGeometry, base: THREE.ColorRepresentation, motif: THREE.ColorRepresentation, kind: Motif, period: number, around = 0) {
   paint(g, base);
   const n = g.attributes.position.count;
   const m = new THREE.Color(motif);
@@ -191,8 +221,16 @@ export function paintMotif(g: THREE.BufferGeometry, base: THREE.ColorRepresentat
   g.setAttribute('aMotif', new THREE.BufferAttribute(info, 2));
   // The motif is laid out in the piece's own space, so it stays put on the cloth when the piece
   // is baked into a scene batch or a character's skinned mesh, and moves with it when it bends.
-  g.setAttribute('aMotifPos', new THREE.BufferAttribute(new Float32Array(g.attributes.position.array), 3));
-  g.setAttribute('aMotifN', new THREE.BufferAttribute(new Float32Array(g.attributes.normal.array), 3));
+  const at = new Float32Array(g.attributes.position.array);
+  const facing = new Float32Array(g.attributes.normal.array);
+  if (around) {
+    for (let i = 0; i < n; i++) {
+      at.set([g.attributes.uv.getX(i) * around * period, at[i * 3 + 1], 0], i * 3);
+      facing.set([0, 0, 1], i * 3);
+    }
+  }
+  g.setAttribute('aMotifPos', new THREE.BufferAttribute(at, 3));
+  g.setAttribute('aMotifN', new THREE.BufferAttribute(facing, 3));
   return g;
 }
 
@@ -241,7 +279,7 @@ function withMask(m: THREE.MeshStandardMaterial) {
 }
 
 /**
- * Batik and lurik drawn in the fragment shader from the geometry's own coordinates, so a motif
+ * Batik, lurik and checked cloth drawn in the fragment shader from the geometry's own coordinates, so a motif
  * keeps its size on every part and stays crisp at any distance (edges are antialiased with
  * fwidth). The motif is projected along whichever axis the surface faces most, which is enough
  * for cloth on rounded bodies and flat panels alike.
@@ -299,13 +337,49 @@ if ( vMotif.x > 0.5 ) {
   vec3 an = abs( normalize( vMotifN ) );
   vec2 uv = an.y > max( an.x, an.z ) ? vMotifPos.xz : ( an.x > an.z ? vMotifPos.zy : vMotifPos.xy );
   uv /= vMotif.y;
-  float d = vMotif.x < 1.5 ? motifLurik( uv.x ) : ( vMotif.x < 2.5 ? motifKawung( uv ) : ( vMotif.x < 3.5 ? motifCeplok( uv ) : motifLurik( uv.y ) ) );
-  float aa = fwidth( d ) * 0.75;
-  diffuseColor.rgb = mix( diffuseColor.rgb, vMotifColor, 1.0 - smoothstep( -aa, aa, d ) );
+  float dye;
+  if ( vMotif.x < 4.5 ) {
+    float d = vMotif.x < 1.5 ? motifLurik( uv.x ) : ( vMotif.x < 2.5 ? motifKawung( uv ) : ( vMotif.x < 3.5 ? motifCeplok( uv ) : motifLurik( uv.y ) ) );
+    float aa = fwidth( d ) * 0.75;
+    dye = 1.0 - smoothstep( -aa, aa, d );
+  } else {
+    // Checks: half the dye in the bands each way, so all of it where they cross.
+    vec2 d = abs( fract( uv ) - 0.5 ) - 0.25;
+    vec2 aa = fwidth( d ) * 0.75 + 0.001;
+    vec2 band = 1.0 - smoothstep( -aa, aa, d );
+    dye = 0.5 * ( band.x + band.y );
+  }
+  diffuseColor.rgb = mix( diffuseColor.rgb, vMotifColor, dye );
 }`,
       );
   };
   m.customProgramCacheKey = () => `${prevKey.call(m)}:motif`;
+  return m;
+}
+
+/** The wind's clock, in seconds. A place with anything on the `leaf` finish moves it on each frame. */
+export const wind = { value: 0 };
+
+/**
+ * Sway each vertex by its `uv.y`, which holds how far the wind can push it, in metres. Both sides of
+ * a blade take the light by the normal it was given: turned over for the back, as three.js does,
+ * half of every fern would go dark.
+ */
+function withWind(m: THREE.MeshStandardMaterial) {
+  const prev = m.onBeforeCompile;
+  const prevKey = m.customProgramCacheKey;
+  m.onBeforeCompile = (shader, renderer) => {
+    prev.call(m, shader, renderer);
+    shader.uniforms.wind = wind;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float wind;').replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+float gust = 0.65 + 0.35 * sin( wind * 0.31 + position.x * 0.23 );
+transformed.xz += uv.y * gust * vec2( sin( wind * 1.3 + position.x * 1.7 + position.z ), sin( wind * 1.04 + position.z * 1.9 + 1.7 ) );`,
+    );
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize( vNormal );');
+  };
+  m.customProgramCacheKey = () => `${prevKey.call(m)}:wind`;
   return m;
 }
 
@@ -347,6 +421,9 @@ export function finishMaterial(f: Finish): THREE.Material {
     case 'eye':
       m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, envMapIntensity: 0.3 });
       break;
+    case 'leaf':
+      m = withWind(withRim(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84, metalness: 0, side: THREE.DoubleSide }), '#d6e2e6', 0.16));
+      break;
     case 'batik':
       m = withMotif(withRim(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }), '#d9d2ff', 0.18));
       break;
@@ -359,6 +436,36 @@ export function finishMaterial(f: Finish): THREE.Material {
   m.userData.shared = true;
   finishes.set(f, m);
   return m;
+}
+
+const lampside = new Map<THREE.Material, THREE.Material>();
+
+/**
+ * Get `group` ready to stand right beside a lamp or in a fire. A point light has no size, so at arm's
+ * length it burns even dark wood out to white. Everything in the group takes its light as if it came
+ * from no nearer than 1.4 m.
+ */
+export function besideLamp(group: THREE.Group): THREE.Group {
+  group.traverse((o) => {
+    const mesh = o as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+    if (!(mesh.material instanceof THREE.MeshStandardMaterial)) return;
+    let m = lampside.get(mesh.material);
+    if (!m) {
+      const from = mesh.material;
+      m = from.clone();
+      m.onBeforeCompile = (shader, renderer) => {
+        from.onBeforeCompile(shader, renderer);
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <lights_pars_begin>',
+          THREE.ShaderChunk.lights_pars_begin.replace('max( pow( lightDistance, decayExponent ), 0.01 )', 'max( pow( lightDistance, decayExponent ), 2.0 )'),
+        );
+      };
+      m.customProgramCacheKey = () => `${from.customProgramCacheKey()}:lampside`;
+      lampside.set(from, m);
+    }
+    mesh.material = m;
+  });
+  return group;
 }
 
 /** Collects painted primitives and merges them into one mesh per finish. */
@@ -374,10 +481,10 @@ export class Kit {
     return this;
   }
 
-  /** Add cloth with a Javanese motif (see `paintMotif`), on the `batik` finish. */
-  addMotif(geom: THREE.BufferGeometry, base: THREE.ColorRepresentation, motif: THREE.ColorRepresentation, kind: Motif, period: number, t?: Xform): this {
+  /** Add cloth with a motif (see `paintMotif`), on the `batik` finish. */
+  addMotif(geom: THREE.BufferGeometry, base: THREE.ColorRepresentation, motif: THREE.ColorRepresentation, kind: Motif, period: number, t?: Xform, around = 0): this {
     if (t) xform(geom, t);
-    paintMotif(geom, base, motif, kind, period);
+    paintMotif(geom, base, motif, kind, period, around);
     const list = this.parts.get('batik') ?? [];
     list.push(normalize(geom));
     this.parts.set('batik', list);

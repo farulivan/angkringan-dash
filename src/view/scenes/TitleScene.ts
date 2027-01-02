@@ -2,9 +2,10 @@ import Phaser from 'phaser';
 import { DEPTH, FLOAT, TXT, label } from '../theme';
 import { button, card, choice, goTo, placeRight, row, tag, type Button } from '../ui';
 import { logo, ribbon, sign } from '../deco';
-import { Run, type RunMode } from '../../sim/run';
+import type { RunMode } from '../../sim/run';
 import { CLASSIC_NIGHTS, type Difficulty } from '../../sim/content';
 import { loadBest, loadRun, savedRunSummary, seen } from '../save';
+import { newRun, startPlace } from '../devStall';
 import { howToTab, settingsTab } from '../menuTabs';
 import { MENU, MenuSheet, type MenuPill, type MenuTab } from '../menu';
 import { music } from '../music';
@@ -202,7 +203,7 @@ export class TitleScene extends Phaser.Scene {
    * Back returns to the column and Start begins the run.
    */
   private newRunTab(): MenuTab {
-    const best = loadBest();
+    const best = loadBest(startPlace());
     const saved = savedRunSummary() !== null;
     let pick: RunMode = 'classic';
     let difficulty: Difficulty = 'normal';
@@ -224,7 +225,7 @@ export class TitleScene extends Phaser.Scene {
       },
     };
     // A classic run opens with the tutorial until the player has been through it once.
-    const start = () => goTo(this, 'Shift', { run: new Run({ mode: pick, difficulty, tutorial: !seen('tutorial') }) });
+    const start = () => goTo(this, 'Shift', { run: newRun({ mode: pick, difficulty, tutorial: !seen('tutorial') }) });
     return {
       id: 'newRun',
       icon: 'ui_play',

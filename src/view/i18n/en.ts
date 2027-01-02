@@ -142,6 +142,7 @@ export const en = {
     tips: 'Tips',
     streakBonus: 'Streak bonus',
     cheerBonus: 'Cheer bonus',
+    snacks: 'Take-home snacks',
     served: 'Groups served',
     cheered: 'Cheered up',
     stormed: 'Stormed off',
@@ -208,6 +209,12 @@ export const en = {
       bakmiGodhog: 'Warm noodle soup, so good.',
       bakmiGoreng: 'Those fried noodles!',
       kopiJoss: 'Charcoal coffee, what a kick!',
+      jadahTempe: 'Sticky rice and sweet tempe go so well!',
+      mendoan: 'Tempe fritters, straight from the wok!',
+      ubiBakar: 'Soft, smoky and as sweet as honey!',
+      miOngklok: 'Noodles with satay on top? Genius!',
+      wedangRonde: 'Chewy rice balls in hot ginger. Bliss!',
+      wedangUwuh: 'A whole spice garden in one glass!',
     },
   },
 
@@ -227,6 +234,9 @@ export const en = {
     streak: 'Prompt service builds your tip streak. Serve guests while their bubble ring is still gold!',
     chain: 'Tip: click several things in a row and Rabbit does them in order. Click a number to cancel it.',
     walkedBy: "The line was full, so that group will come back when there's room, a little less patient. Seat guests sooner, or pick a New Table before the next night.",
+    warm: 'Tables round the campfire stay warm, so guests there are patient for longer.',
+    fireLow: 'The fire is burning low. Click it and Rabbit puts a log on. It takes a free hand.',
+    fireOut: 'The fire is out, so every guest is cold and loses patience faster. Click it to light it again.',
   },
 
   float: {
@@ -234,16 +244,19 @@ export const en = {
     stormedOff: 'Stormed off!',
     lineFull: 'Line full!',
     backAgain: 'Back again!',
+    sawPhoto: 'Saw the photo!',
     cheeredUp: (bonus: number) => `Cheered up! +${bonus}`,
     handsFull: 'Hands full!',
     tooManyTasks: 'Too many tasks!',
     prompt: (mult: string) => `Prompt! x${mult}`,
     streakLost: (n: number) => `Streak lost (${n})`,
     tipped: (n: number) => `+${n} tip`,
+    tookHome: (n: number) => `+${n} snacks`,
     includes: (tip: number, streak: number) => `incl. ${[tip > 0 ? `${tip} tip` : '', streak > 0 ? `${streak} streak` : ''].filter(Boolean).join(' + ')}`,
     tableBusy: 'Table is busy',
     clearFirst: 'Clear the table first',
     needsSeats: (n: number) => `Needs ${n} seats`,
+    fireOut: 'The fire is out!',
   },
 
   preview: {
@@ -258,6 +271,7 @@ export const en = {
     goodSpot: (_solo: boolean) => 'Good spot: they will calm the grumpy table',
     grumpyNear: 'Grumpy neighbor nearby',
     sunnyNear: 'Nice, sunny neighbors',
+    warm: 'warm by the fire',
   },
 
   /** What a click does, in the tooltip over whatever the pointer is on. */
@@ -272,6 +286,8 @@ export const en = {
     pickUpDish: (dish: string) => `Pick up ${dish}`,
     waitingFor: (dish: string) => `Waiting for ${dish}`,
     drag: 'Drag to a table',
+    feedFire: 'Put a log on the fire',
+    lightFire: 'Light the fire again',
   },
 
   coach: {
@@ -333,6 +349,12 @@ export const en = {
     bakmiGodhog: 'Noodle Soup',
     bakmiGoreng: 'Fried Noodles',
     kopiJoss: 'Kopi Joss',
+    jadahTempe: 'Jadah Tempe',
+    mendoan: 'Tempe Fritters',
+    ubiBakar: 'Sweet Potato',
+    miOngklok: 'Ongklok Noodles',
+    wedangRonde: 'Wedang Ronde',
+    wedangUwuh: 'Wedang Uwuh',
   },
 
   trait: {
@@ -364,6 +386,16 @@ export const en = {
       desc: "Everyone loves the stall's cat. Guests count as promptly served for 25% longer, and your streak can climb 2 steps higher.",
     },
     lights: { name: 'String Lights', desc: 'Strings of warm bulbs over the tables. A bright stall draws more cheerful guests.' },
+    firewood: { name: 'Dry Firewood', desc: 'The campfire burns 35% longer on each log.' },
+    hearth: { name: 'Stone Fire Ring', desc: 'River stones hold the heat, so the campfire warms every table, the far ones too.' },
+    sarong: { name: 'Warm Sarongs', desc: 'Guests down to their last heart wrap up in a sarong and get 2 hearts back, once per group.' },
+    ginger: { name: 'Ginger Drink', desc: 'A hot cup for everyone who sits down. They lose patience 65% slower until you take their order.' },
+    photo: { name: 'Photo Spot', desc: 'A group that pays with 4 or more hearts stops for a photo, and the next group arrives cheerful. Once every 30 seconds at most.' },
+    snack: { name: 'Take-Home Snacks', desc: 'A group that pays with 3 or more hearts buys snacks to take home, 1 coin for each guest.' },
+    basket: { name: 'Back Basket', desc: "Dirty dishes from up to 4 tables go in the basket on Rabbit's back, so both hands stay free." },
+    kentongan: { name: 'Bamboo Drum', desc: 'Panda beats the drum when a dish is ready, and the group waiting for it gets a heart back.' },
+    lanterns: { name: 'Trail Lanterns', desc: 'Lanterns light up the line. Guests waiting there lose patience 40% slower.' },
+    songs: { name: 'Campfire Songs', desc: 'A guest sings by the campfire. While it burns, guests at warm tables stay patient longer and the grumpy ones cheer up.' },
   },
 
   /** Decor the run's stars bring, by `DecorId`. */

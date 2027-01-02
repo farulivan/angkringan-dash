@@ -136,6 +136,7 @@ export const id: Strings = {
     tips: 'Tip',
     streakBonus: 'Bonus streak',
     cheerBonus: 'Bonus ceria',
+    snacks: 'Oleh-oleh',
     served: 'Rombongan dilayani',
     cheered: 'Jadi ceria',
     stormed: 'Pergi dengan kesal',
@@ -198,6 +199,12 @@ export const id: Strings = {
       bakmiGodhog: 'Bakmi godhognya hangat dan gurih.',
       bakmiGoreng: 'Bakmi gorengnya juara!',
       kopiJoss: 'Kopi josnya nikmat sekali!',
+      jadahTempe: 'Jadahnya gurih, tempe bacemnya manis. Pas!',
+      mendoan: 'Mendoan hangat memang paling enak!',
+      ubiBakar: 'Ubi bakarnya lembut dan semanis madu!',
+      miOngklok: 'Kuah mi ongkloknya kental dan gurih!',
+      wedangRonde: 'Kuah jahenya hangat, rondenya kenyal!',
+      wedangUwuh: 'Wedang uwuhnya harum, badan jadi hangat.',
     },
   },
 
@@ -217,6 +224,9 @@ export const id: Strings = {
     streak: 'Layanan yang cepat membangun streak tip. Layani tamu selagi lingkaran gelembungnya masih emas!',
     chain: 'Tips: klik beberapa hal berturut-turut, nanti Kelinci mengerjakannya sesuai urutan. Klik nomornya untuk membatalkan.',
     walkedBy: 'Antreannya penuh, jadi rombongan itu akan mampir lagi kalau sudah ada tempat, tapi sedikit kurang sabar. Dudukkan tamu lebih cepat, atau pilih Meja Baru sebelum malam berikutnya.',
+    warm: 'Meja di dekat api unggun lebih hangat, jadi tamunya lebih sabar menunggu.',
+    fireLow: 'Apinya mulai mengecil. Klik api unggunnya, nanti Kelinci menambah kayu asalkan satu tangannya kosong.',
+    fireOut: 'Apinya padam, jadi semua tamu kedinginan dan kesabarannya lebih cepat habis. Klik api unggun untuk menyalakannya lagi.',
   },
 
   float: {
@@ -224,16 +234,19 @@ export const id: Strings = {
     stormedOff: 'Pergi dengan kesal!',
     lineFull: 'Antrean penuh!',
     backAgain: 'Mampir lagi!',
+    sawPhoto: 'Tadi lihat fotonya!',
     cheeredUp: (bonus) => `Jadi ceria! +${bonus}`,
     handsFull: 'Tangan penuh!',
     tooManyTasks: 'Terlalu banyak tugas!',
     prompt: (mult) => `Cepat! x${mult}`,
     streakLost: (n) => `Streak putus (${n})`,
     tipped: (n) => `+${n} tip`,
+    tookHome: (n) => `+${n} oleh-oleh`,
     includes: (tip, streak) => `termasuk ${[tip > 0 ? `tip ${tip}` : '', streak > 0 ? `streak ${streak}` : ''].filter(Boolean).join(' + ')}`,
     tableBusy: 'Mejanya sedang dipakai',
     clearFirst: 'Bereskan mejanya dulu',
     needsSeats: (n) => `Butuh ${n} kursi`,
+    fireOut: 'Apinya padam!',
   },
 
   preview: {
@@ -247,6 +260,7 @@ export const id: Strings = {
     goodSpot: (solo) => `Pas: ${solo ? 'ia' : 'mereka'} akan menenangkan meja yang cemberut`,
     grumpyNear: 'Ada meja yang cemberut di dekat sini',
     sunnyNear: 'Bagus, meja sebelahnya ceria',
+    warm: 'hangat di dekat api',
   },
 
   verb: {
@@ -260,6 +274,8 @@ export const id: Strings = {
     pickUpDish: (dish) => `Ambil ${dish}`,
     waitingFor: (dish) => `Menunggu ${dish}`,
     drag: 'Seret ke meja',
+    feedFire: 'Tambah kayu bakar',
+    lightFire: 'Nyalakan lagi api unggunnya',
   },
 
   coach: {
@@ -321,6 +337,12 @@ export const id: Strings = {
     bakmiGodhog: 'Bakmi Godhog',
     bakmiGoreng: 'Bakmi Goreng',
     kopiJoss: 'Kopi Joss',
+    jadahTempe: 'Jadah Tempe',
+    mendoan: 'Mendoan',
+    ubiBakar: 'Ubi Bakar',
+    miOngklok: 'Mi Ongklok',
+    wedangRonde: 'Wedang Ronde',
+    wedangUwuh: 'Wedang Uwuh',
   },
 
   trait: {
@@ -352,6 +374,16 @@ export const id: Strings = {
       desc: 'Semua orang suka kucing angkringan. Batas waktu layanan cepat jadi 25% lebih panjang, dan streak-mu bisa naik 2 tingkat lagi.',
     },
     lights: { name: 'Lampu Hias', desc: 'Untaian bohlam hangat di atas meja-meja. Angkringan yang terang mengundang lebih banyak tamu yang ceria.' },
+    firewood: { name: 'Kayu Bakar Kering', desc: 'Api unggun menyala 35% lebih lama setiap kali diberi kayu.' },
+    hearth: { name: 'Tungku Batu', desc: 'Batu kali menyimpan panas, jadi api unggun menghangatkan semua meja, termasuk yang jauh.' },
+    sarong: { name: 'Sarung Hangat', desc: 'Tamu yang hatinya tinggal satu akan memakai sarung dan mendapat 2 hati lagi, sekali untuk tiap rombongan.' },
+    ginger: { name: 'Wedang Jahe', desc: 'Segelas wedang hangat untuk setiap tamu yang duduk. Kesabaran mereka berkurang 65% lebih lambat sampai pesanannya dicatat.' },
+    photo: { name: 'Spot Foto', desc: 'Rombongan yang membayar dengan 4 hati atau lebih akan berfoto, lalu rombongan berikutnya datang dengan ceria. Maksimal sekali tiap 30 detik.' },
+    snack: { name: 'Oleh-Oleh', desc: 'Rombongan yang membayar dengan 3 hati atau lebih sekalian membeli oleh-oleh, 1 koin untuk tiap tamu.' },
+    basket: { name: 'Keranjang Gendong', desc: 'Piring kotor dari 4 meja muat di keranjang yang digendong Kelinci, jadi kedua tangannya tetap kosong.' },
+    kentongan: { name: 'Kentongan', desc: 'Panda memukul kentongan saat hidangan siap, dan rombongan yang menunggunya mendapat 1 hati lagi.' },
+    lanterns: { name: 'Lentera Jalur', desc: 'Lentera menerangi antrean. Kesabaran tamu yang mengantre berkurang 40% lebih lambat.' },
+    songs: { name: 'Nyanyi Api Unggun', desc: 'Ada tamu yang bernyanyi di dekat api unggun. Selama apinya menyala, tamu di meja yang hangat lebih sabar dan yang cemberut jadi ceria.' },
   },
 
   decor: {

@@ -117,11 +117,65 @@ export class Fx {
     }
   }
 
+  /** One coin in an arc from a hand to where it goes in. */
+  tossCoin(from: { x: number; y: number }, to: { x: number; y: number }, done: () => void) {
+    const k = this.scale();
+    const coin = this.scene.add.image(from.x, from.y, 'coin').setScale(0.42 * k).setDepth(DEPTH.groupUi - 20);
+    const arc = { t: 0 };
+    this.scene.tweens.add({
+      targets: arc,
+      t: 1,
+      duration: 360,
+      ease: 'Sine.easeIn',
+      onUpdate: () => coin.setPosition(from.x + (to.x - from.x) * arc.t, from.y + (to.y - from.y) * arc.t - Math.sin(arc.t * Math.PI) * 70 * k),
+      onComplete: () => {
+        coin.destroy();
+        done();
+      },
+    });
+  }
+
+  /** A camera's flash, `size` across: white over everything near it, gone in a blink. */
+  flash(x: number, y: number, size: number) {
+    const s = (size * this.scale()) / 256;
+    const g = this.scene.add.image(x, y, 'glow').setScale(s * 0.5).setDepth(DEPTH.fx + 1);
+    this.scene.tweens.add({ targets: g, scale: s, duration: 90, ease: 'Quad.easeOut' });
+    this.scene.tweens.add({ targets: g, alpha: 0, duration: 300, delay: 70, ease: 'Quad.easeOut', onComplete: () => g.destroy() });
+  }
+
   /** Light catching something shiny: a glint that opens, turns a little and closes. */
   glint(x: number, y: number, size = 30) {
     const s = (size * this.scale()) / 48;
     const g = this.scene.add.image(x, y, 'glint').setScale(0).setTint(FX.glint).setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.fx);
     this.scene.tweens.add({ targets: g, scale: s, angle: 45, duration: 260, ease: 'Sine.easeOut', yoyo: true, onComplete: () => g.destroy() });
+  }
+
+  /** Music notes drifting up off something, swaying as they go, `every` milliseconds apart. */
+  notes(every: number): Phaser.GameObjects.Particles.ParticleEmitter {
+    return this.scene.add
+      .particles(0, 0, 'note', {
+        x: { min: -10, max: 10 },
+        speedY: { min: -30, max: -20 },
+        speedX: { min: -12, max: 12 },
+        lifespan: 2600,
+        scale: { start: 0.7, end: 0.95 },
+        alpha: { values: [0, 1, 1, 0] },
+        rotate: { min: -20, max: 20 },
+        tint: FX.notes,
+        frequency: every,
+      })
+      .setDepth(DEPTH.groupUi - 20);
+  }
+
+  /** A fan of notes thrown up off a musician, each its own colour. */
+  noteFlourish(x: number, y: number) {
+    const k = this.scale();
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + (i - 2) * 0.42;
+      const n = this.scene.add.image(x, y, 'note').setTint(FX.notes[i]).setScale(0).setAngle((i - 2) * 12).setDepth(DEPTH.groupUi - 20);
+      this.scene.tweens.add({ targets: n, x: x + Math.cos(a) * 74 * k, y: y + Math.sin(a) * 74 * k, scale: 0.95 * k, duration: 520, delay: i * 40, ease: 'Back.easeOut' });
+      this.scene.tweens.add({ targets: n, alpha: 0, y: y + Math.sin(a) * 74 * k - 26 * k, duration: 380, delay: 900 + i * 40, onComplete: () => n.destroy() });
+    }
   }
 
   /** A ring that expands from a click, so every tap feels acknowledged. */

@@ -44,7 +44,6 @@ import {
   buildBusker,
   buildDeskBell,
   buildDeskFan,
-  buildHelperCorner,
   buildPeanutBasket,
   buildPostLamp,
   buildRadioCorner,
@@ -57,7 +56,7 @@ import {
 import { G, Kit } from '../geom';
 import { nightRig, warmLight } from '../lighting';
 import { PAL } from '../materials';
-import { HEIGHT, at, buildCart, buildTables, groundAt, hangTrays, poolGlow, put, type Cart, type Site, type Things } from '../site';
+import { HEIGHT, at, buildCart, buildHelper, buildTables, groundAt, hangTrays, poolGlow, put, type Cart, type Site, type Things } from '../site';
 
 const { lerp } = THREE.MathUtils;
 
@@ -113,7 +112,7 @@ function lightTheNight({ scene, stage, opts, reveals }: Site) {
   // new bulbs come on.
   const was = dims[lights - 1] ?? dim;
   const full = { hemi: hemi.intensity, moon: moon.intensity };
-  reveals.warm((k) => {
+  reveals.warm('lights', (k) => {
     hemi.intensity = full.hemi * lerp(was / dim, 1, k);
     moon.intensity = full.moon * lerp((0.5 + was / 2) / (0.5 + dim / 2), 1, k);
   });
@@ -252,12 +251,12 @@ function lightTable({ scene, opts, reveals }: Site, def: TableDef) {
   const bright = [0, 1.6, 1.9];
   if (lights) {
     const bulb = warmLight(scene, at(def.x, def.y, 230), '#ffd6b0', bright[lights], 4);
-    reveals.warm((k) => (bulb.intensity = lerp(bright[lights - 1], bright[lights], k)));
+    reveals.warm('lights', (k) => (bulb.intensity = lerp(bright[lights - 1], bright[lights], k)));
   }
   const strength = [0.06, 0.14, 0.17];
   const pool = put(lightPool('#ffd6b0', 1.3, strength[lights]), def.x, def.y, 1.2);
   scene.add(pool);
-  reveals.warm((k) => poolGlow(pool, '#ffd6b0', lerp(strength[lights - 1], strength[lights], k)));
+  reveals.warm('lights', (k) => poolGlow(pool, '#ffd6b0', lerp(strength[lights - 1], strength[lights], k)));
 }
 
 /** The line: a woven mat on the street outside the front-left edge, the menu board at its end. */
@@ -292,7 +291,8 @@ function buildLine({ scene, statics, opts, reveals, ticks }: Site) {
 }
 
 /** The perks with a place of their own round the deck. */
-function buildPerks({ scene, opts, reveals, ticks }: Site, things: Things) {
+function buildPerks(site: Site, things: Things) {
+  const { scene, opts, reveals, ticks } = site;
   const { perks } = opts.build;
   // Tip Box: at the front edge of the deck, where every diner walks out.
   if (perks.tipjar) {
@@ -350,18 +350,8 @@ function buildPerks({ scene, opts, reveals, ticks }: Site, things: Things) {
       cat.update(dt, now, near ? at(hero.x, hero.y, 95, look) : null);
     });
   }
-  // Burner II: the helper at a clay stove on the staff tiles, facing the cart.
-  if (perks.burner > 1) {
-    const corner = buildHelperCorner('kancil');
-    put(corner.object, PERK_SPOTS.helper.x, PERK_SPOTS.helper.y);
-    corner.object.rotation.y = HELPER_TURN;
-    corner.object.name = 'perk:burner';
-    scene.add(corner.object);
-    reveals.piece('burner', corner.object);
-    corner.object.updateMatrixWorld(true);
-    things.angloSmoke = corner.smokeFrom.clone().applyMatrix4(corner.object.matrixWorld);
-    ticks.push((dt, now, { helperBusy }) => corner.update(dt, now, helperBusy));
-  }
+  // Burner II: on the staff tiles, facing the cart.
+  if (perks.burner > 1) buildHelper(site, things, PERK_SPOTS.helper, HELPER_TURN);
 }
 
 /**
@@ -407,7 +397,7 @@ function buildLamps({ scene, statics, opts, reveals, ticks }: Site) {
     for (const x of QUEUE_ROPE.posts) reveals.keep('lights', put(buildPostLamp().object, QUEUE_MAT.x + x, QUEUE_ROPE.y, STREET), statics);
     const pool = put(lightPool('#ffd6b0', 2.4, 0.2), QUEUE_MAT.x + 330, QUEUE_MAT.y - 10, STREET + 3.2);
     scene.add(pool);
-    reveals.warm((k) => poolGlow(pool, '#ffd6b0', 0.2 * k));
+    reveals.warm('lights', (k) => poolGlow(pool, '#ffd6b0', 0.2 * k));
   }
   for (const s of strings) scene.add(s.group);
   ticks.push((_, now) => strings.forEach((s) => s.update(now)));
