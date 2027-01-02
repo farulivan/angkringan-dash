@@ -414,7 +414,7 @@ export const TUNING = {
   backPatience: 4,
   /** How fast patience drains at a table a burning campfire warms, and everywhere once it's out. */
   warmDrain: 0.7,
-  coldDrain: 1.2,
+  coldDrain: 1.5,
   /** The campfire is low once less than this much of it is left. */
   lowFire: 1 / 3,
   /** Hearts a table has left when it reaches for the warm sarongs. */

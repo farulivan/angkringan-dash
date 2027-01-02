@@ -140,7 +140,7 @@ export type PerkPolicy = 'balanced' | 'tablesFirst' | 'noTables';
 const PRIORITY: PerkId[] = [
   'sandals', 'tray', 'burner',
   'radio', 'fan', 'peanuts', 'bell', 'tipjar', 'stools', 'lights', 'tea', 'busker', 'cat',
-  'songs', 'snack', 'photo', 'lanterns', 'kentongan', 'basket', 'sarong', 'hearth', 'ginger', 'firewood',
+  'songs', 'kentongan', 'basket', 'photo', 'snack', 'sarong', 'lanterns', 'ginger', 'hearth', 'firewood',
 ];
 
 export function pickPerk(run: Run, offer: UpgradeDef[], policy: PerkPolicy): UpgradeDef | undefined {
